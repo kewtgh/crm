@@ -11,8 +11,8 @@ WorkingDirectory=/opt/lumina-crm/source
 EnvironmentFile=/etc/lumina-crm/deploy.env
 UnsetEnvironment=HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY http_proxy https_proxy all_proxy no_proxy NODE_OPTIONS DOCKER_CONTEXT
 ExecStartPre=/usr/bin/docker info
-ExecStart=/usr/bin/docker compose --project-name lumina-crm --env-file /var/lib/lumina-crm/deployments/compose.env -f /opt/lumina-crm/source/compose.production.yml up -d postgres web worker
-ExecReload=/usr/bin/docker compose --project-name lumina-crm --env-file /var/lib/lumina-crm/deployments/compose.env -f /opt/lumina-crm/source/compose.production.yml up -d --no-deps web worker
+ExecStart=:/usr/bin/flock -n /var/lib/lumina-crm/deploy.lock /bin/bash -ec 'test ! -e /var/lib/lumina-crm/deployments/request.json; dc=(/usr/bin/docker compose --project-name lumina-crm --env-file /var/lib/lumina-crm/deployments/compose.env -f /opt/lumina-crm/source/compose.production.yml); "${dc[@]}" start postgres; exec "${dc[@]}" up -d --no-deps --no-build --pull never web worker'
+ExecReload=/usr/bin/flock -n /var/lib/lumina-crm/deploy.lock /bin/bash -ec 'test ! -e /var/lib/lumina-crm/deployments/request.json; exec /usr/bin/docker compose --project-name lumina-crm --env-file /var/lib/lumina-crm/deployments/compose.env -f /opt/lumina-crm/source/compose.production.yml up -d --no-deps --no-build --pull never web worker'
 RemainAfterExit=yes
 TimeoutStartSec=5min
 TimeoutStopSec=30s

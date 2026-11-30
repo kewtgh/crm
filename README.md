@@ -1,6 +1,12 @@
 # ewaya CRM
 
-Current release candidate: **v3.48.2**
+Current release candidate: **v3.48.3**
+
+## v3.48.3 — Bash production releases
+
+A single Bash command runs routine production releases through CRM's dedicated Rootless Docker
+daemon and BuildKit builder. The Dockerfile supplies the application runtime. See the
+[Bash release and v3.47.0 adoption runbook](docs/PRODUCTION_BASH_RELEASE.md).
 
 ## v3.48.2 — V1 Node LTS transition
 

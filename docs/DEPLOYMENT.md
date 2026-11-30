@@ -1,4 +1,7 @@
-# Lumina CRM v3.40 production deployment and host control plane
+# Lumina CRM deployment and V1 host operations
+
+For the Bash release entrypoint, follow [Bash production release and v3.47.0 adoption](PRODUCTION_BASH_RELEASE.md).
+The Node-based release instructions below apply to historical V1 checkouts and open V1 recovery records.
 
 Routine releases use `npm run deploy:production`: admission → target deployment preflight → Bootstrap → controller entry → the existing release/acceptance/recovery workflow.
 First installation and host maintenance separately use **full Host Preflight → operator-approved host work**.

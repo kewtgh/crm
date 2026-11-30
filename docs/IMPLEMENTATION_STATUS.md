@@ -1,4 +1,11 @@
-# Implementation status — v3.48.2 release candidate
+# Implementation status — v3.48.3 release candidate
+
+## v3.48.3 — Bash production releases
+
+The release entrypoint fast-forwards under the existing CRM locks and builds verified images with
+the dedicated Rootless builder. An encrypted backup precedes forward migration. Schema, running
+image IDs, application readiness, and HTTPS are checked before the release receipt is accepted.
+See the [adoption and recovery commands](PRODUCTION_BASH_RELEASE.md).
 
 ## v3.48.2 — V1 Node LTS transition
 

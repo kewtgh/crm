@@ -67,8 +67,7 @@ function help() {
   process.stdout.write(`Lumina CRM persistent production deployment controller
 
 Usage:
-  npm run deploy:production              Start and follow one safe production update
-  npm run deploy:production:detach       Start an update and return after the runner accepts it
+  bash deploy/production.sh              Run the Bash production release
   npm run deploy:production:initialize   Initialize a new self-hosted PostgreSQL installation
   npm run deploy:production:initialize:detach
                                          Start initialization and return after runner acceptance
@@ -284,6 +283,9 @@ async function followRequest(requestId, initial) {
 }
 
 async function start(mode, { detached = false, resume = false } = {}) {
+  if (existsSync(path.join(sourceRoot, "deploy/production.sh")) && existsSync(acceptedPath)) {
+    throw new Error("Use deploy/production.sh for releases and recovery from this checkout");
+  }
   assertHostPreflight({scope:"admission"});
   assertDeploymentRuntime();
   assertProductionController();

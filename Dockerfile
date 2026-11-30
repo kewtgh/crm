@@ -94,6 +94,8 @@ COPY --chown=lumina:lumina \
     scripts/lib/delivery-webhook.mjs \
     scripts/lib/deployment-runtime.mjs \
     scripts/lib/deployment-schema.mjs \
+    scripts/lib/production-deploy-workflow.mjs \
+    scripts/lib/production-release-health.mjs \
     scripts/lib/notification-delivery-protocol.mjs \
     scripts/lib/worker-process-diagnostics.mjs \
     scripts/lib/worker-container-health.mjs \

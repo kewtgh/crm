@@ -1,6 +1,6 @@
 {
   "name": "lumina-crm",
-  "version": "3.48.2",
+  "version": "3.48.3",
   "private": true,
   "packageManager": "npm@12.2.3",
   "engines": {
@@ -111,8 +111,7 @@
     "qa:chromium-1248:raw": "node scripts/browser-qa-chromium-1248.cjs",
     "qa:captcha-fallback": "node scripts/run-bounded.mjs --label captcha-fallback --timeout-seconds 60 --idle-seconds 30 -- node scripts/smoke-captcha-fallback.cjs",
     "release:gate": "node --env-file-if-exists=.env.local scripts/release-gate.mjs",
-    "deploy:production": "node scripts/deploy-production.mjs start",
-    "deploy:production:detach": "node scripts/deploy-production.mjs start --detach",
+    "deploy:production": "bash deploy/production.sh",
     "deploy:production:initialize": "node scripts/deploy-production.mjs initialize",
     "deploy:production:initialize:detach": "node scripts/deploy-production.mjs initialize --detach",
     "deploy:production:status": "node scripts/deploy-production.mjs status",

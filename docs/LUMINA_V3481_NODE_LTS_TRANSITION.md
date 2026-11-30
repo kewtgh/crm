@@ -1,5 +1,7 @@
 # Lumina CRM v3.48.2 宿主机 Node LTS 过渡
 
+> 当前 Bash 发布入口的 v3.47.0 接入步骤见 [Bash 发布手册](PRODUCTION_BASH_RELEASE.md)。以下步骤适用于 v3.48.2 的 Node 部署器。
+
 适用环境为 Ubuntu 26.04 x86_64。起点是 v3.47.0 源码 `03a6e5839a670c8e450d6887c949e36984876eec`，Node 24.22.1 和 npm 12.2.3。目标是最终审核、已推送并冻结在 `origin/main` 的 **v3.48.2 完整提交 SHA**。`d7b3180de0a5fc8dda7a4714976ec6bd89259627` 是已接受的实现基线，目标可以是该基线或包含本手册的已批准后继提交。
 
 部署单元启动 `/usr/bin/node`，预检比较它与 CLI 的真实可执行路径。`adopt-runtime` 要求目标 Node 26.13.1、npm 12.2.3 和与目标 Git 对象字节一致的维护包。维护安装器以 `process.execPath` 续接宿主机锁。两者均可使用当前的 alternatives 链和 `/opt/nodejs`。旧版 npm 范围允许 12.2.3。应用容器的运行时与这些宿主路径独立。保留现有部署和维护单元、Docker 29.1.3、Compose 2.40.3、Buildx 0.30.1 与 BuildKit v0.34.1。

@@ -336,6 +336,10 @@ async function main() {
     || realpathSync(PRODUCTION_SOURCE_ROOT) !== PRODUCTION_SOURCE_ROOT) {
     throw new Error("BOOTSTRAP_SOURCE_ROOT_INVALID");
   }
+  if (existsSync(path.join(PRODUCTION_SOURCE_ROOT, "deploy/production.sh"))
+    && existsSync(path.join(stateRoot, "last-success.json"))) {
+    throw new Error("Use deploy/production.sh for releases from this checkout");
+  }
   try {
     process.exitCode = await runBootstrap();
   } catch (error) {
