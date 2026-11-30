@@ -346,6 +346,15 @@ Its newly observed legacy entry receipt has a separate filename; it does not man
 for an earlier failed process. Future protocol changes must retain audited transition readers and a
 cross-commit test for the first upgrade, rather than requiring both components to update beforehand.
 
+Protocol 0 requires the Bootstrap and controller to share one executable. The historical 796cc43
+Bootstrap accepts Node 24, and the current host contract requires Node 26. Use the reviewed
+source-only adoption path below for this host runtime transition.
+
+`npm run test:deploy` runs under the repository's pinned Node. The cross-commit fixture also uses
+an isolated Node 24.22.1 executable from `LUMINA_LEGACY_BOOTSTRAP_NODE_PATH`. CI provisions that
+test executable separately. The fixture runs the archived Bootstrap with real Git and child
+processes, checks a compatible handoff, and verifies that a runtime mismatch stops admission.
+
 ### Legacy transition failure: independently approved recovery
 
 This special CLI recognizes only the catalogued old-Bootstrap/new-entry rejection, not arbitrary

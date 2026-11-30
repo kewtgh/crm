@@ -1,6 +1,12 @@
 # ewaya CRM
 
-Current release candidate: **v3.48.0**
+Current release candidate: **v3.48.1**
+
+## v3.48.1 — Deployment CI runtime compatibility
+
+CI runs the archived Bootstrap with its historical Node.js runtime while the application and CI
+runner use the current pin. Cross-commit tests cover compatible handoffs and verify that mismatched
+runtimes stop before deployment work begins.
 
 ## v3.48.0 — Individual sales and trade payment follow-through
 

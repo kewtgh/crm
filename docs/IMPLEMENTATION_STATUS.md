@@ -1,4 +1,10 @@
-# Implementation status — v3.48.0 release candidate
+# Implementation status — v3.48.1 release candidate
+
+## v3.48.1 — Deployment CI runtime compatibility
+
+The primary CI and V1 validation workflows provision Node 24.22.1 for the archived Bootstrap test.
+The application and CI runner use the `.nvmrc` pin. Cross-commit tests verify compatible handoffs
+with full and shallow Git history and rejection in both directions for incompatible runtimes.
 
 ## v3.48.0 — Individual sales and trade payment follow-through
 
