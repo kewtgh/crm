@@ -1,6 +1,13 @@
 # ewaya CRM
 
-Current release candidate: **v3.48.1**
+Current release candidate: **v3.48.2**
+
+## v3.48.2 — V1 Node LTS transition
+
+The administrator-approved V1 source adoption tool moves an idle v3.47.0 checkout to the reviewed
+Node 26 target after the host toolchain and maintenance bundle are ready. It verifies the accepted
+release, binds the exact target to an approval digest, and records a resumable source-only operation.
+See the [transition runbook](docs/LUMINA_V3481_NODE_LTS_TRANSITION.md).
 
 ## v3.48.1 — Deployment CI runtime compatibility
 

@@ -10,10 +10,10 @@ import {validateBuilderInspect} from "../deploy/libexec/lumina-crm-storage-maint
 import {probeHostCapabilities,REQUIRED_DOCKER_CAPABILITIES} from "../scripts/lib/host-capabilities.mjs";
 import {validateLegacyHandoff} from "../scripts/lib/legacy-handoff.mjs";
 import {controllerEntryIdentity,runControllerEntry,validateEarlyRejection} from "../scripts/lib/controller-entry.mjs";
-import {localHostTarget,evaluateHostSnapshot} from "../scripts/lib/host-preflight.mjs";
+import {localHostTarget,evaluateHostSnapshot,hostPreflight} from "../scripts/lib/host-preflight.mjs";
 import {assessLegacyTransition,legacyTransitionPlan,archiveLegacyTransition,assertLegacyArchiveComplete} from "../scripts/lib/legacy-transition-archive.mjs";
-import {captureTransitionJournal,fileArchiveOperations,transitionCasePath} from "../scripts/lib/legacy-transition-host.mjs";
-import {sourceAdoptionPlan} from "../scripts/deploy-legacy-transition.mjs";
+import {captureTransitionJournal,fileArchiveOperations,runtimeAdoptionEvidence,transitionCasePath} from "../scripts/lib/legacy-transition-host.mjs";
+import {applySourceAdoption,sourceAdoptionPlan} from "../scripts/deploy-legacy-transition.mjs";
 
 const repository=fileURLToPath(new URL("..",import.meta.url));
 const legacy="796cc43e63784eb8891ca6420572cd563cb2ac80",failure="c164ff1524192b7d699dae1962c02bf72566407b",target="b".repeat(40),uid=1001,invocation="f".repeat(32);
@@ -141,4 +141,128 @@ test("source-only adoption reads static target data before any merge and rejects
  const calls=[],run=(cmd,args)=>{calls.push(args);if(args[0]==="show")return readFileSync(path.join(repository,args[1].slice(41)),"utf8");if(args[0]==="rev-parse")return legacy;if(args[0]==="branch")return"main";if(args[0]==="remote")return"https://github.com/kewtgh/crm.git";return"";};
  let checked=false;const plan=await sourceAdoptionPlan({target,toolSha256:"a".repeat(64),run,preflight:options=>{checked=true;assert.equal(options.target.commit,target);assert.equal(evaluateHostSnapshot(snapshot(),options.target).ready,true);}});assert.equal(plan.before,legacy);assert.equal(checked,true);assert.equal(calls.some(args=>args[0]==="merge"),false);
  await assert.rejects(sourceAdoptionPlan({target,run:(cmd,args)=>args[0]==="rev-parse"?"e".repeat(40):run(cmd,args),preflight:()=>assert.fail("unknown source")}),/SOURCE_NOT_AUDITED/);
+});
+
+const runtimeSource="03a6e5839a670c8e450d6887c949e36984876eec";
+const runtimeTarget="8bb68a26823ef319fb5001a9a8efc4fe06ebb6c3";
+
+function runtimeAdoptionFixture(){
+ const calls=[];
+ let head=runtimeSource,remote=runtimeTarget,status="",merges=0;
+ const baseline={acceptedSha256:"a".repeat(64),latestSha256:"b".repeat(64),imageId:`sha256:${"c".repeat(64)}`};
+ const git=args=>{
+  calls.push(args);
+  const [command,argument]=args;
+  if(command==="show")return readFileSync(path.join(repository,argument.slice(41)),"utf8");
+  if(command==="rev-parse")return {"HEAD":head,"origin/main":remote,"--show-toplevel":"/opt/lumina-crm/source"}[argument];
+  if(command==="branch")return "main";
+  if(command==="remote")return "https://github.com/kewtgh/crm.git";
+  if(command==="status")return status;
+  if(command==="merge-base")return "";
+  assert.deepEqual(args,["-c","core.hooksPath=/dev/null","merge","--ff-only",runtimeTarget]);
+  head=runtimeTarget;
+  merges+=1;
+  return "";
+ };
+ const preflight=({target:observed,requireHostLocks})=>{
+  assert.equal(requireHostLocks,true);
+  assert.equal(observed.commit,runtimeTarget);
+  return{diagnostics:[
+   {component:"node",normalized:"26.13.1"},
+   {component:"npm",normalized:"12.2.3"},
+   {component:"maintenance.bundle",current:{digest:observed.bundle.digest}},
+  ]};
+ };
+ const options={target:runtimeTarget,toolSha256:"e".repeat(64),run:(_cmd,args)=>git(args),preflight,runtimeAdoption:true,readBaseline:()=>baseline};
+ return{calls,git,baseline,options,merges:()=>merges,setHead:value=>{head=value;},setRemote:value=>{remote=value;},setStatus:value=>{status=value;}};
+}
+
+test("runtime adoption retains the strict target policy, requires the frozen ref and preserves the historical source allowlist",async()=>{
+ const {options,baseline,calls,setHead,setRemote,setStatus}=runtimeAdoptionFixture();
+ await assert.rejects(sourceAdoptionPlan({...options,runtimeAdoption:false}),/TRANSITION_SOURCE_NOT_AUDITED/);
+ const plan=await sourceAdoptionPlan(options);
+ assert.equal(plan.kind,"V1_RUNTIME_ADOPTION");
+ assert.deepEqual(plan.acceptedBaseline,baseline);
+ assert.ok(calls.some(args=>args.join(" ")===`merge-base --is-ancestor ${runtimeTarget} ${runtimeTarget}`));
+ assert.ok(!calls.some(args=>args.includes("merge")));
+ assert.throws(()=>hostPreflight({snapshot:snapshot(),requireHostLocks:true}),/TRANSITION_LOCK_REQUIRED/);
+ await assert.rejects(sourceAdoptionPlan({...options,preflight:value=>{
+  const report=options.preflight(value);report.diagnostics[0].normalized="26.13.2";return report;
+ }}),/TRANSITION_RUNTIME_PAIR_MISMATCH/);
+ await assert.rejects(sourceAdoptionPlan({...options,preflight:value=>{
+  const report=options.preflight(value);report.diagnostics[2].current.digest="0".repeat(64);return report;
+ }}),/TRANSITION_RUNTIME_MAINTENANCE_BUNDLE_MISMATCH/);
+ setStatus("?? untracked.txt");
+ await assert.rejects(sourceAdoptionPlan(options),/TRANSITION_SOURCE_NOT_CLEAN_APPROVED_MAIN/);
+ setStatus("");
+ setRemote("d".repeat(40));
+ await assert.rejects(sourceAdoptionPlan(options),/TRANSITION_RUNTIME_TARGET_NOT_FROZEN_MAIN/);
+ setRemote(runtimeTarget);
+ setHead(legacy);
+ await assert.rejects(sourceAdoptionPlan(options),/TRANSITION_RUNTIME_SOURCE_NOT_AUDITED/);
+});
+
+test("runtime adoption resumes the original approved intent after a merge without replaying it",async()=>{
+ const f=runtimeAdoptionFixture(),plan=await sourceAdoptionPlan(f.options);
+ const persisted=[];
+ const apply={plan,approval:plan.approvalSha256,git:f.git,readBaseline:()=>f.baseline,persist:ledger=>persisted.push(ledger)};
+ assert.throws(()=>applySourceAdoption({...apply,approval:"f".repeat(64)}),/TRANSITION_ADOPTION_APPROVAL_REQUIRED/);
+ assert.deepEqual(persisted,[]);
+ assert.throws(()=>applySourceAdoption({...apply,persist:ledger=>{
+  if(ledger.stage==="COMPLETE")throw new Error("injected journal failure");
+  persisted.push(ledger);
+ }}),/journal failure/);
+ assert.equal(f.merges(),1);
+ assert.equal(persisted[0].stage,"FAST_FORWARD_INTENT");
+ const next=await sourceAdoptionPlan(f.options);
+ assert.equal(next.before,runtimeTarget);
+ assert.throws(()=>applySourceAdoption({...apply,plan:{...next,acceptedBaseline:{...f.baseline,latestSha256:"0".repeat(64)}},prior:persisted[0]}),/TRANSITION_ADOPTION_RESUME_CONFLICT/);
+ assert.throws(()=>applySourceAdoption({...apply,plan:next,approval:next.approvalSha256}),/TRANSITION_RUNTIME_SOURCE_ALREADY_ADOPTED/);
+ const complete=applySourceAdoption({...apply,plan:next,prior:persisted[0]});
+ assert.equal(complete.stage,"COMPLETE");
+ assert.equal(f.merges(),1);
+ assert.deepEqual(complete.events.map(event=>event.stage),["FAST_FORWARD_INTENT","COMPLETE"]);
+});
+
+test("runtime adoption requires an archived deployment and healthy accepted web and worker before touching source",t=>{
+ const stateRoot=mkdtempSync(path.join(os.tmpdir(),"crm-runtime-adoption-"));
+ t.after(()=>rmSync(stateRoot,{recursive:true,force:true}));
+ const request={requestId:id(1),mode:"deploy"};
+ const deploymentId="20261130T010203Z-00000000",requestArchivePath=path.join(stateRoot,`request-${deploymentId}.json`);
+ const currentImage=`lumina-crm:${runtimeSource}`;
+ const accepted={requestId:request.requestId,commit:runtimeSource,version:"3.47.0",currentImage,operationsImage:`lumina-crm-ops:${runtimeSource}`,acceptedAt:"2026-11-30T01:02:03.000Z"};
+ const write=(file,value)=>writeFileSync(path.join(stateRoot,file),JSON.stringify(value));
+ write("last-success.json",accepted);
+ write("latest.json",{...request,deploymentId,requestArchivePath,result:"SUCCESS",finalizationComplete:true,requestArchived:true});
+ write(path.basename(requestArchivePath),request);
+ let jobs="",health="healthy",active="inactive";
+ const dockerArgs=[];
+ const run=(cmd,args,options)=>{
+  if(cmd==="/usr/bin/systemctl")return args[0]==="show"?`LoadState=loaded\nActiveState=${active}\nMainPID=0\nControlPID=0\n`:jobs;
+  assert.equal(cmd,"/usr/bin/docker");
+  assert.equal(options.env.DOCKER_HOST,"unix:///run/user/1001/docker.sock");
+  dockerArgs.push(args);
+  if(args[0]==="ps")return args.at(-1).endsWith("web")?"f".repeat(64):"e".repeat(64);
+  return JSON.stringify([{Id:args.at(-1),Image:`sha256:${"c".repeat(64)}`,Config:{Image:currentImage,Labels:{"com.docker.compose.project":"lumina-crm","org.opencontainers.image.revision":runtimeSource}},State:{Status:"running",Health:{Status:health}}}]);
+ };
+ const evidence=()=>runtimeAdoptionEvidence({source:runtimeSource,version:"3.47.0",stateRoot,uid,read:file=>readFileSync(file,"utf8"),run});
+ assert.equal(evidence().imageId,`sha256:${"c".repeat(64)}`);
+ active="activating";
+ assert.throws(evidence,/TRANSITION_SERVICE_ACTIVE_OR_QUEUED/);
+ active="inactive";
+ jobs="123 lumina-crm-deploy.service start waiting";
+ assert.throws(evidence,/TRANSITION_SERVICE_ACTIVE_OR_QUEUED/);
+ jobs="";
+ write("request.json",request);
+ assert.throws(evidence,/TRANSITION_PENDING_REQUEST/);
+ rmSync(path.join(stateRoot,"request.json"));
+ write(path.basename(requestArchivePath),{...request,requestId:id(2)});
+ assert.throws(evidence,/TRANSITION_DEPLOYMENT_NOT_FINALIZED/);
+ write(path.basename(requestArchivePath),request);
+ write("last-success.json",{...accepted,commit:target});
+ assert.throws(evidence,/TRANSITION_ACCEPTED_BASELINE_INVALID/);
+ write("last-success.json",accepted);
+ assert.equal(dockerArgs.length,4);
+ health="unhealthy";
+ assert.throws(evidence,/TRANSITION_ACCEPTED_RUNTIME_INVALID/);
 });

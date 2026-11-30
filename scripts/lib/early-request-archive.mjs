@@ -1,8 +1,26 @@
+import {readdirSync} from "node:fs";
+import path from "node:path";
 import {sha256} from "../../deploy/libexec/lumina-host-contract.mjs";
 import {assertEarlyRequestRecoverable} from "./deployment-recovery.mjs";
 import {validateEarlyRejection} from "./controller-entry.mjs";
 
 export function assertNoIncompleteEarlyArchive(ledgers){if(ledgers.some(value=>!value||value.schemaVersion!==1||value.stage!=="ARCHIVED"||value.archiveVerified!==true))throw new Error("EARLY_ARCHIVE_FINALIZATION_REQUIRED");}
+
+export function verifiedEarlyArchives(stateRoot,read) {
+ const ledgers=readdirSync(stateRoot).filter(name=>/^early-archive-[0-9a-f-]{36}\.json$/.test(name)).map(name=>{
+  const ledger=read(path.join(stateRoot,name));
+  let archiveVerified=false;
+  try{
+   const id=ledger.plan.requestId;
+   if(!/^[0-9a-f-]{36}$/.test(id)||name!==`early-archive-${id}.json`)throw new Error("INVALID_ARCHIVE_ID");
+   const archived=read(path.join(stateRoot,`request-early-${id}.json`));
+   archiveVerified=archived?.requestId===id&&sha256(JSON.stringify(archived))===ledger.plan.requestSha256&&JSON.stringify(archived)===JSON.stringify(ledger.request);
+  }catch{/* Missing or mismatched evidence blocks admission. */}
+  return{...ledger,archiveVerified};
+ });
+ assertNoIncompleteEarlyArchive(ledgers);
+ return ledgers;
+}
 
 export function earlyArchivePlan({request,latest,bootstrap,receipt,records=[],serviceActive=false}){
  if(serviceActive||!request||latest?.requestId!==request.requestId||latest.mode!==request.mode||bootstrap?.requestId!==request.requestId||bootstrap.launchId!==request.launchId||bootstrap.result!==latest.result||bootstrap.attempts?.at(-1)?.attemptId!==latest.attempts?.at(-1)?.attemptId)throw new Error("EARLY_ARCHIVE_IDENTITY_CONFLICT");

@@ -177,6 +177,10 @@ modules belong to one content-addressed bundle.
 
 ## Host preflight and operator upgrade
 
+For the one-time Node 24 to 26 transition from v3.47.0, the v3.48.2 `adopt-runtime` tool
+supports the original v3.48.1 target and reviewed successors. See the
+[administrator maintenance runbook](LUMINA_V3481_NODE_LTS_TRANSITION.md).
+
 Run as the lumina-crm account, with the host CLI using the same executable as systemd:
 
 ```sh

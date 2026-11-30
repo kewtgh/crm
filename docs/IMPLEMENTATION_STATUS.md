@@ -1,4 +1,12 @@
-# Implementation status — v3.48.1 release candidate
+# Implementation status — v3.48.2 release candidate
+
+## v3.48.2 — V1 Node LTS transition
+
+The one-time `adopt-runtime` operation admits the audited v3.47.0 source after administrator
+installation of the pinned host runtime and target maintenance bundle. Both planning and approval
+hold the existing three kernel locks. Approval binds the frozen target SHA to the inspected
+accepted runtime and deployment state. The normal V1 deployment command follows source adoption.
+See the [transition runbook](LUMINA_V3481_NODE_LTS_TRANSITION.md).
 
 ## v3.48.1 — Deployment CI runtime compatibility
 

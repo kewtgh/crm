@@ -8,9 +8,11 @@ import {inspectMaintenanceTrust,trustedUnit} from "./host-trust.mjs";
 import {parseDockerBuildProxy} from "./docker-build-proxy.mjs";
 import {rootlessUserEnvironment} from "./rootless-docker.mjs";
 import {HOST_CONTRACT,HOST_CONTRACT_PATH,HOST_PATHS,MAINTENANCE_ASSETS,validateHostContract,componentDiagnostic,maintenanceBundle,sha256,validateOwnedBuilder,supportedBuilderImage} from "../../deploy/libexec/lumina-host-contract.mjs";
+import {hostLocksHeld} from "../../deploy/libexec/lumina-host-upgrade.mjs";
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"../..");
 export const HOST_UNIT_PATHS=["lumina-crm.service","lumina-crm-deploy.service","lumina-crm-storage-prepare.service","lumina-crm-build-cache-cleanup.service","lumina-crm-storage-cleanup.service"];
+export const HOST_MAINTENANCE_LOCKS=Object.freeze([HOST_PATHS.admissionLock,HOST_PATHS.deployLock,HOST_PATHS.maintenanceLock]);
 export function localHostTarget(sourceRoot=root){const assets=Object.fromEntries(MAINTENANCE_ASSETS.map(file=>[file,readFileSync(path.join(sourceRoot,file),"utf8")]));return validateStaticHostTarget(assets,readFileSync(path.join(sourceRoot,"package.json"),"utf8"),readFileSync(path.join(sourceRoot,".nvmrc"),"utf8"));}
 export function validateStaticHostTarget(assets,packageText,nodePin){
  const contract=validateHostContract(JSON.parse(assets[HOST_CONTRACT_PATH])),manifest=JSON.parse(packageText);
@@ -29,7 +31,7 @@ const SCOPES=new Set(["full","deployment","admission"]);
 function checkScope(scope){if(!SCOPES.has(scope))throw new Error("HOST_PREFLIGHT_SCOPE_INVALID");}
 const safeErrno=error=>["ENOENT","EACCES","EPERM","ETIMEDOUT","ENOBUFS","EIO","ENOTDIR"].includes(error.code)?error.code:null;
 const ADMISSION_COMPONENTS=new Set(["node","npm","systemd.node","systemd.node.identity","host.identity","host.configuration","systemd.units","admission.lock","deployment.lock","maintenance.lock","host.operation","disk"]);
-export function evaluateHostSnapshot(snapshot,target,{executionLockHeld=false,scope="full"}={}){
+export function evaluateHostSnapshot(snapshot,target,{executionLockHeld=false,maintenanceLockHeld=false,scope="full"}={}){
  checkScope(scope);
  const {contract}=target,rows=[];
  for(const name of Object.keys(contract.components)){const row=componentDiagnostic(name,snapshot.versions?.[name],contract.components[name]);if(!snapshot.isolated&&["docker","compose","buildx"].includes(name)&&row.current===null){row.status="DEPENDENCY_BLOCKED";row.dependsOn="docker.isolation";}rows.push(row);}
@@ -48,7 +50,7 @@ export function evaluateHostSnapshot(snapshot,target,{executionLockHeld=false,sc
  rows.push(item("systemd.units",snapshot.unitsReady??false,scope==="full"?"reviewed CRM deployment and maintenance units":"reviewed CRM deployment unit",snapshot.unitsReady===true,"Install reviewed systemd units and run daemon-reload as operator"));
  rows.push(item("admission.lock",snapshot.admissionLockReady??false,"preprovisioned CRM-owned admission lock",snapshot.admissionLockReady===true,"Provision the fixed CRM lock files as operator before requesting deployment"));
  rows.push(item("deployment.lock",snapshot.deployLockFree??false,"exclusive deployment lock available",executionLockHeld||snapshot.deployLockFree===true,"Wait for the current deployment or host operation; never bypass the lock"));
- rows.push(item("maintenance.lock",snapshot.maintenanceLockFree??false,"exclusive maintenance lock available",snapshot.maintenanceLockFree===true,"Wait for CRM maintenance to finish"));
+ rows.push(item("maintenance.lock",snapshot.maintenanceLockFree??false,"exclusive maintenance lock available",maintenanceLockHeld||snapshot.maintenanceLockFree===true,"Wait for CRM maintenance to finish"));
  rows.push(item("host.operation",snapshot.operationPending??true,"no incomplete CRM host upgrade",snapshot.operationPending===false,"Explicitly resume the recorded host operation before deploying"));
  rows.push(item("disk",snapshot.disk??null,"configured minimum capacity and free percentage",snapshot.diskReady===true,"Free reviewed project artifacts or increase capacity; preserve database volumes and evidence"));
  for(const row of rows){if(!snapshot.isolated&&["buildkit","buildkit.daemon","docker.capabilities","docker.service"].includes(row.component)){row.status="DEPENDENCY_BLOCKED";row.dependsOn="docker.isolation";}else if(row.status!=="DEPENDENCY_BLOCKED"&&row.blocking&&row.current===null)row.status="NOT_CHECKED";}
@@ -130,7 +132,11 @@ export function collectHostSnapshot({scope="full",environment=process.env,source
  },false);
  return snapshot;
 }
-export function hostPreflight({scope="full",target=localHostTarget(),snapshot=collectHostSnapshot({scope,unitSources:target.units}),executionLockHeld=false}={}){return evaluateHostSnapshot(snapshot,target,{scope,executionLockHeld});}
+export function hostPreflight({scope="full",target=localHostTarget(),snapshot,executionLockHeld=false,requireHostLocks=false}={}){
+ if(requireHostLocks&&(!hostLocksHeld(HOST_MAINTENANCE_LOCKS)||!HOST_MAINTENANCE_LOCKS.every(file=>lstatSync(file).uid===process.getuid?.())))throw new Error("TRANSITION_LOCK_REQUIRED");
+ const observed=snapshot??collectHostSnapshot({scope,unitSources:target.units});
+ return evaluateHostSnapshot(observed,target,{scope,executionLockHeld:executionLockHeld||requireHostLocks,maintenanceLockHeld:requireHostLocks});
+}
 export function assertHostPreflight(options){const result=hostPreflight(options);if(!result.ready)throw Object.assign(new Error("HOST_PREFLIGHT_FAILED"),{code:"HOST_PREFLIGHT_FAILED",diagnostics:result});return result;}
 export function hostUpgradePlan(report){return{schemaVersion:1,contractRevision:report.contractRevision,readOnly:true,systemChanges:"Operator only: provision approved Node/npm/Docker/Compose/Buildx; never performed by deployment",cacheWarning:"Replacing the CRM builder may lose BuildKit cache. CRM data volumes and application images are excluded.",requiredActions:report.diagnostics.filter(row=>row.blocking).map(row=>({component:row.component,current:row.current,required:row.required,status:row.status,recommended:row.recommended??null,remediation:row.remediation,...(row.cause?{cause:row.cause}:{}),...(row.dependsOn?{dependsOn:row.dependsOn}:{})}))};}
 export function pendingHostOperation(){const file=`${HOST_PATHS.storage}/host-upgrade-active.json`;if(!existsSync(file))return false;try{return JSON.parse(readFileSync(file,"utf8")).stage!=="COMPLETE";}catch{return true;}}
