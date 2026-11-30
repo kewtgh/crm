@@ -1,6 +1,11 @@
 # ewaya CRM
 
-Current release candidate: **v3.48.3**
+Current release candidate: **v3.48.4**
+
+## v3.48.4 — Deployment V2 retirement
+
+The experimental V2 code, workflows and documentation are retired. Follow the
+[Bash production release runbook](docs/PRODUCTION_BASH_RELEASE.md) for deployment.
 
 ## v3.48.3 — Bash production releases
 

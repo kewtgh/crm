@@ -1,4 +1,9 @@
-# Implementation status — v3.48.3 release candidate
+# Implementation status — v3.48.4 release candidate
+
+## v3.48.4 — Deployment V2 retirement
+
+The V2 experiments and CI validation have been removed from the current tree. Production releases
+use the [Bash release entrypoint and runbook](PRODUCTION_BASH_RELEASE.md).
 
 ## v3.48.3 — Bash production releases
 

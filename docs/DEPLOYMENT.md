@@ -10,7 +10,7 @@ The versioned [host contract](../deploy/libexec/host-runtime-contract.json) is a
 See [implementation/verification](HOST_CONTROL_PLANE_PLAN.md) and the
 [Chinese production runbook](LUMINA_PRODUCTION_DEPLOYMENT_RUNBOOK.md).
 
-Deployment V2 is paused. Its [archived design](deployment-v2/README.md) does not change this V1 production workflow or authorize installation.
+Deployment V2 was retired in v3.48.4.
 
 `npm run deploy:production:host-check -- --scope=deployment` runs the read-only checks used by routine releases.
 The default `host-check` and `host-upgrade-plan` retain the full maintenance checks; their maintenance-only failures do not silently become application-release requirements.
