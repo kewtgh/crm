@@ -7,7 +7,7 @@ import path from "node:path";
 import {unzipDocx,zipDocx,docxMime,digest} from "../lib/contract-document-engine.mjs";
 // Disposable local PostgreSQL only. Never loads .env or accesses an existing database/bucket.
 const container=`lumina-upload-it-${randomBytes(5).toString("hex")}`,password=randomBytes(32).toString("hex"),deadline=Date.now()+55_000;
-const image=process.env.CONTRACT_DOCUMENT_TEST_POSTGRES_IMAGE||"postgres:18.4-bookworm";
+const image=process.env.CONTRACT_DOCUMENT_TEST_POSTGRES_IMAGE||"postgres:18.7-trixie";
 assert.match(image,/^postgres:18\.\d+-(trixie|bookworm)$/);
 let client;
 function run(command,args,env=process.env){const r=spawnSync(command,args,{env,encoding:"utf8",timeout:Math.max(1,Math.min(20_000,deadline-Date.now())),windowsHide:true});if(r.error)throw r.error;if(r.status!==0)throw new Error(`${command}: ${r.stderr.trim()}`);return r.stdout.trim();}

@@ -16,7 +16,7 @@ function run(command,args,env=process.env){
   return result.stdout.trim();
 }
 try{
-  run("docker",["run","--detach","--rm","--pull=never","--name",container,"--label","com.lumina.crm.test=product-mutations","--publish","127.0.0.1::5432","--tmpfs","/var/lib/postgresql:rw,noexec,nosuid,size=768m","--env","POSTGRES_DB=lumina_products_test","--env","POSTGRES_USER=postgres","--env","POSTGRES_PASSWORD","postgres:18.6-trixie"],{...process.env,POSTGRES_PASSWORD:password});
+  run("docker",["run","--detach","--rm","--pull=never","--name",container,"--label","com.lumina.crm.test=product-mutations","--publish","127.0.0.1::5432","--tmpfs","/var/lib/postgresql:rw,noexec,nosuid,size=768m","--env","POSTGRES_DB=lumina_products_test","--env","POSTGRES_USER=postgres","--env","POSTGRES_PASSWORD","postgres:18.7-trixie"],{...process.env,POSTGRES_PASSWORD:password});
   const port=run("docker",["inspect","--format","{{(index (index .NetworkSettings.Ports \"5432/tcp\") 0).HostPort}}",container]);
   assert.match(port,/^\d+$/);
   const connectionString=`postgresql://postgres:${password}@127.0.0.1:${port}/lumina_products_test`;

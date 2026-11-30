@@ -2,7 +2,7 @@
 
 ## Node runtime
 
-- Use the Node.js 24 LTS version pinned in `.nvmrc` for development and verification.
+- Use the Node.js LTS version pinned in `.nvmrc` for development and verification.
   Keep package engines, Docker images and CI aligned with that LTS version.
 
 ## Production candidate verification

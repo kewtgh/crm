@@ -426,10 +426,10 @@ export async function getLead(id: string): Promise<LeadRecord | null> {
 }
 
 export async function createLead(input: {
-  type: "SCHOOL" | "HOUSEHOLD"; organizationId?: string | null; householdId?: string | null;
+  type: import("./sales-subject").SalesSubjectType; organizationId?: string | null; householdId?: string | null; buyerContactId?: string | null;
   nameZh: string; nameEn: string; source: string; score: number; note: string; status?: string; poolVisibility?: string; requestKey?: string; id?: string;
 }) {
-  return databaseJson<LeadRow>("/db/rpc/save_lead",{method:"POST",body:JSON.stringify({record_id:input.id??crypto.randomUUID(),expected_revision:null,p_request_key:input.requestKey??crypto.randomUUID(),data:{subject_type:input.type,organization_id:input.organizationId??null,household_id:input.householdId??null,name_zh:input.nameZh,name_en:input.nameEn,source:input.source,qualification_score:input.score,qualification_note:input.note,...(input.status?{status:input.status}:{}),pool_visibility:input.poolVisibility??"PRIVATE",next_action:""}})});
+  return databaseJson<LeadRow>("/db/rpc/save_lead",{method:"POST",body:JSON.stringify({record_id:input.id??crypto.randomUUID(),expected_revision:null,p_request_key:input.requestKey??crypto.randomUUID(),data:{subject_type:input.type,organization_id:input.organizationId??null,household_id:input.householdId??null,...(input.type==="CONTACT"?{buyer_contact_id:input.buyerContactId}:{}),name_zh:input.nameZh,name_en:input.nameEn,source:input.source,qualification_score:input.score,qualification_note:input.note,...(input.status?{status:input.status}:{}),pool_visibility:input.poolVisibility??"PRIVATE",next_action:""}})});
 }
 
 export function convertLead(input: {

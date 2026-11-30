@@ -21,7 +21,7 @@ for(const entry of entries){
   const source=readFileSync(`scripts/${entry}`);
   const result=spawnSync(process.execPath,[`scripts/${entry}`],{
     encoding:'utf8',windowsHide:true,timeout:150000,maxBuffer:8*1024*1024,
-    env:{...process.env,COMMISSION_TEST_POSTGRES_IMAGE:process.env.REVENUE_TEST_POSTGRES_IMAGE||'postgres:18.4-bookworm'},
+    env:{...process.env,COMMISSION_TEST_POSTGRES_IMAGE:process.env.REVENUE_TEST_POSTGRES_IMAGE||'postgres:18.7-trixie'},
   });
   writeFileSync(`${dir}/${entry}.log`,`${result.stdout||''}\n${result.stderr||''}`);
   results.push({entry,sha256:createHash('sha256').update(source).digest('hex'),exitCode:result.status,error:result.error?.code});

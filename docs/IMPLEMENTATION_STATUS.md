@@ -1,4 +1,12 @@
-# Implementation status — v3.47.0 release candidate
+# Implementation status — v3.48.0 release candidate
+
+## v3.48.0 — Individual sales and trade payment follow-through
+
+Individual Leads and Opportunities use Contact as the purchaser. Quote and Contract retain that
+basis through acceptance and conversion. Trade Payment records may link a visible actual payer
+independently of the contract buyer, with receipt recovery and matching reconciliation read-back.
+The update also aligns the application and deployment tooling with the Node.js 26 LTS pin.
+See the [product audit](GLOBAL_PRODUCT_AUDIT_VNEXT.md) and [repair plan](GLOBAL_PRODUCT_REPAIR_PLAN_VNEXT.md).
 
 ## v3.47.0 — Privacy review and calendar collaboration
 

@@ -8,7 +8,7 @@ import pg from "pg";
 // No dotenv or application database is accepted; diagnostics stay in ignored work/.
 const container=`ewaya-schema-auth-it-${randomBytes(5).toString("hex")}`;
 const database=`schema_auth_${randomBytes(5).toString("hex")}`;
-const password=randomBytes(32).toString("hex"),image="postgres:18.4-bookworm";
+const password=randomBytes(32).toString("hex"),image="postgres:18.7-trixie";
 const evidence="work/schema-auth-rls";
 mkdirSync(evidence,{recursive:true});
 const env={...process.env,NODE_ENV:"test",DATABASE_SSL:"false"};

@@ -4,7 +4,7 @@ import {spawnSync} from "node:child_process";
 import pg from "pg";
 // Disposable local DB only; never loads .env.local or existing application credentials.
 const container=`lumina-crm-commission-it-${randomBytes(5).toString("hex")}`,deadline=Date.now()+50_000,password=randomBytes(32).toString("hex");
-const image=process.env.COMMISSION_TEST_POSTGRES_IMAGE||"postgres:18.6-trixie";
+const image=process.env.COMMISSION_TEST_POSTGRES_IMAGE||"postgres:18.7-trixie";
 assert.match(image,/^postgres:18\.\d+-(trixie|bookworm)$/);
 let client,otherClient;
 function run(command,args,env=process.env){const result=spawnSync(command,args,{env,encoding:"utf8",timeout:Math.max(1,Math.min(15_000,deadline-Date.now())),windowsHide:true});if(result.error)throw result.error;if(result.status!==0)throw new Error(`${command} failed: ${result.stderr.trim()}`);return result.stdout.trim();}
@@ -35,6 +35,7 @@ try{
   const school=await org(ws,admin,"school");
  await context();
  const scalar=async(sql,args=[])=>(await client.query(sql,args)).rows[0];
+ const runQualityScan=()=>client.query('select public.execute_quality_command($1,$2)',[{operation:'run'},randomUUID()]);
  const data={student_id:student,cohort_id:co,household_id:household,opportunity_id:null,status:'INTERESTED',owner_id:admin,sales_owner_id:null,enrolled_at:null,completed_at:null,withdrawn_at:null,withdrawal_reason:''};
  const save=async(input=data,id=randomUUID(),rev=null,key=randomUUID())=>(await client.query('select * from public.save_student_enrollment($1,$2,$3,$4)',[id,rev,input,key])).rows[0];
  const en=await save(),en2=await save({...data,student_id:student2});
@@ -87,13 +88,13 @@ try{
  assert.ok((await eligibility()).items.some(r=>r.sourceId===payment.id&&r.eligibleBasis==='80000.00'&&r.commissionPreview==='8000.00'));
  const shared=await contract();await link(shared.id,en.id);await link(shared.id,en2.id);const sharedPayment=await receipt(shared.id);
  assert.ok((await eligibility()).items.some(r=>r.sourceId===sharedPayment.id&&r.eligibilityStatus==='SHARED_CONTRACT_UNALLOCATED'));
- await client.query('select public.run_data_quality_rules()');assert.equal((await scalar("select count(*)::int n from public.data_quality_issues where rule_key='COMMISSION_SHARED_CONTRACT_UNALLOCATED' and entity_id=$1 and status='OPEN'",[school])).n,1);
+ await runQualityScan();assert.equal((await scalar("select count(*)::int n from public.data_quality_issues where rule_key='COMMISSION_SHARED_CONTRACT_UNALLOCATED' and entity_id=$1 and status='OPEN'",[school])).n,1);
  await assert.rejects(generate(pr.id,en.id,sharedPayment.id),/commission_source_ineligible/);assert.equal((await scalar("select count(*)::int n from public.commission_accruals where source_id=$1",[sharedPayment.id])).n,0);
  await save({...data,student_id:student2,status:'ACTIVE',enrolled_at:'2026-10-01T00:00:00Z'},en2.id,1);assert.equal((await scalar('select count(*)::int n from public.commission_accruals where enrollment_id=$1 and rule_id=$2',[en2.id,fr.id])).n,1);
  const usd=await contract('USD');await link(usd.id,en.id);const usdPayment=await receipt(usd.id,50000,'USD'),usdEarned=await scalar("select id from public.commission_accruals where source_id=$1 and source_type='PAYMENT'",[usdPayment.id]);await assert.rejects(settle(randomUUID(),null,{...settlementData,accrual_ids:[usdEarned.id]}),/commission_line_invalid/);
  const openFixed=await scalar('select id from public.commission_accruals where enrollment_id=$1 and rule_id=$2',[en2.id,fr.id]);otherClient=new pg.Client({connectionString,statement_timeout:5000});await otherClient.connect();await context(admin,ws,otherClient);
  const race=await Promise.allSettled([settle(randomUUID(),null,{...settlementData,accrual_ids:[openFixed.id]},randomUUID(),client),settle(randomUUID(),null,{...settlementData,accrual_ids:[openFixed.id]},randomUUID(),otherClient)]);assert.equal(race.filter(r=>r.status==='fulfilled').length,1);assert.match(race.find(r=>r.status==='rejected').reason.message,/commission_line_reserved_uidx/);
- const raceWinner=race.find(r=>r.status==='fulfilled').value;await transition(raceWinner.id,1,'APPROVED');await client.query('select public.run_data_quality_rules()');assert.equal((await scalar("select count(*)::int n from public.data_quality_issues where rule_key='APPROVED_SETTLEMENT_NOT_PAID' and entity_id=$1 and status='OPEN'",[school])).n,1);await transition(raceWinner.id,2,'PAID');await client.query('select public.run_data_quality_rules()');assert.equal((await scalar("select count(*)::int n from public.data_quality_issues where rule_key='APPROVED_SETTLEMENT_NOT_PAID' and entity_id=$1 and status='OPEN'",[school])).n,0);
+ const raceWinner=race.find(r=>r.status==='fulfilled').value;await transition(raceWinner.id,1,'APPROVED');await runQualityScan();assert.equal((await scalar("select count(*)::int n from public.data_quality_issues where rule_key='APPROVED_SETTLEMENT_NOT_PAID' and entity_id=$1 and status='OPEN'",[school])).n,1);await transition(raceWinner.id,2,'PAID');await runQualityScan();assert.equal((await scalar("select count(*)::int n from public.data_quality_issues where rule_key='APPROVED_SETTLEMENT_NOT_PAID' and entity_id=$1 and status='OPEN'",[school])).n,0);
  assert.ok((await scalar("select count(*)::int n from public.automation_runs r join public.automation_rules a on a.id=r.rule_id where a.trigger_key='COMMISSION_SETTLEMENT_PAID' and a.action_type='NOTIFICATION' and r.status='SUCCEEDED'")).n>=1);
  const negative=await settle(randomUUID(),null,{...settlementData,accrual_ids:[reversal.id]});await assert.rejects(transition(negative.id,1,'APPROVED'),/commission_positive_total_required/);await transition(negative.id,1,'CANCELLED');
  await client.query('reset role');await assert.rejects(client.query('update public.commission_accruals set commission_amount=1 where id=$1',[earned.id]),/commission_ledger_immutable/);await assert.rejects(client.query('delete from public.commission_settlement_lines where settlement_id=$1',[settlement.id]),/commission_settlement_immutable/);

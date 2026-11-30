@@ -10,7 +10,7 @@ import pg from "pg";
 const container=`lumina-staff-create-it-${randomBytes(5).toString("hex")}`;
 const database=`staff_create_${randomBytes(5).toString("hex")}`;
 const password=randomBytes(32).toString("hex");
-const image="postgres:18.4-bookworm";
+const image="postgres:18.7-trixie";
 const env={...process.env,NODE_ENV:"test",DATABASE_SSL:"false"};
 for(const key of Object.keys(env)) if (/DATABASE_URL$|DATABASE_ADMIN_URL|CRM_.*DB_PASSWORD|CRM_WORKSPACE_ID|INVITATION_CREDENTIAL_ENCRYPTION_KEY|APP_URL|DATABASE_SSL_REJECT_UNAUTHORIZED/.test(key)) delete env[key];
 for(const role of ["APP","SYSTEM","WORKER","MIGRATOR","BACKUP"]) env[`CRM_${role}_DB_PASSWORD`]=randomBytes(32).toString("hex");

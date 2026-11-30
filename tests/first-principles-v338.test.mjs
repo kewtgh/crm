@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {loadActionCenter} from '../lib/action-center-repository.ts';
 import {loadDashboard} from '../lib/dashboard-repository.ts';
 import {pendingApprovalCount,exactCount} from '../lib/pending-approval-count.ts';
@@ -85,16 +86,19 @@ test('action filters round-trip, preserve unrelated context, reject invalid valu
 });
 
 test('relation queries explicitly exclude archived rows before limits and preserve search/type scoping',async()=>{
- for(const [type,table] of [['OPPORTUNITY','opportunities'],['CONTRACT','contracts'],['QUOTE','quotes'],['HOUSEHOLD','households'],['LEAD','leads']]){
+ const leadView=await readFile(new URL('../db/migrations/202611300145_individual_sales_subjects.sql',import.meta.url),'utf8');
+ assert.match(leadView,/view public\.lead_pool_records with \(security_invoker=true\)[\s\S]+where l\.archived_at is null;/i);
+ for(const [type,table] of [['OPPORTUNITY','opportunities'],['CONTRACT','contracts'],['QUOTE','quotes'],['HOUSEHOLD','households'],['LEAD','lead_pool_records']]){
   const requests=[];
   const result=await searchRelatedRecords(' Fictional,(Academy)* ',[type],undefined,async url=>{
    requests.push(url);const parsed=new URL(url,'https://example.test');
-   assert.equal(parsed.pathname,`/db/table/${table}`);assert.equal(parsed.searchParams.get('archived_at'),'is.null');assert.equal(parsed.searchParams.get('limit'),'5');
+   assert.equal(parsed.pathname,`/db/table/${table}`);assert.equal(parsed.searchParams.get('archived_at'),type==='LEAD'?null:'is.null');assert.equal(parsed.searchParams.get('limit'),'5');
    // A miniature adapter models the server predicate before paging, including an archived newest row.
-   const rows=[{id:'archived',archived_at:'2026-01-01'},{id:'active',archived_at:null,title_zh:'示例',title_en:'Example',contract_number:'EXAMPLE-C',quote_number:'EXAMPLE-Q',name_zh:'示例',name_en:'Example'}];
-   return rows.filter(row=>parsed.searchParams.get('archived_at')!=='is.null'||row.archived_at===null).slice(0,Number(parsed.searchParams.get('limit')));
+   const rows=[{id:'archived',archived_at:'2026-01-01'},{id:'active',archived_at:null,title_zh:'示例',title_en:'Example',contract_number:'EXAMPLE-C',quote_number:'EXAMPLE-Q',name_zh:'示例',name_en:'Example',subject_name_zh:'示例买方',subject_name_en:'Example buyer'}];
+   return rows.filter(row=>row.archived_at===null).slice(0,Number(parsed.searchParams.get('limit')));
   });
   assert.equal(requests.length,1);assert.equal(result.length,1);assert.equal(result[0].value,`${type}:active`);
+  if(type==='LEAD')assert.equal(result[0].labelEn,'Example buyer');
  }
  await assert.rejects(searchRelatedRecords('Example',['CONTRACT'],undefined,fail),/private diagnostic/);
 });

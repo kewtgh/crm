@@ -1,6 +1,13 @@
 # ewaya CRM
 
-Current release candidate: **v3.47.0**
+Current release candidate: **v3.48.0**
+
+## v3.48.0 — Individual sales and trade payment follow-through
+
+Individual customers can progress from private Lead to Opportunity, Quote and Contract. Trade
+payments can record an authorized Contact or Organization as the actual payer, with read-back in
+collections and reconciliation. See the [product audit](docs/GLOBAL_PRODUCT_AUDIT_VNEXT.md) and
+[repair plan](docs/GLOBAL_PRODUCT_REPAIR_PLAN_VNEXT.md).
 
 ## v3.47.0 — Privacy review and calendar collaboration
 
@@ -538,7 +545,7 @@ monthly restore verification creates and destroys only a uniquely named temporar
 
 Requirements:
 
-- Node.js 24 LTS (`24.22.1` is pinned in `.nvmrc`);
+- Node.js 26 LTS (`26.13.1` is pinned in `.nvmrc`);
 - npm 12.x (`12.2.1` is pinned in `package.json`);
 - Docker Desktop.
 

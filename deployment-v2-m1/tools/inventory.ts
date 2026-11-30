@@ -16,7 +16,7 @@ createExperiment(root);
 try {
   initializeStore(root); const db = openStore(root, true);
   const sqliteVersion = String(db.prepare('SELECT sqlite_version() AS version').get()?.version); db.close();
-  add('node.runtime', process.version === 'v24.22.1' ? 'PASS' : 'FAIL', 'LOCAL_NATIVE', 'process.version', 'PIN_COMPARISON');
+  add('node.runtime', process.version === 'v26.13.1' ? 'PASS' : 'FAIL', 'LOCAL_NATIVE', 'process.version', 'PIN_COMPARISON');
   add('sqlite.transaction', 'PASS', 'LOCAL_NATIVE', 'real SQLite schema, SELECT and transaction', 'EMBEDDED_NO_SERVICE');
   submit(root, 'fictional-inventory-key', { delayMs: 1, mode: 'NORMAL' });
   const command = spawnSync(process.execPath, [fileURLToPath(new URL('../src/lifecycle-cli.ts', import.meta.url)), 'run', '--root', root], { encoding: 'utf8', timeout: 8000, windowsHide: true });

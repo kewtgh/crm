@@ -31,10 +31,12 @@ const checks=String.raw`
  assert.equal(read.state,'NO_CONFIGURATION');
  console.log('PASS UPGRADE 114 -> 120: legacy financial rows preserved, trade purpose default only, no Revenue facts or automatic configuration');
 `;
-const effective=original.replace('Date.now()+50_000','Date.now()+90000')
+const qualityScan=/^ const runQualityScan=.*$/m;
+assert.match(original,qualityScan);
+const effective=original.replace(qualityScan," const runQualityScan=()=>client.query('select public.run_data_quality_rules()');").replace('Date.now()+50_000','Date.now()+90000')
  .replace('["scripts/db-migrate.mjs"],env)',`["${dir}/migrate-114.mjs"],env)`)
  .replace(anchor,checks+anchor);
 writeFileSync(`${dir}/upgrade.mjs`,effective);
-const result=spawnSync(process.execPath,[`${dir}/upgrade.mjs`],{stdio:'inherit',windowsHide:true,env:{...process.env,COMMISSION_TEST_POSTGRES_IMAGE:process.env.REVENUE_TEST_POSTGRES_IMAGE||'postgres:18.4-bookworm'}});
+const result=spawnSync(process.execPath,[`${dir}/upgrade.mjs`],{stdio:'inherit',windowsHide:true,env:{...process.env,COMMISSION_TEST_POSTGRES_IMAGE:process.env.REVENUE_TEST_POSTGRES_IMAGE||'postgres:18.7-trixie'}});
 assert.equal(readFileSync(path,'utf8'),original);assert.equal(readFileSync('scripts/db-migrate.mjs','utf8'),migrator);
 if(result.error)throw result.error;process.exitCode=result.status??1;

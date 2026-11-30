@@ -7,6 +7,7 @@ export type CustomerOperationsSnapshot={subject:CustomerSubject;id:string;nameZh
   profile:Record<string,unknown>;level:number;plan:FollowUpPlan|null;entries:FollowUpEntry[];entryTotal:number;completed:number;
   contacts:BusinessRecord[];contracts:BusinessRecord[];opportunities:BusinessRecord[];students:BusinessRecord[];products:Array<{id:string;name_zh:string;name_en:string}>;limited:boolean;canManage:boolean};
 const subjectTable={ORGANIZATION:"organizations",CONTACT:"contacts",HOUSEHOLD:"households"};
+const buyerColumn={ORGANIZATION:"organization_id",CONTACT:"buyer_contact_id",HOUSEHOLD:"household_id"};
 export async function loadCustomerOperations(subject:CustomerSubject,id:string,capabilities:{contracts:boolean;opportunities:boolean},database={json:databaseJson,request:databaseRequest}):Promise<CustomerOperationsSnapshot>{
   const {json:databaseJson,request:databaseRequest}=database;
   const access=await databaseJson<boolean>("/db/rpc/customer_subject_access",{method:"POST",body:JSON.stringify({subject_kind:subject,subject:id,edit:false})});
@@ -27,10 +28,10 @@ export async function loadCustomerOperations(subject:CustomerSubject,id:string,c
       query<BusinessRecord>(`/db/table/contacts?select=id,name_zh,name_en,contact_status,communication_level,next_follow_up_at,owner_id&organization_id=eq.${organization}&archived_at=is.null&limit=51`,subject==="ORGANIZATION"),
     !capabilities.contracts?Promise.resolve([] as BusinessRecord[]):subject==="ORGANIZATION"?query<BusinessRecord>(`/db/table/contracts?select=id,contract_number,status,product_id,owner_id&organization_id=eq.${id}&order=updated_at.desc&limit=51`):
       Promise.all([
-        query<BusinessRecord>(`/db/table/contracts?select=id,contract_number,status,product_id,owner_id&household_id=eq.${id}&order=updated_at.desc&limit=51`,subject==="HOUSEHOLD"),
+        query<BusinessRecord>(`/db/table/contracts?select=id,contract_number,status,product_id,owner_id&${buyerColumn[subject]}=eq.${id}&order=updated_at.desc&limit=51`),
         query<{contracts:BusinessRecord|null}>(`/db/table/customer_contract_links?select=contracts:contracts!customer_contract_links_contract_id_fkey(id,contract_number,status,product_id,owner_id)&subject_kind=eq.${subject}&subject_id=eq.${id}&limit=51`).then(rows=>rows.flatMap(row=>row.contracts?[row.contracts]:[])),
       ]).then(groups=>[...new Map(groups.flat().map(row=>[row.id,row])).values()]),
-    query<BusinessRecord>(`/db/table/opportunities?select=id,title_zh,title_en,stage,owner_id&${subject==="HOUSEHOLD"?"household_id":"organization_id"}=eq.${subject==="HOUSEHOLD"?id:organization}&order=updated_at.desc&limit=51`,capabilities.opportunities&&subject!=="CONTACT"&&(subject==="HOUSEHOLD"||!!organization)),
+    query<BusinessRecord>(`/db/table/opportunities?select=id,title_zh,title_en,stage,owner_id&${buyerColumn[subject]}=eq.${id}&order=updated_at.desc&limit=51`,capabilities.opportunities),
     query<BusinessRecord&{contacts:{name_zh:string;name_en:string;archived_at?:string|null}|null}>(`/db/table/students?select=id,contacts:contacts!students_person_id_fkey(name_zh,name_en,archived_at)&household_id=eq.${id}&status=neq.ARCHIVED&archived_at=is.null&order=id.asc&limit=51`,subject==="HOUSEHOLD").then(rows=>rows.filter(row=>row.contacts&&!row.contacts.archived_at).map(row=>({...row,name_zh:row.contacts?.name_zh,name_en:row.contacts?.name_en}))),
     query<{milestone_type:string}>(`/db/table/relationship_milestones?select=milestone_type&organization_id=eq.${id}&evidence_status=neq.REJECTED`,subject==="ORGANIZATION"),
     plan?databaseRequest(followUpCompletionPath(subject,id,plan),{headers:{Prefer:"count=exact",Range:"0-0"}}):Promise.resolve(null),

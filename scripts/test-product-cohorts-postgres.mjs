@@ -6,7 +6,7 @@ import pg from "pg";
 // Only a fresh, disposable local container. No .env.local or application DB access.
 const container = `lumina-crm-cohorts-it-${randomBytes(5).toString("hex")}`;
 const deadline = Date.now() + 50_000, password = randomBytes(32).toString("hex");
-const image = process.env.COHORT_TEST_POSTGRES_IMAGE || "postgres:18.6-trixie";
+const image = process.env.COHORT_TEST_POSTGRES_IMAGE || "postgres:18.7-trixie";
 assert.match(image, /^postgres:18\.\d+-(trixie|bookworm)$/);
 let client;
 function run(command, args, env = process.env) {

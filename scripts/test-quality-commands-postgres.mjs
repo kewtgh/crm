@@ -6,7 +6,7 @@ import pg from "pg";
 
 // Fresh loopback-only, temporary storage. Never reads dotenv or an application database URL.
 const container=`lumina-crm-quality-it-${randomBytes(5).toString("hex")}`,password=randomBytes(32).toString("hex");
-const image=process.env.QUALITY_TEST_POSTGRES_IMAGE||"postgres:18.6-trixie",deadline=Date.now()+50_000;
+const image=process.env.QUALITY_TEST_POSTGRES_IMAGE||"postgres:18.7-trixie",deadline=Date.now()+50_000;
 assert.match(image,/^postgres:18\.\d+-(trixie|bookworm)$/);
 const output="work/quality-actions-postgres";mkdirSync(output,{recursive:true});
 writeFileSync(`${output}/container.json`,JSON.stringify({container,image}));

@@ -32,8 +32,10 @@ type QuoteVersionRow={quote_id:string;version:number;subtotal:number;discount_am
 export type QuoteRecord={id:string;productId?:string|null;cohortId?:string|null;revision?:number;cohortZh?:string;cohortEn?:string;number:string;organizationId:string|null;householdId?:string|null;buyerContactId?:string|null;representativeName?:string;organizationZh:string;organizationEn:string;currency:string;validUntil:string;status:string;version:number;subtotal:number;discount:number;total:number;termsZh:string;termsEn:string;bundleId:string|null;bundleVersion:number|null;baseCurrency:string|null;baseTotal:number|null;createdAt:string};
 export type ReceivableRecord={id:string;contractId:string;contractNumber:string;installment:number;dueDate:string;amount:number;paidAmount:number;status:string;currency:string};
 export type RefundRecord={id:string;number:string;paymentId:string;amount:number;reason:string;status:string;receipt:string;createdAt:string};
-export type PaymentRecord={id:string;contractId:string;scheduleId:string|null;amount:number;refundedAmount:number;currency:string;status:string;reference:string;paidAt:string|null};
-export type ReconciliationRecord={id:string;contractId:string;paymentId:string|null;expected:number;actual:number;difference:number;status:string;reason:string;updatedAt:string};
+type PaymentPayer={type:"CONTACT"|"ORGANIZATION";nameZh:string;nameEn:string};
+type PaymentPayerRow={payment_id:string;payer_type:PaymentPayer["type"];name_zh:string;name_en:string};
+export type PaymentRecord={id:string;contractId:string;scheduleId:string|null;amount:number;refundedAmount:number;currency:string;status:string;reference:string;paidAt:string|null;payer?:PaymentPayer|null};
+export type ReconciliationRecord={id:string;contractId:string;paymentId:string|null;expected:number;actual:number;difference:number;status:string;reason:string;updatedAt:string;payer?:PaymentPayer|null};
 export type ContractFinanceRecord={id:string;number:string;currency:string;value:number;status:string;hasSchedule:boolean};
 export type FinanceRiskSummary={
   openReceivables:number;
@@ -159,14 +161,17 @@ export async function loadFinanceOverview(options:{query?:string;page?:number;pa
   ])];
   const householdIds=[...new Set(quoteRows.map(item=>item.household_id).filter(Boolean))];
   const personIds=[...new Set(quoteRows.flatMap(row=>[row.buyer_contact_id,row.representative_contact_id]).filter(Boolean))];
-  const [versions,organizations,relatedContracts,scheduleRows,households,people]=await Promise.all([
+  const payerPaymentIds=[...new Set([...paymentRows.map(item=>item.id),...reconciliationRows.map(item=>item.payment_id)])].filter(Boolean);
+  const [versions,organizations,relatedContracts,scheduleRows,households,people,payers]=await Promise.all([
     quoteIds.length?databaseJson<QuoteVersionRow[]>(`/db/table/quote_versions?select=quote_id,version,subtotal,discount_amount,total_amount,terms_zh,terms_en,bundle_id,bundle_version,base_currency,base_total_amount&quote_id=in.(${quoteIds.join(",")})&order=version.desc`):Promise.resolve([]),
     organizationIds.length?databaseJson<Array<{id:string;name_zh:string;name_en:string}>>(`/db/table/organizations?select=id,name_zh,name_en&id=in.(${organizationIds.join(",")})`):Promise.resolve([]),
     relatedContractIds.length?databaseJson<ContractRow[]>(`/db/table/contracts?select=id,contract_number,currency,contract_value,status&id=in.(${relatedContractIds.join(",")})`):Promise.resolve([]),
     contractRows.length?databaseJson<Array<{contract_id:string}>>(`/db/table/receivable_schedules?select=contract_id&contract_id=in.(${contractRows.map(item=>item.id).join(",")})`):Promise.resolve([]),
     householdIds.length?databaseJson<Array<{id:string;name_zh:string;name_en:string}>>(`/db/table/households?select=id,name_zh,name_en&id=in.(${householdIds.join(",")})`):Promise.resolve([]),
     personIds.length?databaseJson<Array<{id:string;name_zh:string;name_en:string}>>(`/db/table/contacts?select=id,name_zh,name_en&id=in.(${personIds.join(",")})`):Promise.resolve([]),
+    payerPaymentIds.length?databaseJson<PaymentPayerRow[]>(`/db/table/trade_payment_payer_names?payment_id=in.(${payerPaymentIds.join(",")})`):Promise.resolve([]),
   ]);
+  const payerMap=new Map(payers.map((item):[string,PaymentPayer]=>[item.payment_id,{type:item.payer_type,nameZh:item.name_zh,nameEn:item.name_en}]));
   const householdMap=new Map(households.map(item=>[item.id,item]));
   const versionMap=new Map<string,QuoteVersionRow>();
   versions.forEach(item=>{if(!versionMap.has(item.quote_id))versionMap.set(item.quote_id,item);});
@@ -180,11 +185,11 @@ export async function loadFinanceOverview(options:{query?:string;page?:number;pa
     contractTotal:contractResult.total,
     receivables:receivableRows.map(item=>({id:item.id,contractId:item.contract_id,contractNumber:contractMap.get(item.contract_id)?.contract_number??item.contract_id.slice(0,8),installment:item.installment_number,dueDate:item.due_date,amount:Number(item.amount),paidAmount:Number(item.paid_amount),status:item.status,currency:contractMap.get(item.contract_id)?.currency??""})),
     receivableTotal:receivableResult.total,
-    payments:paymentRows.map(item=>({id:item.id,contractId:item.contract_id,scheduleId:item.receivable_schedule_id,amount:Number(item.amount),refundedAmount:Number(item.refunded_amount),currency:item.currency,status:item.status,reference:item.reference??"",paidAt:item.paid_at})),
+    payments:paymentRows.map(item=>({id:item.id,contractId:item.contract_id,scheduleId:item.receivable_schedule_id,amount:Number(item.amount),refundedAmount:Number(item.refunded_amount),currency:item.currency,status:item.status,reference:item.reference??"",paidAt:item.paid_at,payer:payerMap.get(item.id)??null})),
     paymentTotal:paymentResult.total,
     refunds:refundRows.map(item=>({id:item.id,number:item.refund_number,paymentId:item.payment_id,amount:Number(item.amount),reason:item.reason,status:item.status,receipt:item.receipt_reference??"",createdAt:item.created_at})),
     refundTotal:refundResult.total,
-    reconciliations:reconciliationRows.map(item=>({id:item.id,contractId:item.contract_id,paymentId:item.payment_id,expected:Number(item.expected_amount),actual:Number(item.actual_amount),difference:Number(item.difference),status:item.status,reason:item.reason,updatedAt:item.updated_at})),
+    reconciliations:reconciliationRows.map(item=>({id:item.id,contractId:item.contract_id,paymentId:item.payment_id,expected:Number(item.expected_amount),actual:Number(item.actual_amount),difference:Number(item.difference),status:item.status,reason:item.reason,updatedAt:item.updated_at,payer:payerMap.get(item.payment_id??"")??null})),
     reconciliationTotal:reconciliationResult.total,
     pageSize,
     risk:{openReceivables,overdueReceivables,pendingRefunds,reconciliationExceptions},
@@ -193,7 +198,31 @@ export async function loadFinanceOverview(options:{query?:string;page?:number;pa
     exchangeRates:rateRows.map(item=>({id:item.id,base:item.base_currency,quote:item.quote_currency,rate:Number(item.rate),source:item.source,effectiveAt:item.effective_at})),
   };
 }
-export async function financeOperation(input:Record<string,unknown>){const operation=String(input.operation);const rpc=operation==="updateQuoteCohort"?"update_quote_cohort":operation==="createQuote"?(input.requestKey?"create_customer_quote":"create_buyer_quote"):operation==="submitQuote"?"submit_quote":operation==="acceptQuote"?"idempotent_accept_quote":operation==="convertQuote"?"convert_quote_to_contract":operation==="saveReceivables"?"save_receivable_schedule":operation==="recordPayment"?"record_payment":operation==="requestRefund"?"request_refund":operation==="completeRefund"?"complete_refund":"";if(!rpc)throw new Error("INVALID_FINANCE_OPERATION");const {operation:_,requestKey,...body}=input;void _;if(operation==="createQuote"){body.target_organization??=null;body.target_household??=null;if(requestKey)body.p_request_key=requestKey;}if(operation==="acceptQuote"||operation==="updateQuoteCohort")body.p_request_key=requestKey;return databaseJson(`/db/rpc/${rpc}`,{method:"POST",body:JSON.stringify(body)});}
+export async function financeOperation(input:Record<string,unknown>){
+  const {operation,requestKey,payer,...body}=input;
+  const rpcs:Record<string,string>={
+    updateQuoteCohort:"update_quote_cohort",createQuote:requestKey?"create_customer_quote":"create_buyer_quote",
+    submitQuote:"submit_quote",acceptQuote:"idempotent_accept_quote",convertQuote:"convert_quote_to_contract",
+    saveReceivables:"save_receivable_schedule",recordPayment:requestKey?"record_trade_payment":"record_payment",
+    requestRefund:"request_refund",completeRefund:"complete_refund",
+  };
+  const rpc=rpcs[String(operation)];
+  if(!rpc)throw new Error("INVALID_FINANCE_OPERATION");
+  if(operation==="createQuote"){
+    for(const field of ["target_organization","target_household","target_opportunity","target_product","target_bundle","target_exchange_rate"]){
+      body[field]??=null;
+    }
+    if(requestKey)body.p_request_key=requestKey;
+  }
+  if(operation==="acceptQuote"||operation==="updateQuoteCohort")body.p_request_key=requestKey;
+  if((operation==="requestRefund"||operation==="recordPayment")&&requestKey)body.request_key=requestKey;
+  if(operation==="recordPayment"&&payer){
+    const party=payer as {type:"CONTACT"|"ORGANIZATION";id:string};
+    if(party.type==="CONTACT")body.payer_contact=party.id;
+    else body.payer_organization=party.id;
+  }
+  return databaseJson(`/db/rpc/${rpc}`,{method:"POST",body:JSON.stringify(body)});
+}
 
 export type ImportBatchRecord={id:string;resourceType:string;filename:string;status:string;total:number;valid:number;invalid:number;duplicates:number;applied:number;failed:number;createdAt:string;templateVersion?:string;executionContract?:string};
 export type ImportRowRecord={id:string;batchId:string;rowNumber:number;normalized:Record<string,string>;status:string;errors:Array<{code:string;field?:string;reason?:string;row?:number;sheet?:string;column?:string}>;decision:string|null;duplicateId:string|null;score:number|null;reasons:string[];lastError:string|null;reviewRevision?:number;targetRevision?:string|null;templateVersion?:string;executionContract?:string};

@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=24.22.1 <25",
-    "npm": ">=12.2.1 <13"
+    "node": ">=26.13.1 <27",
+    "npm": ">=12.2.3 <13"
   },
   "scripts": {
     "test": "node --test --test-isolation=none test/worker.test.js test/email-design.test.js test/undici-security.test.js",
@@ -15,13 +15,13 @@
     "deploy:production:dry-run": "node scripts/deploy-production.mjs --dry-run"
   },
   "devDependencies": {
-    "wrangler": "4.152.0"
+    "wrangler": "4.169.1"
   },
   "overrides": {
-    "sharp": "0.35.5",
-    "miniflare@5.20261019.2-beta": {
-      "undici": "7.30.1"
+    "sharp": "0.35.6",
+    "miniflare@5.20261127.1-beta": {
+      "undici": "7.30.2"
     }
   },
-  "packageManager": "npm@12.2.1"
+  "packageManager": "npm@12.2.3"
 }

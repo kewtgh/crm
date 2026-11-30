@@ -310,7 +310,7 @@ async function rootless() {
   if (!['cpu', 'memory', 'pids'].every(c => controllers.split(/\s+/).includes(c))) {
     for (const id of ids.slice(1)) result(id, 'NOT_RUN', 'CONTROLLER_NOT_DELEGATED'); return;
   }
-  const image = 'node:24.22.1-bookworm-slim@sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205';
+  const image = 'node:26.13.1-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9';
   try { docker(['pull', image], 90000); } catch { for (const id of ids.slice(1)) result(id, 'NOT_RUN', 'ROOTLESS_PULL_FAILED'); return; }
   const probe = `${fixture}/validation/resource-probe.mjs`;
   for (const mode of ['config', 'cpu', 'tasks', 'memory']) {

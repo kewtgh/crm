@@ -1,6 +1,6 @@
 # Lumina Deployment Agent Offline Alpha
 
-独立版本 `0.2.0-alpha.1`，Node `24.22.1`，store epoch / agent protocol 均为 1。以 M0 `0e786b1`、M1 `e93cc03` 为基线；CRM 仍为 `3.44.0`。这是无生产副作用的离线 Alpha，不是生产部署器。[M2 验收与能力清单](../docs/deployment-v2/m2/acceptance.md)。
+独立版本 `0.2.0-alpha.1`，Node `26.13.1`，store epoch / agent protocol 均为 1。以 M0 `0e786b1`、M1 `e93cc03` 为基线；CRM 仍为 `3.44.0`。这是无生产副作用的离线 Alpha，不是生产部署器。[M2 验收与能力清单](../docs/deployment-v2/m2/acceptance.md)。
 
 ## 模块与接口
 

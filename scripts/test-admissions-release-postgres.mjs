@@ -5,7 +5,7 @@ import pg from "pg";
 
 // Disposable local DB only; never loads .env.local or existing application credentials.
 const container=`lumina-crm-workflows-it-${randomBytes(5).toString("hex")}`,deadline=Date.now()+50_000,password=randomBytes(32).toString("hex");
-const image=process.env.WORKFLOW_TEST_POSTGRES_IMAGE||"postgres:18.6-trixie";
+const image=process.env.WORKFLOW_TEST_POSTGRES_IMAGE||"postgres:18.7-trixie";
 assert.match(image,/^postgres:18\.\d+-(trixie|bookworm)$/);
 let client,otherClient;
 function run(command,args,env=process.env){const result=spawnSync(command,args,{env,encoding:"utf8",timeout:Math.max(1,Math.min(15_000,deadline-Date.now())),windowsHide:true});if(result.error)throw result.error;if(result.status!==0)throw new Error(`${command} failed: ${result.stderr.trim()}`);return result.stdout.trim();}
@@ -79,7 +79,8 @@ try{
   for(const index of [1,3]){assert.equal(links[index].task_id,null);assert.equal(links[index].milestone_id,null);}
   const statuses=async()=>(await projection(wf.id)).steps.map(s=>s.status);
   assert.deepEqual(await statuses(),['READY','PENDING','PENDING','PENDING']);
-  await client.query('select public.bulk_complete_crm_tasks($1,$2)',[[links[0].task_id],'Materials ready']);
+  const result=await client.query('select revision from public.crm_tasks where id=$1',[links[0].task_id]);
+  await client.query('select public.complete_crm_tasks_command($1,$2)',[{operation:'bulkComplete',tasks:[{id:links[0].task_id,expectedRevision:result.rows[0].revision}],reason:'Materials ready'},randomUUID()]);
   assert.deepEqual(await statuses(),['COMPLETED','READY','PENDING','PENDING']);
   const applicationData={enrollment_id:en,target_organization_id:target,external_application_id:null,deadline_on:null,status:'SUBMITTED',decision:null,submitted_at:'2027-01-01T00:00:00Z',decision_at:null,withdrawn_at:null,owner_id:admin};
   await client.query('select public.save_student_application($1,1,$2,$3,$4)',[app.id,applicationData,randomUUID(),'Submitted']);

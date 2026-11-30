@@ -21,12 +21,12 @@ function run(file: string, args: string[], maximum = 15_000) {
 try {
   assert(run(binary, ['version', '--short']).trim() === '2.40.3', 'COMPOSE_VERSION_MISMATCH');
   const code = 'const fs=require("node:fs");fs.writeFileSync("/tmp/fictional-checkpoint","OK");let readOnly=false;try{fs.writeFileSync("/fictional-must-fail","x")}catch(e){readOnly=e.code==="EROFS"||e.code==="EACCES"}console.log(JSON.stringify({token:process.env.M2_PROBE_TOKEN,node:process.versions.node,sqlite:process.versions.sqlite,platform:process.platform,readOnly,memoryMax:fs.readFileSync("/sys/fs/cgroup/memory.max","utf8").trim(),pidsMax:fs.readFileSync("/sys/fs/cgroup/pids.max","utf8").trim()}))';
-  const image = 'node:24.22.1-bookworm-slim@sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205';
+  const image = 'node:26.13.1-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9';
   const model = `services:\n  probe:\n    image: ${image}\n    pull_policy: never\n    user: "10001:10001"\n    read_only: true\n    cap_drop: ["ALL"]\n    security_opt: ["no-new-privileges:true"]\n    network_mode: none\n    mem_limit: 128m\n    cpus: 0.5\n    pids_limit: 32\n    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=16m"]\n    environment:\n      M2_PROBE_TOKEN: "${token}"\n    command: ${JSON.stringify(['node', '-e', code])}\n`;
   const config = path.join(root, 'compose.yml'); exclusiveFile(config, model);
   const raw = run(binary, ['--project-name', project, '--file', config, 'run', '--rm', '--no-deps', '-T', '--pull', 'never', '--name', name, 'probe']);
   const probe = JSON.parse(raw.trim());
-  assert(probe.token === token && probe.node === '24.22.1' && probe.platform === 'linux' && probe.readOnly === true && probe.memoryMax === '134217728' && probe.pidsMax === '32', 'COMPOSE_PROBE_MISMATCH');
+  assert(probe.token === token && probe.node === '26.13.1' && probe.platform === 'linux' && probe.readOnly === true && probe.memoryMax === '134217728' && probe.pidsMax === '32', 'COMPOSE_PROBE_MISMATCH');
   console.log(JSON.stringify({ result: 'PASS', scope: 'NONPRODUCTION_DOCKER_NATIVE_WORKLOAD', compose: '2.40.3', node: probe.node, sqlite: probe.sqlite, linuxWorkload: true, readOnlyRoot: true, memoryLimitObservedBytes: 134_217_728, pidsLimitObserved: 32, rootlessCertification: 'NOT_RUN', dynamicLimitStress: 'NOT_RUN', systemdLifecycle: 'NOT_RUN', productionCompatibility: false }));
 } finally {
   // Only a container with this invocation's unpredictable name AND project label can be removed.

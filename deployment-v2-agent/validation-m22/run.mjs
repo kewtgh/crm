@@ -189,7 +189,7 @@ async function rootless() {
   const controllers = fs.readFileSync(`/sys/fs/cgroup/user.slice/user-${process.getuid()}.slice/user@${process.getuid()}.service/cgroup.controllers`, 'utf8').split(/\s+/);
   report.facts.controllersDelegated = ['cpu', 'memory', 'pids'].every(c => controllers.includes(c));
   if (!report.facts.controllersDelegated) { for (const id of rootlessIds.slice(1)) mark(id, 'NOT_RUN', 'CONTROLLERS_UNAVAILABLE'); return; }
-  const image = 'node:24.22.1-bookworm-slim@sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205';
+  const image = 'node:26.13.1-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9';
   try { docker(['pull', image], 75000); } catch { for (const id of rootlessIds.slice(1)) mark(id, 'NOT_RUN', 'IMAGE_PULL_FAILED'); return; }
   for (const mode of ['config', 'cpu', 'pids', 'memory']) {
     phase = mode.toUpperCase(); const id = mode === 'config' ? 'rootless-kernel-config' : `rootless-${mode}`;

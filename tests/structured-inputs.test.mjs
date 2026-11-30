@@ -92,6 +92,10 @@ test("editing APIs apply bilingual validation after field validation, including 
     if(file==="automation"){
       assert.match(route,/automationInputSchema.safeParse/);
       assert.match(text,/automationInputSchema=bilingualSchema\(z.discriminatedUnion/);
+    }else if(file==="leads"){
+      assert.match(text,/value\.type==="CONTACT"\s*\|\|\s*Boolean\(value\.nameZh \|\| value\.nameEn\)/);
+      assert.match(text,/Boolean\(value\.titleZh \|\| value\.titleEn\)/);
+      assert.match(text,/schema\.safeParse[\s\S]+if \(!parsed\.success\)[\s\S]+normalizeBilingualNames\(parsed\.data\)/);
     }else assert.match(text,/bilingualSchema\((?:schema|createSchema|resourceSchemas\[resource\])\)\.safeParse/,file);
     assert.doesNotMatch(text,/(?:nameZh|nameEn|displayNameZh|displayNameEn):\s*z\.string\(\)\.trim\(\)\.min\(/,file);
   }

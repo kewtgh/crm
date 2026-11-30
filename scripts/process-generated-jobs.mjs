@@ -212,9 +212,16 @@ async function privacyExport(job){
   appendPrivacyRecords(rows,"uploaded_contract_document",await request("/db/rpc/upload_privacy_records",{method:"POST",body:JSON.stringify({job_id:job.id,token:job.lease_token})}));
   appendPrivacyRecords(rows,"generated_contract_document",await request("/db/rpc/document_privacy_records",{method:"POST",body:JSON.stringify({job_id:job.id,token:job.lease_token})}));
   appendPrivacyRecords(rows,"import_lineage",await request("/db/rpc/import_privacy_records",{method:"POST",body:JSON.stringify({job_id:job.id,token:job.lease_token})}));
-  const leadContext=await leadPoolPrivacyRecords(requestAll,job.workspace_id,[...new Set(memberships.map(m=>m.household_id))]);
-  appendPrivacyRecords(rows,"household_lead",leadContext.leads);
+  const leadContext=await leadPoolPrivacyRecords(requestAll,job.workspace_id,[...new Set(memberships.map(m=>m.household_id))],contactId);
+  appendPrivacyRecords(rows,"household_lead",leadContext.leads.filter(lead=>lead.subject_type==="HOUSEHOLD"));
+  appendPrivacyRecords(rows,"individual_lead",leadContext.leads.filter(lead=>lead.subject_type==="CONTACT"));
   appendPrivacyRecords(rows,"lead_assignment_history",leadContext.assignments);
+  const [personalOpportunities,payerLinks]=await Promise.all([
+    requestAll(`/db/table/opportunities?buyer_contact_id=eq.${encodeURIComponent(contactId)}&workspace_id=eq.${job.workspace_id}&order=created_at`),
+    requestAll(`/db/table/trade_payment_payers?payer_contact_id=eq.${encodeURIComponent(contactId)}&workspace_id=eq.${job.workspace_id}&order=payment_id`),
+  ]);
+  appendPrivacyRecords(rows,"individual_opportunity",personalOpportunities.map(({id,title_zh,title_en,stage,created_at})=>({id,title_zh,title_en,stage,created_at})));
+  appendPrivacyRecords(rows,"payment_payer",payerLinks.map(({payment_id})=>({id:payment_id,payer_contact_id:contactId})));
   const commercial=await contactIntelligencePrivacyRecords(requestAll,job.workspace_id,contactId);
   appendPrivacyRecords(rows,"contact_intelligence",commercial.intelligence);
   appendPrivacyRecords(rows,"contact_relationship",commercial.relationships);
@@ -354,7 +361,7 @@ async function crmExport(job){
   if(resource==="people")params.set("do_not_contact","eq.false");
   params.set("order",`${definition.sort[sort]??definition.sort.primary}.${direction}`);
   let rows=await requestAll(`/db/table/${definition.table}?${params}`);
-  if(["people","students","tasks","sales"].includes(resource))rows=await filterContactExport(job,rows);
+  if(["people","students","tasks","sales","leads"].includes(resource))rows=await filterContactExport(job,rows);
   return [definition.header,...rows.map(definition.row)];
 }
 async function setJob(id,status,extra={}){return request(`/db/table/generated_jobs?id=eq.${id}`,{method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify({status,updated_at:new Date().toISOString(),...extra})});}

@@ -8,7 +8,7 @@ import {recyclePageSchema} from '../lib/recycle-contract.ts';
 // Disposable loopback database only. Never load dotenv or inherit application connection strings.
 const container=`lumina-crm-recycle-it-${randomBytes(5).toString('hex')}`;
 const password=randomBytes(32).toString('hex'),deadline=Date.now()+50_000;
-const image=process.env.RECYCLE_TEST_POSTGRES_IMAGE||'postgres:18.6-trixie';
+const image=process.env.RECYCLE_TEST_POSTGRES_IMAGE||'postgres:18.7-trixie';
 assert.match(image,/^postgres:18\.\d+-(trixie|bookworm)$/);
 const output='work/recycle-recovery-postgres';mkdirSync(output,{recursive:true});
 const env={...process.env,NODE_ENV:'test',DATABASE_SSL:'false'};

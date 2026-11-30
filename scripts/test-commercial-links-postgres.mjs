@@ -5,7 +5,7 @@ import pg from "pg";
 import {contractEnrollmentPrivacyRecords} from "./lib/contract-enrollment-privacy-export.mjs";
 // Disposable local DB only; never loads .env.local or existing application credentials.
 const container=`lumina-crm-commercial-it-${randomBytes(5).toString("hex")}`,deadline=Date.now()+50_000,password=randomBytes(32).toString("hex");
-const image=process.env.COMMERCIAL_LINK_TEST_POSTGRES_IMAGE||"postgres:18.6-trixie";
+const image=process.env.COMMERCIAL_LINK_TEST_POSTGRES_IMAGE||"postgres:18.7-trixie";
 assert.match(image,/^postgres:18\.\d+-(trixie|bookworm)$/);
 let client,otherClient;
 function run(command,args,env=process.env){const result=spawnSync(command,args,{env,encoding:"utf8",timeout:Math.max(1,Math.min(15_000,deadline-Date.now())),windowsHide:true});if(result.error)throw result.error;if(result.status!==0)throw new Error(`${command} failed: ${result.stderr.trim()}`);return result.stdout.trim();}

@@ -11,6 +11,7 @@ import { DateInput, MoneyInput, CurrencySelect } from "@/components/structured-i
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {ProductCohortSelector} from "./product-cohort-selector";
+import {EnrollmentRelation} from "./enrollment-relation";
 import {CommercialContextEditor} from "./commercial-context-editor";
 import { CalendarDays, CircleDollarSign, Plus, RefreshCcw, Sparkles, UserRound } from "lucide-react";
 import { EmptyState } from "@/components/data-state";
@@ -34,6 +35,7 @@ import {
   type OpportunityStage,
 } from "@/lib/opportunity-schema";
 import type { FunnelMetric, OpportunityRecord } from "@/lib/sales-repository";
+import {salesSubjectRelations,salesSubjectTypes,type SalesSubjectType} from "@/lib/sales-subject";
 import { useUserPreferences } from "@/components/user-preferences-context";
 import { useRemoteSearch } from "@/hooks/use-remote-search";
 import { useCapability } from "@/components/app-user-context";
@@ -70,6 +72,8 @@ export function PipelinePage({
 }) {
   const { locale, t } = useI18n();
   const canManage=useCapability("opportunities.manage");
+  const canViewFinance = useCapability("finance.view");
+  const canCreateQuote = useCapability("finance.quote.create");
   const { formatDate } = useUserPreferences();
   const [items, setItems] = useState(initialItems);
   const [total, setTotal] = useState(initialTotal);
@@ -86,14 +90,11 @@ export function PipelinePage({
   const [toast, setToast] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [transition, setTransition] = useState<TransitionState | null>(null);
-  const [subjectType, setSubjectType] = useState<"SCHOOL" | "HOUSEHOLD">("SCHOOL");
-  const [organization, setOrganization] = useState(contextOrganization?.id??"");
-  const [organizationOptions, setOrganizationOptions] = useState<Array<{ value: string; label: string; detail: string }>>([]);
-  const [relatedLoading, setRelatedLoading] = useState(false);
+  const [subjectType, setSubjectType] = useState<SalesSubjectType>("SCHOOL");
+  const [subjectId, setSubjectId] = useState(contextOrganization?.id??"");
   const [product, setProduct] = useState("");
   const [cohort,setCohort]=useState("");const [commercialRecord,setCommercialRecord]=useState<OpportunityRecord|null>(null);
   const [productOptions, setProductOptions] = useState<Array<{ value: string; label: string }>>([]);
-  const runOrganizationSearch=useRemoteSearch();
   const runPageLoad=useRemoteSearch();
 
   const funnelMap = useMemo(() => new Map(funnel.map((item) => [item.stage, item])), [funnel]);
@@ -164,44 +165,6 @@ export function PipelinePage({
       .catch((caught) => setDrawerError(describeError(caught, "pipeline.productsLoadFailed")));
   }, [createOpen, describeError, locale, productOptions.length]);
 
-  const searchOrganizations = useCallback(async (value: string) => {
-    setRelatedLoading(true);
-    if (subjectType === "HOUSEHOLD") {
-      try {
-        const result = await apiFetch<{ items: Array<{ id: string; nameZh: string; nameEn: string; address: string }> }>(
-          `/api/education?resource=households&page=1&pageSize=20&q=${encodeURIComponent(value)}`,
-        );
-        setOrganizationOptions(result.items.map((item) => ({
-          value: item.id,
-          label: locale === "zh-CN" ? item.nameZh : item.nameEn,
-          detail: item.address || t("nav.households"),
-        })));
-        setDrawerError("");
-      } catch (caught) {
-        setDrawerError(describeError(caught, "pipeline.loadFailed"));
-      } finally {
-        setRelatedLoading(false);
-      }
-      return;
-    }
-    const result=await runOrganizationSearch(signal=>apiFetch<{ items: Array<{ value: string; labelZh: string; labelEn: string; type: string }> }>(
-      `/api/search/related?q=${encodeURIComponent(value)}`,{signal},
-    ));
-    if(!result.current)return;
-    setRelatedLoading(false);
-    if("error" in result){
-      setDrawerError(describeError(result.error, "pipeline.loadFailed"));
-      return;
-    }
-    setOrganizationOptions(result.value.items
-      .filter((item) => item.type === "ORGANIZATION")
-      .map((item) => ({
-        value: item.value.split(":")[1],
-        label: locale === "zh-CN" ? item.labelZh : item.labelEn,
-        detail: t("pipeline.organization"),
-      })));
-  }, [describeError, locale, runOrganizationSearch, subjectType, t]);
-
   const create = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setDrawerError("");
@@ -209,8 +172,9 @@ export function PipelinePage({
     const stage = String(form.get("stage")) as OpportunityStage;
     const parsed = createOpportunitySchema.safeParse({
       subjectType,
-      organizationId: subjectType === "SCHOOL" ? organization : null,
-      householdId: subjectType === "HOUSEHOLD" ? organization : null,
+      organizationId: subjectType === "SCHOOL" ? subjectId : null,
+      householdId: subjectType === "HOUSEHOLD" ? subjectId : null,
+      buyerContactId: subjectType === "CONTACT" ? subjectId : null,
       productId: product || null,
       cohortId:cohort||null,
       titleZh: String(form.get("titleZh") ?? ""),
@@ -236,7 +200,7 @@ export function PipelinePage({
         body: JSON.stringify(parsed.data),
       });
       setCreateOpen(false);
-      setOrganization(contextOrganization?.id??"");
+      setSubjectId(contextOrganization?.id??"");
       setSubjectType("SCHOOL");
       setProduct("");setCohort("");
       setPage(1);
@@ -357,7 +321,9 @@ export function PipelinePage({
                 <b>{locale === "zh-CN" ? card.titleZh : card.titleEn}</b>
                 {card.productId && <small>{locale === "en" ? card.productEn : card.productZh}{card.cohortId ? ` · ${locale === "en" ? card.cohortEn : card.cohortZh}` : ""}</small>}
                 {canManage && <div className="page-actions"><button type="button" className="text-button" onClick={() => setCommercialRecord(card)}>{t("commercial.editContext")}</button><RecordDeleteAction kind="OPPORTUNITY" id={card.id} onDeleted={()=>load(page,query)}/></div>}
-                <small>{t(card.subjectType === "SCHOOL" ? "leads.type.school" : "leads.type.household")} · {locale === "zh-CN" ? card.subjectZh : card.subjectEn}</small>
+                {canViewFinance && canCreateQuote && card.stage !== "LOST" &&
+                  <Link className="text-button" href={`/finance?opportunity=${card.id}`}>{t("finance.newQuote")}</Link>}
+                <small>{t(`leads.type.${card.subjectType.toLowerCase()}`)} · {locale === "zh-CN" ? card.subjectZh : card.subjectEn}</small>
                 <div className="opportunity-meta">
                   <b>{money(card.amount, card.currency)}</b>
                   <span><CalendarDays size={13}/>{card.expectedCloseDate
@@ -387,8 +353,12 @@ export function PipelinePage({
       onClose={() => setCreateOpen(false)}
     >
       <form onSubmit={create}>
-        {!contextOrganization&&<><label className="field"><span>{t("leads.type")}</span><select required value={subjectType} onChange={(event) => { setSubjectType(event.target.value as typeof subjectType); setOrganization(""); setOrganizationOptions([]); }}><option value="SCHOOL">{t("leads.type.school")}</option><option value="HOUSEHOLD">{t("leads.type.household")}</option></select></label>
-        <SearchableSelect label={t(subjectType === "SCHOOL" ? "pipeline.organization" : "education.households")} required options={organizationOptions} value={organization} onChange={setOrganization} onSearch={searchOrganizations} loading={relatedLoading}/></>}{contextOrganization&&<p>{contextOrganization.label}</p>}
+        {contextOrganization?<p>{contextOrganization.label}</p>:<>
+          <label className="field"><span>{t("leads.type")}</span><select required value={subjectType} onChange={(event)=>{setSubjectType(event.target.value as SalesSubjectType);setSubjectId("");}}>
+            {salesSubjectTypes.map(type=><option key={type} value={type}>{t(`leads.type.${type.toLowerCase()}`)}</option>)}
+          </select></label>
+          <EnrollmentRelation key={subjectType} type={salesSubjectRelations[subjectType]} label={t(subjectType==="SCHOOL"?"pipeline.organization":subjectType==="HOUSEHOLD"?"education.households":"leads.subject")} required value={subjectId} onChange={setSubjectId}/>
+        </>}
         <SearchableSelect label={t("products.title")} options={productOptions} value={product} onChange={setProduct}/>
         <ProductCohortSelector usage="OPPORTUNITY" productId={product} value={cohort} onChange={setCohort}/>
         <div className="form-grid two-column">

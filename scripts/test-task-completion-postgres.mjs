@@ -7,7 +7,7 @@ import pg from 'pg';
 // Disposable loopback database only. Never load dotenv or inherit application connection strings.
 const container=`lumina-crm-task-it-${randomBytes(5).toString('hex')}`;
 const password=randomBytes(32).toString('hex'),deadline=Date.now()+50_000;
-const image=process.env.TASK_TEST_POSTGRES_IMAGE||'postgres:18.6-trixie';
+const image=process.env.TASK_TEST_POSTGRES_IMAGE||'postgres:18.7-trixie';
 assert.match(image,/^postgres:18\.\d+-(trixie|bookworm)$/);
 const output='work/task-completion-postgres';mkdirSync(output,{recursive:true});
 const env={...process.env,NODE_ENV:'test',DATABASE_SSL:'false'};

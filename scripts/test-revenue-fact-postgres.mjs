@@ -6,7 +6,7 @@ import pg from "pg";
 // Explicitly disposable: no .env, no supplied database URL, no persistent volume.
 const name = `lumina-revenue-r5d-${randomBytes(6).toString("hex")}`;
 const password = randomBytes(32).toString("hex");
-const image = process.env.REVENUE_TEST_POSTGRES_IMAGE || "postgres:18.4-bookworm";
+const image = process.env.REVENUE_TEST_POSTGRES_IMAGE || "postgres:18.7-trixie";
 assert.match(image, /^postgres:18\.\d+-(bookworm|trixie)$/);
 const deadline = Date.now() + 90_000;
 let client;

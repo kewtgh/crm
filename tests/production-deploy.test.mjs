@@ -1308,7 +1308,7 @@ test("BuildKit builder proxy options are exact, allowlisted, and marker-safe", (
   assert.equal(assertAllowedDockerArguments(direct), true);
   assert.deepEqual(direct.slice(8), [
     "--driver-opt", "network=host",
-    "--driver-opt", "image=moby/buildkit:v0.34.1",
+    "--driver-opt", "image=moby/buildkit:v0.35.1",
   ]);
   assert.equal(LUMINA_BUILDKIT_NETWORK_MODE, "host");
 
@@ -1316,7 +1316,7 @@ test("BuildKit builder proxy options are exact, allowlisted, and marker-safe", (
   assert.equal(assertAllowedDockerArguments(proxied), true);
   assert.deepEqual(proxied.slice(8), [
     "--driver-opt", "network=host",
-    "--driver-opt", "image=moby/buildkit:v0.34.1",
+    "--driver-opt", "image=moby/buildkit:v0.35.1",
     ...DOCKER_BUILD_PROXY_KEYS.flatMap((key) => [
       "--driver-opt", `env.${key}=${proxy}`,
     ]),
@@ -1765,7 +1765,7 @@ test("Compose, credentials, immutable images, and forward-only rollback remain b
     source("deploy/cloudflare-tunnel/config.yml.example"),
   ]);
   assert.match(compose, /^name: \$\{LUMINA_COMPOSE_PROJECT:-lumina-crm\}$/m);
-  assert.match(compose, /image: postgres:18\.6-trixie/);
+  assert.match(compose, /image: postgres:18\.7-trixie/);
   assert.match(compose, /internal: true/);
   assert.doesNotMatch(
     compose.match(/postgres:[\s\S]+?\n  web:/)?.[0] ?? "",

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
-export const VERSION = '0.2.0-alpha.1', NODE_VERSION = '24.22.1', SCOPE = 'NONPRODUCTION_ALPHA';
+export const VERSION = '0.2.0-alpha.1', NODE_VERSION = '26.13.1', SCOPE = 'NONPRODUCTION_ALPHA';
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export class AgentError extends Error { readonly code: string; constructor(code: string) { super(code); this.code = code; } }
 export function assert(value: unknown, code: string): asserts value { if (!value) throw new AgentError(code); }

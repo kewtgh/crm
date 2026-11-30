@@ -1,10 +1,10 @@
-# syntax=docker/dockerfile:1.28.0
+# syntax=docker/dockerfile:1.29.0
 
-ARG NODE_IMAGE=node:24.22.1-trixie-slim
-ARG POSTGRES_IMAGE=postgres:18.6-trixie
+ARG NODE_IMAGE=node:26.13.1-trixie-slim
+ARG POSTGRES_IMAGE=postgres:18.7-trixie
 
 FROM ${NODE_IMAGE} AS node-toolchain
-RUN npm install --global npm@12.2.1
+RUN npm install --global npm@12.2.3
 
 FROM node-toolchain AS dependencies
 WORKDIR /app

@@ -5,7 +5,7 @@ import pg from "pg";
 
 // Disposable local DB only; never loads .env.local or existing application credentials.
 const container=`lumina-crm-lead-pool-it-${randomBytes(5).toString("hex")}`,deadline=Date.now()+50_000,password=randomBytes(32).toString("hex");
-const image=process.env.LEAD_POOL_TEST_POSTGRES_IMAGE||"postgres:18.6-trixie";
+const image=process.env.LEAD_POOL_TEST_POSTGRES_IMAGE||"postgres:18.7-trixie";
 assert.match(image,/^postgres:18\.\d+-(trixie|bookworm)$/);
 let client,otherClient;
 function run(command,args,env=process.env){const result=spawnSync(command,args,{env,encoding:"utf8",timeout:Math.max(1,Math.min(15_000,deadline-Date.now())),windowsHide:true});if(result.error)throw result.error;if(result.status!==0)throw new Error(`${command} failed: ${result.stderr.trim()}`);return result.stdout.trim();}
@@ -75,13 +75,14 @@ try{
  const ordinary={...updated,bd_plan_markdown:'Ordinary narrative'};for(const k of ['workspace_id','revision','updated_at','archived_at'])delete ordinary[k];await client.query("select public.save_education_business('organizations',$1,$2,$3)",[o,3,ordinary]);assert.equal(await count(),3);
  const proj=(await client.query('select public.channel_activation_projection($1) item',[o])).rows[0].item;assert.equal(proj.currentPartnershipStage,'NEEDS_QUALIFIED');assert.equal(proj.openLeadCount,2);assert.equal(proj.primaryEnrollmentCount,0);
  // Contextual quality rules appear and resolve; no automatic stage/qualification.
- const quality=async()=>{await client.query('select public.run_data_quality_rules()');return(await client.query("select rule_key,severity from public.data_quality_issues where status='OPEN' and rule_key in ('CLAIMED_LEAD_WITHOUT_NEXT_ACTION','QUALIFYING_SCHOOL_LEAD_WITHOUT_KEY_CONTACT','SOLUTION_PROPOSED_WITHOUT_OPPORTUNITY','RECRUITMENT_ACTIVATED_WITHOUT_KEY_CONTACT')")).rows;};
+ const quality=async()=>{await client.query('select public.execute_quality_command($1,$2)',[{operation:'run'},randomUUID()]);return(await client.query("select rule_key,severity from public.data_quality_issues where status='OPEN' and rule_key in ('CLAIMED_LEAD_WITHOUT_NEXT_ACTION','QUALIFYING_SCHOOL_LEAD_WITHOUT_KEY_CONTACT','SOLUTION_PROPOSED_WITHOUT_OPPORTUNITY','RECRUITMENT_ACTIVATED_WITHOUT_KEY_CONTACT')")).rows;};
  assert.ok((await quality()).some(r=>r.rule_key==='QUALIFYING_SCHOOL_LEAD_WITHOUT_KEY_CONTACT'&&r.severity==='MEDIUM'));
  await stage(4,'RECRUITMENT_ACTIVATED');assert.ok((await quality()).some(r=>r.rule_key==='RECRUITMENT_ACTIVATED_WITHOUT_KEY_CONTACT'));
  await client.query('reset role');const product=(await client.query("insert into public.products(workspace_id,code,name_zh,name_en,billing_unit,duration_zh,duration_en) values($1,'POOL-GOLDEN','黄金产品','Golden product','PROJECT','一年','Year') returning id",[ws])).rows[0].id;
  const cohort=(await client.query("insert into public.product_cohorts(workspace_id,product_id,code,name_zh,name_en,status) values($1,$2,'POOL-2027','批次2027','Intake 2027','RECRUITING') returning id",[ws,product])).rows[0].id;
  const c=(await client.query("insert into public.contacts(workspace_id,organization_id,name_zh,name_en,owner_id,created_by,decision_role) values($1,$2,'关键人','Key person',$3,$3,'DECISION_MAKER') returning id",[ws,o,sales])).rows[0].id;
  const hidden=(await client.query("insert into public.contacts(workspace_id,organization_id,name_zh,name_en,owner_id,created_by,decision_role) values($1,$2,'不可见','Hidden person',$3,$4,'DECISION_MAKER') returning id",[ws,o,admin,admin])).rows[0].id;
+ await client.query("insert into public.record_collaborators(workspace_id,resource_type,resource_id,user_id,access_level,granted_by) values($1,'CONTACT',$2,$3,'EDIT',$4)",[ws,c,admin,sales]);
  const person=(await client.query("insert into public.contacts(workspace_id,name_zh,name_en,owner_id,created_by) values($1,'学生','Student',$2,$2) returning id",[ws,admin])).rows[0].id;
  const student=(await client.query('insert into public.students(workspace_id,person_id,owner_id,created_by) values($1,$2,$3,$3) returning id',[ws,person,admin])).rows[0].id;
  await context();for(const contactId of [c,hidden])await client.query('select public.save_organization_contact_intelligence($1,null,$2,$3)',[randomUUID(),{organization_id:o,contact_id:contactId,key_contact_status:'KEY',decision_power_score:10,contribution_score:10,working_style_markdown:'',cooperation_notes:'',potential_notes:''},randomUUID()]);
@@ -148,8 +149,14 @@ try{
  agreementRecord=await getDelete('CHANNEL_AGREEMENT',agreementId);await cleanup('CHANNEL_AGREEMENT',agreementId,agreementRecord.revision,agreementRecord.updatedAt,randomUUID());
  assert.equal((await client.query('select public.get_channel_agreements($1) item',[o])).rows[0].item.items.length,0);
  const recycled=(await client.query('select public.list_deleted_business_records() item')).rows[0].item;assert.ok(recycled.some(item=>item.kind==='CHANNEL_AGREEMENT_VERSION'&&item.id===versionId));assert.ok(recycled.some(item=>item.kind==='CHANNEL_AGREEMENT'&&item.id===agreementId));
+ const restoreArchived=async(kind,id)=>{
+   const result=(await client.query("select public.query_recycle_records('workspace',$1,$2,'all',1,20) item",[id,kind])).rows[0].item;
+   const archived=result.items.find(item=>item.id===id);
+   assert.ok(archived?.deletedAt);
+   await client.query("select public.restore_recycle_record_command('workspace',$1,$2,$3,$4)",[kind,id,archived.deletedAt,randomUUID()]);
+ };
  await assert.rejects(client.query('select public.save_channel_agreement($1,$2,null,$3,$4)',[agreementId,randomUUID(),agreementData,randomUUID()]),/not_found/);
- await client.query("select public.restore_recycle_record_command('workspace','CHANNEL_AGREEMENT',$1,(select archived_at from public.channel_agreements where id=$1),gen_random_uuid()::text)",[agreementId]);await client.query("select public.restore_recycle_record_command('workspace','CHANNEL_AGREEMENT_VERSION',$1,(select archived_at from public.channel_agreement_versions where id=$1),gen_random_uuid()::text)",[versionId]);
+ await restoreArchived('CHANNEL_AGREEMENT',agreementId);await restoreArchived('CHANNEL_AGREEMENT_VERSION',versionId);
  assert.equal((await client.query('select public.get_channel_agreements($1) item',[o])).rows[0].item.items[0].versions.length,1);
  // Price cleanup cannot select another tenant or silently reuse an archived current price.
  await client.query("select public.set_product_price($1,'CNY',250,current_date)",[product]);
@@ -164,7 +171,7 @@ try{
  assert.equal((await client.query('select count(*)::int n from public.education_outreach_events where id=$1',[eventId])).rows[0].n,0);
  await assert.rejects(client.query("select public.save_education_business('events',$1,$2,$3)",[eventId,event.revision+1,{organization_id:o,partner_organization_id:null,name:'Cannot modify a removed event',kind:'SEMINAR',starts_on:'2026-10-04',ends_on:'2026-10-04',location:'Campus',capacity:null,attendee_count:null,status:'CONFIRMED',next_action:'',campaign_id:null,product_id:product,cohort_id:cohort}]),/forbidden|deleted/);
  await context(stranger,otherWs);await assert.rejects(cleanup('OUTREACH_EVENT',eventId,event.revision,event.updatedAt,randomUUID()),/forbidden/);
- await context();await client.query("select public.restore_recycle_record_command('workspace','OUTREACH_EVENT',$1,(select archived_at from public.education_outreach_events where id=$1),gen_random_uuid()::text)",[eventId]);assert.equal((await client.query('select count(*)::int n from public.education_outreach_events where id=$1',[eventId])).rows[0].n,1);
+ await context();await restoreArchived('OUTREACH_EVENT',eventId);assert.equal((await client.query('select count(*)::int n from public.education_outreach_events where id=$1',[eventId])).rows[0].n,1);
  // Archiving an Enrollment with active related facts is blocked without removing those facts.
  const enrolled=(await client.query("select public.list_deletable_business_records('ENROLLMENT',$1,1,20) item",[eid])).rows[0].item.items[0];assert.ok(enrolled);
  await client.query('reset role');await client.query("update public.workspace_memberships set role='SALES_SUPPORT' where workspace_id=$1 and user_id=$2",[ws,sales]);await context(sales);
@@ -176,4 +183,52 @@ try{
  await assert.rejects(client.query("select public.save_crm_record('schools',$1,$2,'{\"archived\":true}')",[o,'2026-10-07T12:34:56.123Z']),/crm_version_conflict/);
  await client.query("select public.save_crm_record('schools',$1,$2,'{\"archived\":true}')",[o,token]);
  console.log('PASS Lead pool PostgreSQL: existing action/tenant/revision/audit contracts, recoverable archive/replay/restore, exact microsecond Organization deletion, 44 resource read contracts, generic archive/replay/restore and negative permissions.');
+
+ const queryOne=async(sql,args=[])=>(await client.query(sql,args)).rows[0];
+ await client.query('reset role');
+ const buyer=(await queryOne(`insert into public.contacts(workspace_id,name_zh,name_en,owner_id,created_by,do_not_contact)
+   values($1,'个人客户示例','Fictional individual',$2,$2,true) returning id`,[ws,admin])).id;
+ const payer=(await queryOne(`insert into public.contacts(workspace_id,name_zh,name_en,owner_id,created_by)
+   values($1,'付款人示例','Fictional payer',$2,$2) returning id`,[ws,sales])).id;
+ const otherBuyer=(await queryOne(`insert into public.contacts(workspace_id,name_zh,name_en,owner_id,created_by)
+   values($1,'另一个客户示例','Other fictional buyer',$2,$2) returning id`,[ws,admin])).id;
+ await context();
+ const individual={...data,subject_type:'CONTACT',organization_id:null,buyer_contact_id:buyer,pool_visibility:'PRIVATE',name_zh:'',name_en:''};
+ await assert.rejects(save(randomUUID(),null,{...individual,pool_visibility:'WORKSPACE_PUBLIC'}),/lead_visibility_forbidden/);
+ const prospect=await save(randomUUID(),null,individual);
+ assert.equal((await queryOne('select subject_name_en from public.lead_pool_records where id=$1',[prospect.id])).subject_name_en,'Fictional individual');
+ await assert.rejects(assignment(prospect.id,1,'REASSIGN',sales,'Fictional handoff'),/opportunity_buyer_not_accessible/);
+ await save(prospect.id,1,{status:'QUALIFIED',qualification_score:82,next_action:'Prepare offer'});
+ const conversionArgs=[prospect.id,randomUUID(),product];
+ const convertIndividual=()=>queryOne("select * from public.convert_lead_to_opportunity($1,'示例服务','Fictional service',100,'CNY',$2,$3)",conversionArgs);
+ const deal=await convertIndividual();assert.equal((await convertIndividual()).id,deal.id);
+ assert.equal(deal.buyer_contact_id,buyer);
+ assert.equal((await queryOne('select converted_opportunity_id from public.lead_pool_records where id=$1',[prospect.id])).converted_opportunity_id,deal.id);
+ const createQuote=contact=>queryOne(`select * from public.create_customer_quote(quote_no=>$1,target_organization=>null,
+   target_household=>null,target_opportunity=>$2,target_product=>$3,target_bundle=>null,target_exchange_rate=>null,
+   quote_currency=>'CNY',quote_subtotal=>96,quote_discount=>0,valid_through=>current_date+30,
+   target_person=>$4,p_request_key=>$5)`,[randomUUID(),deal.id,product,contact,randomUUID()]);
+ await assert.rejects(createQuote(otherBuyer),/quote_opportunity_invalid/);
+ const quote=await createQuote(buyer);
+ await queryOne("select * from public.submit_quote($1,'Fictional offer')",[quote.id]);
+ await queryOne('select * from public.idempotent_accept_quote($1,$2)',[quote.id,randomUUID()]);
+ const contract=await queryOne('select * from public.convert_quote_to_contract($1,$2,current_date,current_date+365)',[quote.id,randomUUID()]);
+ assert.equal(contract.buyer_contact_id,buyer);assert.equal(contract.contract_value,'96.00');
+ const schedule=await queryOne('select * from public.save_receivable_schedule($1,$2)',[contract.id,JSON.stringify([{dueDate:new Date().toISOString().slice(0,10),amount:96}])]);
+ const paymentArgs=[contract.id,schedule.id,'Fictional receipt '+randomUUID(),new Date().toISOString(),randomUUID(),payer];
+ const pay=args=>queryOne("select * from public.record_trade_payment($1,$2,40,'CNY',$3,$4,$5,$6)",args);
+ const paid=await pay(paymentArgs);assert.equal((await pay(paymentArgs)).id,paid.id);
+ await assert.rejects(pay([...paymentArgs.slice(0,2),'Different reference',...paymentArgs.slice(3)]),/commission_request_conflict/);
+ assert.equal((await queryOne('select name_en from public.trade_payment_payer_names where payment_id=$1',[paid.id])).name_en,'Fictional payer');
+ assert.equal((await queryOne('select count(*)::int n from public.reconciliation_items where payment_id=$1',[paid.id])).n,1);
+ await context(sales);
+ assert.equal(await queryOne('select id from public.leads where id=$1',[prospect.id]),undefined);
+ assert.equal(await queryOne('select id from public.opportunities where id=$1',[deal.id]),undefined);
+ assert.equal(await queryOne('select id from public.lead_conversions where lead_id=$1',[prospect.id]),undefined);
+ assert.equal(await queryOne('select payment_id from public.trade_payment_payers where payment_id=$1',[paid.id]),undefined);
+ await context(stranger,otherWs);await assert.rejects(pay(paymentArgs),/payment_not_authorized/);
+ await context();
+ assert.equal((await queryOne('select count(*)::int n from public.recognized_revenue_facts')).n,0);
+ assert.equal((await queryOne('select paid_amount from public.receivable_schedules where id=$1',[schedule.id])).paid_amount,'40.00');
+ console.log('PASS individual Lead → Opportunity → Quote → Contract and separate trade payer with durable replay, RLS and reconciliation.');
 }finally{if(otherClient)await otherClient.end().catch(()=>{});if(client)await client.end().catch(()=>{});spawnSync('docker',['rm','--force',container],{encoding:'utf8',windowsHide:true,timeout:5000});}

@@ -16,12 +16,12 @@ jobs:
       CI: "true"
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.0.0
+      - uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .nvmrc
           cache: npm
       - name: Install development tooling only
-        run: npm install --global npm@12.2.1
+        run: npm install --global npm@12.2.3
       - name: Install locked development dependencies
         run: npm ci --no-audit --no-fund
         timeout-minutes: 5

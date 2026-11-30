@@ -4,7 +4,7 @@
 
 ## 隔离与入口
 
-运行代码只使用 Node.js 24.22.1 内置模块，包括 `node:sqlite`；没有 CRM、V1、PostgreSQL、npm 包或远程服务的运行依赖。测试和静态检查复用根目录 lockfile 中的开发工具。这个实验包尚未提供 M2 所需的私有 Node、独立发行 lockfile、SBOM、签名包或安装 / 回退程序。
+运行代码只使用 Node.js 26.13.1 内置模块，包括 `node:sqlite`；没有 CRM、V1、PostgreSQL、npm 包或远程服务的运行依赖。测试和静态检查复用根目录 lockfile 中的开发工具。这个实验包尚未提供 M2 所需的私有 Node、独立发行 lockfile、SBOM、签名包或安装 / 回退程序。
 
 | 模块 | 职责 |
 | --- | --- |

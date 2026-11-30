@@ -6,7 +6,7 @@ import pg from "pg";
 // Explicitly disposable: no .env, no supplied database URL, no persistent volume.
 const name = `lumina-revenue-r5b-${randomBytes(6).toString("hex")}`;
 const password = randomBytes(32).toString("hex");
-const image = process.env.REVENUE_TEST_POSTGRES_IMAGE || "postgres:18.4-bookworm";
+const image = process.env.REVENUE_TEST_POSTGRES_IMAGE || "postgres:18.7-trixie";
 assert.match(image, /^postgres:18\.\d+-(bookworm|trixie)$/);
 const deadline = Date.now() + 55_000;
 let client;
@@ -156,6 +156,9 @@ try {
   const es = await service("ENROLLMENT", undefined, undefined, [enrollment.id], true, "STUDENT_ENROLLMENT");
   const ed = await pending(input(es, enrollment.id, { source_domain: "STUDENT_ENROLLMENT" }));
   assert.equal(ed.source_version, "1");
+  await context(verifier); await assert.rejects(accept(ed), /revenue_source_unavailable/);
+  await context(maker, ws, "aal2", null);
+  await client.query("insert into public.record_collaborators(workspace_id,resource_type,resource_id,user_id,access_level,granted_by) values($1,'CONTACT',$2,$3,'READ',$4)", [ws, contact, verifier, maker]);
   await context(verifier); await accept(ed);
   await context(); const eChanged = await pending(input(es, enrollment.id, { source_domain: "STUDENT_ENROLLMENT", supersedes_attestation_id: null }));
   await client.query("select public.save_student_enrollment($1,1,$2,$3)", [enrollment.id, { ...enrollmentData, sales_owner_id: checker }, uuid()]);

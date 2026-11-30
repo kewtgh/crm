@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { bilingualSchema } from "./bilingual-names";
+import { hasSingleSalesSubject, salesSubjectFields, salesSubjectTypes } from "./sales-subject";
 
 export const opportunityStages = [
   "DISCOVERY",
@@ -35,9 +36,10 @@ const nextActionFields = {
 };
 
 export const createOpportunitySchema = bilingualSchema(z.object({
-  subjectType: z.enum(["SCHOOL", "HOUSEHOLD"]),
+  subjectType: z.enum(salesSubjectTypes),
   organizationId: z.string().uuid().nullable().optional(),
   householdId: z.string().uuid().nullable().optional(),
+  buyerContactId: z.uuid().nullable().optional(),
   productId: z.string().uuid().nullable().optional(),
   cohortId:z.uuid().nullable().optional(),
   titleZh: z.string().trim().max(160).default(""),
@@ -49,11 +51,8 @@ export const createOpportunitySchema = bilingualSchema(z.object({
   ...nextActionFields,
 }).superRefine((value, context) => {
   if(value.cohortId&&!value.productId)context.addIssue({code:"custom",message:"COMMERCIAL_COHORT_MISMATCH",path:["cohortId"]});
-  if (value.subjectType === "SCHOOL" && (!value.organizationId || value.householdId)) {
-    context.addIssue({ code: "custom", message: "SCHOOL_SUBJECT_REQUIRED", path: ["organizationId"] });
-  }
-  if (value.subjectType === "HOUSEHOLD" && (!value.householdId || value.organizationId)) {
-    context.addIssue({ code: "custom", message: "HOUSEHOLD_SUBJECT_REQUIRED", path: ["householdId"] });
+  if (!hasSingleSalesSubject(value.subjectType,value)) {
+    context.addIssue({ code: "custom", message: `${value.subjectType}_SUBJECT_REQUIRED`, path: [salesSubjectFields[value.subjectType]] });
   }
 }));
 

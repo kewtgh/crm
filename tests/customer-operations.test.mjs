@@ -27,12 +27,17 @@ test("goal completion uses repeated UTC bounds accepted by the local gateway",()
   assert.deepEqual(params.getAll("occurred_at"),["gte.2026-10-01T00:00:00Z","lt.2026-11-01T00:00:00.000Z"]);
   assert.match(params.get("kind"),/MEAL/);
 });
-test("real repository strips unrequested nested data, omits institution opportunities for contacts, and returns edit access",async()=>{
+test("real repository strips unrequested nested data, reads explicit personal purchases, and returns edit access",async()=>{
   const calls=[],plan={id:"plan",title:"目标",target_level:2,target_count:3,start_date:"2026-10-01",due_date:"2026-10-31",updated_at:"now",workspace_id:"private"};
   const adapter={json:async(path,init)=>{
     calls.push(path);if(path.includes("customer_subject_access"))return !JSON.parse(init.body).edit;
     if(path.includes("customer_follow_up_plans"))return [plan];
     if(path.includes("customer_contract_links"))return [{contracts:{id:"contract",contract_number:"C-1",product_id:"product",owner_id:"owner",private_audit:"secret"}}];
+    if(path.includes("/opportunities?")||path.includes("/contracts?")){
+      const params=new URL(path,"http://local").searchParams;
+      assert.equal(params.get("buyer_contact_id"),"eq.contact");assert.equal(params.has("organization_id"),false);
+      return path.includes("/opportunities?")?[{id:"deal",stage:"DISCOVERY",private_audit:"secret"}]:[{id:"purchase",contract_number:"C-2",owner_id:"owner"}];
+    }
     if(path.includes("/contacts?"))return [{id:"contact",name_zh:"客户",name_en:null,organization_id:"org",owner_id:"owner",notes_markdown:"需求",passport_number:"secret",private_flags:"secret"}];
     if(path.includes("user_profiles"))return [{user_id:"owner",display_name_zh:"负责人",display_name_en:null,password_hash:"secret"}];
     if(path.includes("/products?"))return [{id:"product",name_zh:"服务",name_en:"Service",internal_cost:"secret"}];
@@ -43,9 +48,9 @@ test("real repository strips unrequested nested data, omits institution opportun
     return Response.json([{id:"entry",kind:"CALL",summary:"沟通",next_step:"会议",occurred_at:"2026-10-02T00:00:00Z",workspace_id:"private",request_key:"private"}],{headers:{"content-range":"0-0/1"}});
   }};
   const result=await loadCustomerOperations("CONTACT","contact",{contracts:true,opportunities:true},adapter);
-  assert.equal(result.completed,123);assert.equal(result.canManage,false);assert.equal(result.nameEn,"");assert.equal(result.ownerName,"负责人");assert.deepEqual(result.opportunities,[]);
-  assert.ok(!calls.some(path=>path.includes("/opportunities?")));
-  assert.equal(result.profile.passport_number,undefined);assert.equal(result.contracts[0].private_audit,undefined);assert.equal(result.products[0].internal_cost,undefined);assert.equal(result.plan.workspace_id,undefined);assert.equal(result.entries[0].request_key,undefined);
+  assert.equal(result.completed,123);assert.equal(result.canManage,false);assert.equal(result.nameEn,"");assert.equal(result.ownerName,"负责人");assert.deepEqual(result.opportunities,[{id:"deal",stage:"DISCOVERY"}]);
+  assert.deepEqual(result.contracts.map(row=>row.id),["purchase","contract"]);
+  assert.equal(result.profile.passport_number,undefined);assert.ok(result.contracts.every(contract=>contract.private_audit===undefined));assert.equal(result.products[0].internal_cost,undefined);assert.equal(result.plan.workspace_id,undefined);assert.equal(result.entries[0].request_key,undefined);
 });
 test("household archived parents and child contacts do not participate in relationship aggregation",async()=>{
   const adapter={json:async(path)=>{
@@ -112,8 +117,8 @@ test("new workflows preserve origin/capability checks, preview integrity and exi
 });
 test("migration guards contact assignment, writes, workspace isolation and relationship evidence remains authoritative",async()=>{
   const sql=await source("db/migrations/202610010083_customer_operations.sql");assert.match(sql,/assigned<>actor/);assert.match(sql,/SALES_DIRECTOR'\)/);assert.match(sql,/customer_subject_access\(p_subject_kind,subject,true\)/);assert.match(sql,/pg_advisory_xact_lock/);assert.match(sql,/existing.occurred_at<>/);assert.match(sql,/enable row level security/);assert.match(sql,/public.update_school_profile\(/);assert.match(sql,/short_name ilike pattern/);
-  const repo=await source("lib/customer-operations-repository.ts");assert.match(repo,/relationship_milestones/);assert.match(repo,/evidence_status=neq.REJECTED/);assert.match(repo,/customer_contract_links/);assert.match(repo,/contracts\?.*household_id/);
-  assert.match(repo,/!capabilities.contracts\?Promise.resolve\(\[\] as BusinessRecord\[\]\)/);assert.match(repo,/capabilities.opportunities&&/);
+  const repo=await source("lib/customer-operations-repository.ts");assert.match(repo,/relationship_milestones/);assert.match(repo,/evidence_status=neq.REJECTED/);assert.match(repo,/customer_contract_links/);assert.match(repo,/HOUSEHOLD:"household_id"/);assert.match(repo,/contracts\?.*buyerColumn\[subject\]/);
+  assert.match(repo,/!capabilities.contracts\?Promise.resolve\(\[\] as BusinessRecord\[\]\)/);assert.match(repo,/\/opportunities\?[^\n]+`,capabilities\.opportunities\)/);
   const api=await source("app/api/customer-operations/route.ts");assert.match(api,/hasCapability\(user.role,"contracts.view"\)/);assert.match(api,/hasCapability\(user.role,"opportunities.view"\)/);
 });
 test("date view is controllable and searches accept empty/single-character suggestions without second filtering",async()=>{

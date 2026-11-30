@@ -22,7 +22,7 @@ export async function searchRelatedRecords(query: string, types?: string[], orga
       method:"POST",body:JSON.stringify({search_query:clean,page_number:1,page_size:5,status_filter:"all"}),
     }),
     table<{id:string;name_zh:string;name_en:string;address:string}>("HOUSEHOLD",`/db/table/households?select=id,name_zh,name_en,address&archived_at=is.null&status=neq.ARCHIVED&or=(name_zh.ilike.${pattern},name_en.ilike.${pattern})&order=updated_at.desc&limit=5`),
-    table<{id:string;name_zh:string;name_en:string;source:string}>("LEAD",`/db/table/leads?select=id,name_zh,name_en,source&archived_at=is.null&or=(name_zh.ilike.${pattern},name_en.ilike.${pattern})&order=updated_at.desc&limit=5`),
+    table<{id:string;subject_name_zh:string;subject_name_en:string}>("LEAD",`/db/table/lead_pool_records?select=id,subject_name_zh,subject_name_en&or=(subject_name_zh.ilike.${pattern},subject_name_en.ilike.${pattern},name_zh.ilike.${pattern},name_en.ilike.${pattern})&order=updated_at.desc&limit=5`),
   ]);
   return [
     ...organizations.map((item) => ({ value:`ORGANIZATION:${item.id}`,labelZh:item.short_name?`${item.name_zh} · ${item.short_name}`:item.name_zh,labelEn:item.short_name?`${item.name_en} · ${item.short_name}`:item.name_en,type:"ORGANIZATION" as const })),
@@ -35,6 +35,6 @@ export async function searchRelatedRecords(query: string, types?: string[], orga
     ...products.map(item=>({value:`PRODUCT:${item.id}`,labelZh:`${item.name_zh} · ${item.code}`,labelEn:`${item.name_en} · ${item.code}`,type:"PRODUCT" as const})),
     ...students.map(item=>({value:`STUDENT:${item.id}`,labelZh:`${item.name_zh} · ${item.current_grade}`,labelEn:`${item.name_en} · ${item.current_grade}`,type:"STUDENT" as const})),
     ...households.map(item=>({value:`HOUSEHOLD:${item.id}`,labelZh:item.name_zh,labelEn:item.name_en,type:"HOUSEHOLD" as const})),
-    ...leads.map(item=>({value:`LEAD:${item.id}`,labelZh:item.name_zh,labelEn:item.name_en,type:"LEAD" as const})),
+    ...leads.map(item=>({value:`LEAD:${item.id}`,labelZh:item.subject_name_zh,labelEn:item.subject_name_en,type:"LEAD" as const})),
   ];
 }

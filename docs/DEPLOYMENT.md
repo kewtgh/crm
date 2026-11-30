@@ -57,7 +57,7 @@ configured public hostname
 | Host Caddy listener | `127.0.0.1:3211` |
 | Host Web publication | `127.0.0.1:3200:3200` |
 
-PostgreSQL 18.4 joins only backend and publishes no host port. Web and Worker join backend plus edge
+PostgreSQL 18.7 joins only backend and publishes no host port. Web and Worker join backend plus edge
 and never use host networking. Database URLs use the `postgres` service DNS name.
 
 ## HunterAI isolation and prohibited operations
@@ -90,33 +90,35 @@ container, network, or volume.
 ## Host provisioning
 
 Provision Ubuntu with Docker Engine, the rootless extras, Compose, Buildx, `uidmap`, Caddy,
-`cloudflared`, Git, and Node 24.22.1 LTS for the deployment controller. Do not install/run PostgreSQL
+`cloudflared`, Git, `libatomic1` and Node 26.13.1 LTS for the deployment controller. Do not install/run PostgreSQL
 or CRM Web/Worker with host systemd. Rootless mode requires cgroup v2 + systemd so Compose
 memory/CPU/PID limits are actually enforced, plus at least 65,536 subordinate UIDs and GIDs for
 `lumina-crm`.
 
-Dependency baseline refreshed on 2026-10-23, including Node LTS and the retained browser revision:
+The dependency baseline was refreshed on 2026-11-30.
 
 | Component | Stable version | Source |
 | --- | --- | --- |
-| Node.js / npm | 24.22.1 LTS / 12.2.1 | `.nvmrc`, package manifests, CI and Dockerfile |
-| PostgreSQL | 18.6, Debian trixie | Both Compose files and Dockerfile |
-| Docker Engine | 29.9.2 | [Official releases](https://github.com/moby/moby/releases) |
-| Docker Compose | 5.6.1 | [Official releases](https://github.com/docker/compose/releases) |
-| Docker Buildx | 0.38.1 | [Official releases](https://github.com/docker/buildx/releases) |
-| BuildKit | 0.34.1 recommended; audited 0.33.1 supported | Versioned compatibility catalog |
-| Dockerfile frontend | 1.28.0 | Dockerfile syntax directive |
-| Caddy | 2.11.7 | [Official releases](https://github.com/caddyserver/caddy/releases) |
-| cloudflared | 2026.10.3 | [Official releases](https://github.com/cloudflare/cloudflared/releases) |
+| Node.js / npm | 26.13.1 LTS / 12.2.3 | `.nvmrc`, package manifests, CI and Dockerfile |
+| PostgreSQL | 18.7, Debian trixie | Both Compose files and Dockerfile |
+| Docker Engine | 29.10.1 | [Official releases](https://github.com/moby/moby/releases) |
+| Docker Compose | 5.8.1 | [Official releases](https://github.com/docker/compose/releases) |
+| Docker Buildx | 0.39.1 | [Official releases](https://github.com/docker/buildx/releases) |
+| BuildKit | 0.35.1 recommended. The catalog retains 0.33.1 and 0.34.1. | Versioned compatibility catalog |
+| Dockerfile frontend | 1.29.0 | Dockerfile syntax directive |
+| Caddy | 2.11.9 | [Official releases](https://github.com/caddyserver/caddy/releases) |
+| cloudflared | 2026.11.2 | [Official releases](https://github.com/cloudflare/cloudflared/releases) |
 
 Upgrade host-managed packages through the host provisioning process before deployment; editing
 this repository does not install them on an existing host. Newly created Lumina builders use
-`moby/buildkit:v0.34.1`; an existing builder retains its current container until its operator
+`moby/buildkit:v0.35.1`; an existing builder retains its current container until its operator
 upgrades it. Both prepare and deployment reject an unknown image, ownership or configuration;
 an audited existing image is retained when its installed maintenance program also supports it.
-PostgreSQL remains on major version 18, so the existing 18 data directory layout
-is unchanged. Prisma in the planning reference stays on stable 7.10.1 rather than the registry's
-8.0 release candidate. Browser QA now uses Playwright Core 1.64.1 and Chromium revision 1248.
+PostgreSQL 18.7 uses the existing PostgreSQL 18 data directory. PostgreSQL 19 needs a separately
+reviewed major upgrade with backup and compatibility evidence. Review the
+[PostgreSQL 18.7 operator notes](https://www.postgresql.org/docs/release/18.7/) for index and backup
+considerations. The planning reference uses stable Prisma 7.10.1. Browser QA uses Playwright Core
+1.64.1 and Chromium revision 1248.
 
 Type checking uses the stable TypeScript 7 compiler. ESLint uses the official
 [`@typescript/typescript6` API compatibility package](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6.0)
@@ -190,11 +192,11 @@ JSON rows with component/current/required/status/blocking/remediation. It does n
 request, change deployment journals, start Docker, bootstrap a builder, install packages or prune
 anything. An older target without a versioned contract is unsupported, not executable discovery.
 
-Node >=24.22.1 <25 and npm >=12.2.1 <13 match the application manifests. Their recommended pins
-are 24.22.1 and 12.2.1. Explicit supported lines are Docker `>=29.1.3 <29.2 || >=29.8.2 <30`,
-Compose `>=2.40.3 <3 || >=5.6.0 <6`, Buildx `>=0.30.1 <0.31 || >=0.37.2 <0.39`.
+Node >=26.13.1 <27 and npm >=12.2.3 <13 match the application manifests. Their recommended pins
+are 26.13.1 and 12.2.3. Explicit supported lines are Docker `>=29.1.3 <29.2 || >=29.8.2 <30`,
+Compose `>=2.40.3 <3 || >=5.6.0 <6`, Buildx `>=0.30.1 <0.31 || >=0.37.2 <0.40`.
 Ubuntu package suffixes such as `2.40.3+ds1-0ubuntu1` and `0.30.1-0ubuntu1` are parsed;
-prereleases and unaudited lines remain blocked. Recommendations 29.9.2 / 5.6.1 / 0.38.1 are optional.
+prereleases and unaudited lines remain blocked. Recommendations 29.10.1 / 5.8.1 / 0.39.1 are optional.
 Version support also requires the actual read-only capability probes below. Missing versions report
 NOT_CHECKED or DEPENDENCY_BLOCKED, never a fabricated version incompatibility.
 Builder ownership, private endpoint, image allowlist, network/proxy and config hash stay mandatory.

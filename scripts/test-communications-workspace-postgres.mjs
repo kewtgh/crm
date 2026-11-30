@@ -6,7 +6,7 @@ import pg from 'pg';
 
 // A new loopback-only tmpfs database. Never load application dotenv or connection strings.
 const container=`lumina-crm-comms-it-${randomBytes(5).toString('hex')}`,password=randomBytes(32).toString('hex'),deadline=Date.now()+50_000;
-const image=process.env.COMMUNICATION_TEST_POSTGRES_IMAGE||'postgres:18.6-trixie';assert.match(image,/^postgres:18\.\d+-(trixie|bookworm)$/);
+const image=process.env.COMMUNICATION_TEST_POSTGRES_IMAGE||'postgres:18.7-trixie';assert.match(image,/^postgres:18\.\d+-(trixie|bookworm)$/);
 const output='work/communications-workspace-postgres';mkdirSync(output,{recursive:true});
 const env={...process.env,NODE_ENV:'test',DATABASE_SSL:'false'};
 for(const key of Object.keys(env))if(/DATABASE_URL$|DATABASE_ADMIN_URL|CRM_.*DB_PASSWORD|CRM_WORKSPACE_ID|ENCRYPTION_KEY|HASH_SECRET|WEBHOOK|API_KEY|APP_URL/.test(key))delete env[key];

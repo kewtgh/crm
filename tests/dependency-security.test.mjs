@@ -69,33 +69,33 @@ test("dependency policy pins patched advisories without weakening CI", async () 
     readFile(new URL("../vendor/braces-safe/package.json", import.meta.url), "utf8").then(JSON.parse),
     readFile(new URL("../package-lock.json", import.meta.url), "utf8").then(JSON.parse),
   ]);
-  assert.equal(manifest.devDependencies["brace-expansion-secure"], "npm:brace-expansion@5.0.12");
-  assert.equal(manifest.dependencies.next, "16.4.2");
+  assert.equal(manifest.devDependencies["brace-expansion-secure"], "npm:brace-expansion@5.1.2");
+  assert.equal(manifest.dependencies.next, "16.4.6");
   assert.equal(manifest.devDependencies["eslint-config-next"], manifest.dependencies.next);
-  assert.equal(manifest.devDependencies.vite, "8.3.5");
-  assert.equal(manifest.overrides["baseline-browser-mapping"], "2.11.31");
-  assert.equal(manifest.overrides.browserslist, "4.29.4");
-  assert.equal(manifest.overrides["fast-uri"], "4.2.3");
+  assert.equal(manifest.devDependencies.vite, "8.4.0");
+  assert.equal(manifest.overrides["baseline-browser-mapping"], "2.11.41");
+  assert.equal(manifest.overrides.browserslist, "4.29.6");
+  assert.equal(manifest.overrides["fast-uri"], "4.2.4");
   assert.equal(manifest.overrides.fflate, "0.8.3");
   assert.equal(manifest.overrides["image-size"], undefined);
   assert.ok(!Object.keys(lock.packages).some(path => path.endsWith("node_modules/image-size")), "vinext no longer installs image-size");
   assert.equal(manifest.overrides.braces, "file:vendor/braces-safe");
   assert.equal(manifest.overrides["js-yaml"], "5.5.0");
   assert.equal(manifest.overrides.nanoid, "6.0.2");
-  assert.equal(manifest.overrides.postcss, "8.5.31");
-  assert.equal(manifest.overrides.sharp, "0.35.5");
-  assert.equal(lock.packages["node_modules/brace-expansion-secure"].version, "5.0.12");
+  assert.equal(manifest.overrides.postcss, "8.5.34");
+  assert.equal(manifest.overrides.sharp, "0.35.6");
+  assert.equal(lock.packages["node_modules/brace-expansion-secure"].version, "5.1.2");
   for (const [name, versions] of Object.entries({
-    next: ["16.4.2"],
-    vite: ["8.3.5"],
-    postcss: ["8.5.31"],
-    "baseline-browser-mapping": ["2.11.31"],
-    browserslist: ["4.29.4"],
-    "fast-uri": ["4.2.3"],
+    next: ["16.4.6"],
+    vite: ["8.4.0"],
+    postcss: ["8.5.34"],
+    "baseline-browser-mapping": ["2.11.41"],
+    browserslist: ["4.29.6"],
+    "fast-uri": ["4.2.4"],
     fflate: ["0.8.3"],
     "js-yaml": ["5.5.0"],
     nanoid: ["6.0.2"],
-    sharp: ["0.35.5"],
+    sharp: ["0.35.6"],
   })) {
     const entries = Object.entries(lock.packages).filter(([path]) => path === `node_modules/${name}` || path.endsWith(`/node_modules/${name}`));
     if (["next", "vite", "browserslist", "fflate", "sharp"].includes(name)) assert.ok(entries.length, `${name} must be present in the lockfile`);
@@ -119,11 +119,11 @@ test("independent CI audit projects pin patched sharp and Miniflare HTTP depende
     readFile(new URL("package-lock.json", workerRoot), "utf8").then(JSON.parse),
     readFile(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"),
   ]);
-  assert.equal(manifest.overrides.sharp, "0.35.5");
-  assert.equal(manifest.overrides["miniflare@5.20261019.2-beta"].undici, "7.30.1");
+  assert.equal(manifest.overrides.sharp, "0.35.6");
+  assert.equal(manifest.overrides["miniflare@5.20261127.1-beta"].undici, "7.30.2");
   const undiciEntries = Object.entries(lock.packages).filter(([key]) => key.endsWith("node_modules/undici"));
   assert.ok(undiciEntries.length, "Miniflare's installed HTTP client must be represented in the worker lockfile");
-  for (const [key, entry] of undiciEntries) assert.equal(entry.version, "7.30.1", `${key} must not retain vulnerable undici`);
+  for (const [key, entry] of undiciEntries) assert.equal(entry.version, "7.30.2", `${key} must not retain vulnerable undici`);
   assert.deepEqual(lock.packages[""].devDependencies, manifest.devDependencies);
   const sharpEntries = Object.entries(lock.packages).filter(([key]) => key.endsWith("node_modules/sharp"));
   assert.ok(sharpEntries.length, "worker audit has its own transitive sharp dependency");

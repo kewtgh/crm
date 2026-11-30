@@ -9,19 +9,20 @@
     "prisma:migrate:create": "prisma migrate dev --create-only"
   },
   "devDependencies": {
-    "dotenv": "18.0.9",
+    "dotenv": "18.0.10",
     "prisma": "7.10.1"
   },
   "dependencies": {
     "@prisma/client": "7.10.1"
   },
   "engines": {
-    "node": ">=24.22.1 <25",
-    "npm": ">=12.2.1 <13"
+    "node": ">=26.13.1 <27",
+    "npm": ">=12.2.3 <13"
   },
-  "packageManager": "npm@12.2.1",
+  "packageManager": "npm@12.2.3",
   "overrides": {
     "deepmerge-ts": "8.0.2",
-    "mysql2": "3.24.6"
+    "effect": "3.22.5",
+    "mysql2": "3.26.0"
   }
 }

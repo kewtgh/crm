@@ -4,7 +4,7 @@ import {spawnSync} from 'node:child_process';
 import pg from 'pg';
 import {setHeaders,normalizeSetRow} from '../lib/import-set-contract.ts';
 const container=`lumina-import-sets-${randomBytes(5).toString('hex')}`,deadline=Date.now()+50_000,password=randomBytes(32).toString('hex');
-const image=process.env.IMPORT_TEST_POSTGRES_IMAGE||'postgres:18.4-bookworm';
+const image=process.env.IMPORT_TEST_POSTGRES_IMAGE||'postgres:18.7-trixie';
 let client;
 function run(command,args,env=process.env){const result=spawnSync(command,args,{env,encoding:'utf8',timeout:Math.max(1,Math.min(20_000,deadline-Date.now())),windowsHide:true});if(result.error)throw result.error;if(result.status!==0)throw new Error(`${command}: ${result.stderr.slice(-5000)}`);return result.stdout.trim();}
 try{
