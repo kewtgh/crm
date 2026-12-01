@@ -7,12 +7,9 @@ export const generateMetadata=()=>localizedPageMetadata("meta.forgotPassword");
 
 export default async function ForgotPasswordPage() {
   const captchaConfiguration=await loadCaptchaProviderConfiguration();
-  const turnstileEnabled=captchaConfiguration.status === "ready"
-    ? captchaConfiguration.turnstileEnabled
-    : null;
   return (
     <AuthLayout>
-      <PasswordResetRequestForm turnstileEnabled={turnstileEnabled} />
+      <PasswordResetRequestForm captchaConfiguration={captchaConfiguration} />
     </AuthLayout>
   );
 }

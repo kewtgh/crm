@@ -1,8 +1,17 @@
 # ewaya CRM
 
-Current release candidate: **v3.48.6**
+Current release candidate: **v3.48.7**
 
 The [CRM UI design system](docs/CRM_UI_DESIGN_SYSTEM.md) defines the shared workspace components, tokens, and responsive verification.
+
+## v3.48.7 — Sign-in and release maintenance
+
+- Turnstile reads its public site key at runtime on sign-in and recovery pages. Security Center
+  manages the CAPTCHA policy, and Organization Settings links to team and staff management.
+- PostgreSQL maintenance checks collation before stopping the app and can restore the accepted
+  app after an early upgrade failure when the original database is verified healthy.
+- The [Bash release runbook](docs/PRODUCTION_BASH_RELEASE.md) covers collation repair and
+  project-scoped cleanup of application images, build cache, and routine logs.
 
 ## v3.48.6 — CRM UI design system
 
@@ -593,9 +602,16 @@ npm run env:configure-local
 npm run dev
 ```
 
-`env:configure-local` starts PostgreSQL 18 on `127.0.0.1:55432`, creates the least-privilege roles,
+`env:configure-local` starts the local PostgreSQL 18.7 Trixie service on `127.0.0.1:55432`, checks
+the running database, creates the least-privilege roles,
 applies all migrations and bootstraps the local administrator. It preserves unrelated local
 integration values, removes retired platform keys and never prints generated secrets.
+
+New local and CI clusters use UTF8 with libc `en_US.utf8`, matching production initialization.
+`npm run db:check-local` reports the running image, database version, locale and any collation drift.
+Configuration stops before bootstrap or migration when review is needed and leaves existing
+volumes intact. Keep a verified backup and test repairs against a disposable clone first. See the
+[PostgreSQL maintenance runbook](docs/PRODUCTION_BASH_RELEASE.md#postgresql-collation-and-187-maintenance).
 
 Useful database commands:
 

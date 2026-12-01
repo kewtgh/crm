@@ -130,15 +130,10 @@ $lines += $values.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }
 [System.IO.File]::WriteAllLines($envPath, $lines, [System.Text.UTF8Encoding]::new($false))
 
 try {
-  docker compose -f compose.postgres.yml up -d
+  docker compose -f compose.postgres.yml up -d --no-recreate --wait --wait-timeout 60 postgres
   if ($LASTEXITCODE -ne 0) { throw "The local PostgreSQL container could not be started." }
-  $deadline = (Get-Date).AddSeconds(60)
-  do {
-    $health = docker inspect --format='{{.State.Health.Status}}' crm-postgres-1 2>$null
-    if ($health -eq 'healthy') { break }
-    Start-Sleep -Seconds 1
-  } while ((Get-Date) -lt $deadline)
-  if ($health -ne 'healthy') { throw 'The local PostgreSQL container did not become healthy.' }
+  npm run db:check-local
+  if ($LASTEXITCODE -ne 0) { throw 'The local PostgreSQL environment needs review before bootstrap or migration.' }
 
   npm run db:bootstrap
   if ($LASTEXITCODE -ne 0) { throw "Database bootstrap failed." }

@@ -1,4 +1,15 @@
-# Implementation status — v3.48.6 release candidate
+# Implementation status — v3.48.7 release candidate
+
+## v3.48.7 — Sign-in and release maintenance
+
+- Security Center shows the three security overview cards above the CAPTCHA policy and audit
+  history. The policy retains its authenticated save and audit path. Turnstile uses the runtime
+  public site key, with self-hosted ALTCHA available when the policy or provider calls for it.
+- The PostgreSQL maintenance entrypoints diagnose collation drift and support a separately
+  authorized repair. Upgrade checks run before application downtime. Local and CI initialization
+  use PostgreSQL 18.7 Trixie with UTF8 and the libc `en_US.utf8` locale.
+- Accepted releases trigger bounded cleanup within CRM's Rootless Docker and dedicated BuildKit.
+  See the [production runbook](PRODUCTION_BASH_RELEASE.md) for maintenance and recovery.
 
 ## v3.48.6 — CRM UI design system
 

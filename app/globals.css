@@ -714,7 +714,7 @@ body { overflow-x:hidden; }
 .admin-alert p {
   color: #76552d;
 }
-.workspace-security-setting {
+.captcha-policy-setting {
   min-height: 72px;
   padding: 12px;
   border: 1px solid var(--line);
@@ -725,13 +725,13 @@ body { overflow-x:hidden; }
   gap: 14px;
   background: var(--surface-soft);
 }
-.workspace-security-setting > div {
+.captcha-policy-setting > div {
   min-width: 0;
 }
-.workspace-security-setting b {
+.captcha-policy-setting b {
   font-size: 13px;
 }
-.workspace-security-setting p {
+.captcha-policy-setting p {
   margin: 4px 0 0;
   color: var(--muted);
   font-size: 12px;
@@ -777,10 +777,10 @@ body { overflow-x:hidden; }
   .workspace-settings-page .quick-summary > span:nth-last-child(-n + 2) {
     border-bottom: 0;
   }
-  .workspace-security-setting {
+  .captcha-policy-setting {
     grid-template-columns: minmax(0, 1fr) auto;
   }
-  .workspace-security-setting .status-badge {
+  .captcha-policy-setting .status-badge {
     grid-column: 1 / -1;
     justify-self: start;
   }

@@ -30,6 +30,12 @@ also requires the same-timestamp `.objects.tar.enc`, verifies its AES-GCM tag, a
 read-only `tar --list` integrity pass. It never extracts or overwrites production objects. Cleanup
 is attempted after success or failure. It never targets or overwrites `lumina_crm`.
 
+The temporary database inherits `template1`. A template collation mismatch can stop restore
+verification before any dump contents are restored. Follow the
+[PostgreSQL collation and upgrade procedures](PRODUCTION_BASH_RELEASE.md#postgresql-collation-and-187-maintenance)
+to check the cluster, repair indexes and validate the exact pre- and post-maintenance backups.
+The Bash maintenance restore verifies the target cluster identity before creating the temporary database.
+
 Remote lifecycle/retention belongs to the object provider. Keep the backup bucket/account/prefix
 independent from runtime S3 storage. Never log encryption keys, access keys, or complete database
 URLs. `BACKUP_RETENTION_DAYS` is the required provider lifecycle contract and notification value;

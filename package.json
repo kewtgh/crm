@@ -1,6 +1,6 @@
 {
   "name": "lumina-crm",
-  "version": "3.48.6",
+  "version": "3.48.7",
   "private": true,
   "packageManager": "npm@12.2.3",
   "engines": {
@@ -57,6 +57,7 @@
     "lint:raw": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "auth:bootstrap-admin": "node --env-file-if-exists=.env.local scripts/bootstrap-admin.mjs",
     "db:bootstrap": "node --env-file-if-exists=.env.local scripts/db-bootstrap.mjs",
+    "db:check-local": "node scripts/check-local-postgres.mjs",
     "db:migrate": "node --env-file-if-exists=.env.local scripts/db-migrate.mjs",
     "db:migrations:verify": "node scripts/db-verify-migrations.mjs",
     "db:smoke": "node --env-file-if-exists=.env.local --import tsx scripts/db-integration-smoke.ts",

@@ -1,6 +1,8 @@
 # Historical Lumina CRM V1 host operations
 
 For the Bash release entrypoint, follow [Bash production release and v3.47.0 adoption](PRODUCTION_BASH_RELEASE.md).
+Use its [collation and PostgreSQL 18.7 maintenance procedure](PRODUCTION_BASH_RELEASE.md#postgresql-collation-and-187-maintenance)
+for the current database diagnosis, repair and upgrade commands.
 The Node-based release instructions below apply to historical V1 checkouts and open V1 recovery records.
 
 Historical V1 releases used npm admission, Bootstrap and the target controller.

@@ -5,11 +5,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, LoaderCircle, LockKeyhole } from "lucide-react";
 import { useI18n } from "./i18n-provider";
 import { CaptchaWidget } from "./captcha-widget";
+import type { CaptchaProviderConfiguration } from "@/lib/captcha-configuration";
 import type { CaptchaFallbackReason, CaptchaProof } from "@/lib/captcha-types";
 import { passwordValueSchema } from "@/lib/validation";
 import { fetchWithTimeout, isTimeoutError } from "@/lib/fetch-timeout";
 
-export function PasswordResetRequestForm({turnstileEnabled=true}:{turnstileEnabled?:boolean|null}) {
+export function PasswordResetRequestForm({ captchaConfiguration }: { captchaConfiguration: CaptchaProviderConfiguration }) {
   const { t } = useI18n();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -60,7 +61,7 @@ export function PasswordResetRequestForm({turnstileEnabled=true}:{turnstileEnabl
   return <form className="auth-form" onSubmit={submit} noValidate>
     <div className="auth-form-heading"><p className="eyebrow">{t("eyebrow.accountRecovery")}</p><h1>{t("auth.reset.title")}</h1><p>{t("auth.reset.requestDescription")}</p></div>
     <label className="field"><span>{t("auth.email")}</span><input type="email" name="email" autoComplete="email" required /></label>
-    <CaptchaWidget action="password_recovery" onProof={handleCaptchaProof} resetKey={captchaResetKey} fallbackSignal={captchaFallbackSignal} fallbackReason={captchaFallbackReason} turnstileEnabled={turnstileEnabled}/>
+    <CaptchaWidget action="password_recovery" onProof={handleCaptchaProof} resetKey={captchaResetKey} fallbackSignal={captchaFallbackSignal} fallbackReason={captchaFallbackReason} configuration={captchaConfiguration}/>
     {error && <div className="form-message error" role="alert"><LockKeyhole size={17} /><span>{error}</span></div>}
     {success && <div className="form-message success" role="status"><Check size={17} /><span>{success}</span></div>}
     <button className="primary-button auth-submit" type="submit" disabled={pending || Boolean(success)}>{pending && <LoaderCircle className="spin" size={18} />}{t("auth.reset.send")}</button>

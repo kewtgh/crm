@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Configuration, State, WidgetMethods } from "altcha/types";
+import type { CaptchaProviderConfiguration } from "@/lib/captcha-configuration";
 import {
   fallbackFromTurnstile,
   type CaptchaAction,
@@ -122,7 +123,7 @@ export function CaptchaWidget({
   error,
   fallbackSignal = 0,
   fallbackReason = "service_unavailable",
-  turnstileEnabled = true,
+  configuration,
 }: {
   action?: CaptchaAction;
   onProof: (proof: CaptchaProof | null) => void;
@@ -130,15 +131,11 @@ export function CaptchaWidget({
   error?: string;
   fallbackSignal?: number;
   fallbackReason?: CaptchaFallbackReason;
-  turnstileEnabled?: boolean | null;
+  configuration: CaptchaProviderConfiguration;
 }) {
   const { locale, t } = useI18n();
   const errorId = `${useId().replace(/:/g, "")}-error`;
-  const [providerState, setProviderState] = useState<CaptchaProviderState>(
-    turnstileEnabled !== false
-      ? { provider: "turnstile" }
-      : { provider: "altcha", fallbackReason: "administrator_disabled" },
-  );
+  const [providerState, setProviderState] = useState<CaptchaProviderState>({ provider: "turnstile" });
 
   const useFallback = useCallback((event: TurnstileFailureEvent) => {
     onProof(null);
@@ -149,11 +146,7 @@ export function CaptchaWidget({
     onProof(token ? { provider: "turnstile", token } : null);
   }, [onProof]);
 
-  const activeProviderState: CaptchaProviderState = fallbackSignal > 0
-    ? { provider: "altcha", fallbackReason }
-    : providerState;
-  const activeFallbackReason = activeProviderState.fallbackReason ?? fallbackReason;
-  if (turnstileEnabled === null) {
+  if (configuration.status === "unavailable") {
     return (
       <div
         className="captcha-field"
@@ -167,12 +160,18 @@ export function CaptchaWidget({
       </div>
     );
   }
+  const { turnstileEnabled, turnstileSiteKey } = configuration;
+  let reason = providerState.fallbackReason;
+  if (!turnstileEnabled) reason = "administrator_disabled";
+  else if (fallbackSignal > 0) reason = fallbackReason;
+  const activeFallbackReason = reason ?? "not_configured";
   return (
     <div className="captcha-field" aria-describedby={error ? errorId : undefined}>
       <span className="field-label">{t("auth.captcha.label")}</span>
-      {activeProviderState.provider === "turnstile" ? (
+      {turnstileSiteKey && !reason ? (
         <TurnstileWidget
           action={action}
+          siteKey={turnstileSiteKey}
           onFailure={useFallback}
           onToken={handleTurnstileToken}
           resetKey={resetKey}

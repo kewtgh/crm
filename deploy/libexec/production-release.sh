@@ -185,11 +185,16 @@ public_readiness() {
 one_off() {
   local environment=$1 service=$2 limit=$3
   shift 3
-  local options=()
+  local options=() run_environment=()
   if (($#)); then options=("$service" "$@"); fi
+  if [[ "$service" == restore-test && -n "${restore_expected_cluster:-}" ]]; then
+    [[ "$restore_expected_cluster" =~ ^[0-9]+$ ]] || return 1
+    run_environment=(--env "RESTORE_EXPECTED_CLUSTER=$restore_expected_cluster")
+  fi
   release_step="$service" release_command "$limit" "${clean_env[@]}" "${docker_env[@]}" docker compose --project-name lumina-crm \
     --env-file "$environment" -f "$source_dir/compose.production.yml" --profile ops run \
-    -T --interactive=false --name "lumina-crm-release-$service" --rm --no-deps --pull never "$service" "${options[@]}" </dev/null >>"$log" 2>&1
+    -T --interactive=false --name "lumina-crm-release-$service" --rm --no-deps --pull never "${run_environment[@]}" \
+    "$service" "${options[@]}" </dev/null >>"$log" 2>&1
 }
 
 wait_for_application() {
@@ -218,6 +223,11 @@ finish_release() {
   mv -T -- "$pending" "$state/request-$deployment_id.json"
   sync "$state"
 }
+
+run_release_cleanup() (
+  trap - ERR EXIT
+  source "$source_dir/deploy/libexec/production-cleanup.sh" && cleanup_release
+)
 
 release() {
   exec 5>&2
@@ -392,4 +402,7 @@ release() {
   durable_write "$accepted" "$receipt"
   finish_release SUCCESS
   phase "Accepted $target after database, runtime and public health read-back."
+  if ! run_release_cleanup; then
+    printf 'CRM release: WARNING: cleanup did not complete. The release remains accepted.\n' >&2
+  fi
 }

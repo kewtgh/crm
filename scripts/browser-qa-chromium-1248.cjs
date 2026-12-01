@@ -2,6 +2,7 @@
 const fs=require("node:fs");
 const path=require("node:path");
 const crypto=require("node:crypto");
+const assert=require("node:assert/strict");
 const {spawnSync}=require("node:child_process");
 const pg=require("pg");
 const argon2=require("argon2");
@@ -196,6 +197,98 @@ async function createIdentity(role,label){
   report.identity.created+=1;
   return{id:created.id,token:{access_token:sessionToken,csrf_token:csrfToken},email,password};
 }
+
+async function checkTurnstilePolicy(browser, page, identity) {
+  const viewport={width:1440,height:900};
+  await page.setViewportSize(viewport);
+  await page.goto(`${base}/admin/workspace`,{waitUntil:"domcontentloaded"});
+  const structure=page.getByRole("region",{name:"组织架构"});
+  await structure.waitFor({state:"visible"});
+  const teamLink=structure.getByRole("link",{name:"管理团队与负责人"});
+  assert.equal(await teamLink.getAttribute("href"),"/admin/users#team-management");
+  assert.equal(await structure.getByRole("link",{name:"管理员工岗位与团队归属"}).getAttribute("href"),"/admin/users#staff-directory");
+  assert.equal(await page.getByRole("checkbox",{name:"Cloudflare Turnstile"}).count(),0);
+  await page.screenshot({path:path.join(output,"admin-organization-structure.png"),fullPage:true});
+  await teamLink.click();
+  await page.locator("#team-management").waitFor({state:"visible"});
+  await page.locator("#staff-directory").waitFor({state:"visible"});
+  report.pages.push({label:"organization-structure",route:"/admin/workspace",viewport});
+
+  const policy=page.getByRole("region",{name:"验证码提供方"});
+  const toggle=policy.getByRole("checkbox",{name:"Cloudflare Turnstile"});
+  async function readFromServer() {
+    await page.goto(`${base}/admin/security`,{waitUntil:"domcontentloaded"});
+    await toggle.waitFor({state:"visible"});
+    return toggle.isChecked();
+  }
+  async function save(enabled) {
+    await toggle.setChecked(enabled);
+    const [response]=await Promise.all([
+      page.waitForResponse(candidate=>new URL(candidate.url()).pathname==="/api/admin/workspace"
+        &&candidate.request().method()==="PATCH",{timeout:8_000}),
+      policy.getByRole("button",{name:"保存",exact:true}).click(),
+    ]);
+    assert.ok(response.ok(),`CAPTCHA policy update returned ${response.status()}`);
+    assert.equal((await response.json()).settings.turnstileEnabled,enabled);
+  }
+
+  const originallyEnabled=await readFromServer();
+  for(const width of [1440,390]) {
+    const securityViewport={width,height:900};
+    await page.setViewportSize(securityViewport);
+    const layout=await page.locator(".security-grid").evaluate(cards=>{
+      const captcha=cards.parentElement?.querySelector('[aria-labelledby="captcha-policy-title"]');
+      const audit=cards.parentElement?.querySelector(".audit-stream");
+      return {
+        cardCount:cards.children.length,
+        cardsBeforeCaptcha:captcha&&cards.getBoundingClientRect().bottom<=captcha.getBoundingClientRect().top,
+        captchaBeforeAudit:captcha&&audit&&captcha.getBoundingClientRect().bottom<=audit.getBoundingClientRect().top,
+      };
+    });
+    assert.deepEqual(layout,{cardCount:3,cardsBeforeCaptcha:true,captchaBeforeAudit:true});
+    const name=width===1440?"admin-security-captcha-policy":"admin-security-captcha-policy-mobile";
+    await page.screenshot({path:path.join(output,`${name}.png`),fullPage:true});
+    report.pages.push({label:"security-center-layout",route:"/admin/security",viewport:securityViewport});
+  }
+  await page.setViewportSize(viewport);
+  try {
+    if(originallyEnabled) {
+      await save(false);
+      assert.equal(await readFromServer(),false);
+      const audit=await qaQuery(`select count(*)::int as count from public.audit_events
+        where workspace_id=$1 and actor_id=$2 and action='WORKSPACE_TURNSTILE_POLICY_CHANGED'
+        and before_data->>'turnstileEnabled'='true' and after_data->>'turnstileEnabled'='false'`,
+      [env.CRM_WORKSPACE_ID,identity.id]);
+      assert.equal(audit.rows[0].count,1);
+    }
+    const publicContext=await browser.newContext({locale:"zh-CN"});
+    try {
+      const publicPage=await publicContext.newPage();
+      const thirdPartyRequests=[];
+      await publicPage.route("https://challenges.cloudflare.com/**",route=>{
+        thirdPartyRequests.push(route.request().url());
+        return route.abort();
+      });
+      const [challenge]=await Promise.all([
+        publicPage.waitForResponse(response=>new URL(response.url()).pathname==="/api/captcha/challenge",{timeout:8_000}),
+        publicPage.goto(`${base}/login`,{waitUntil:"domcontentloaded"}),
+        publicPage.locator('[data-captcha-provider="altcha"] altcha-widget').waitFor({state:"attached",timeout:8_000}),
+      ]);
+      assert.ok(challenge.ok());
+      assert.equal(new URL(challenge.url()).searchParams.get("reason"),"administrator_disabled");
+      assert.equal(await publicPage.locator('[data-captcha-provider="turnstile"]').count(),0);
+      assert.equal(thirdPartyRequests.length,0);
+    } finally {
+      await publicContext.close();
+    }
+  } finally {
+    if(await readFromServer()!==originallyEnabled) await save(originallyEnabled);
+    assert.equal(await readFromServer(),originallyEnabled);
+  }
+  report.pages.push({label:"audited-captcha-policy",route:"/admin/security",viewport});
+  process.stdout.write("[QA] pass organization links and audited CAPTCHA policy in Security Center\n");
+}
+
 async function serviceJson(identity,path,{method="GET",body,prefer}={}){
   const {workerJson}=await qaDatabase();
   return workerJson(path,{
@@ -436,6 +529,26 @@ async function main(){
       }else await suite({browser,base,output,report,observe});
     }else if(env.QA_SCOPE==="customer-operations"){
       await require("./qa-customer-operations.cjs")({browser,base,output,report,observe});
+    }else if(env.QA_SCOPE==="captcha"){
+      report.evidence.buildHash="served-artifact-verified-separately";
+      await require("./smoke-captcha-fallback.cjs")({browser,base,output,report});
+      if(env.QA_VALIDATE_TURNSTILE_POLICY==="1"){
+        const database=new URL(env.SYSTEM_DATABASE_URL);
+        if(!["127.0.0.1","localhost","[::1]"].includes(database.hostname)||database.pathname!=="/lumina_crm_captcha_qa"){
+          throw new Error("CAPTCHA policy QA requires a disposable loopback database");
+        }
+        const identity=await createIdentity("SUPER_ADMIN","captcha-policy");
+        identities.push(identity);
+        const context=await browser.newContext({locale:"zh-CN"});
+        try {
+          await context.addCookies([{name:"crm_session",value:identity.token.access_token,url:base,httpOnly:true,sameSite:"Lax"},{name:"crm_csrf",value:identity.token.csrf_token,url:base,httpOnly:false,sameSite:"Lax"}]);
+          const page=await context.newPage();
+          page.setDefaultTimeout(actionTimeoutMs);
+          await checkTurnstilePolicy(browser,page,identity);
+        } finally {
+          await context.close();
+        }
+      }
     }else if(env.QA_SCOPE==="public"){
       const publicContext=await browser.newContext({locale:"zh-CN"});
       const publicPage=await publicContext.newPage();observe(publicPage);
@@ -613,48 +726,7 @@ async function main(){
         }
         process.stdout.write("[QA] pass MFA QR, recovery-code enrollment and copy feedback\n");
       }
-      if(env.QA_VALIDATE_TURNSTILE_POLICY==="1"){
-        await page.setViewportSize({width:1440,height:900});
-        await page.goto(`${base}/admin/workspace`,{waitUntil:"networkidle"});
-        const turnstileToggle=page.getByRole("checkbox",{name:"Cloudflare Turnstile"});
-        await turnstileToggle.waitFor({state:"visible",timeout:8_000});
-        const originallyEnabled=await turnstileToggle.isChecked();
-        let changed=false;
-        try{
-          if(originallyEnabled){
-            await turnstileToggle.uncheck();
-            const securityForm=page.locator(".workspace-security-setting").locator("..");
-            const responsePromise=page.waitForResponse(response=>response.url().includes("/api/admin/workspace")&&response.request().method()==="PATCH",{timeout:8_000});
-            await securityForm.getByRole("button",{name:"保存"}).click();
-            const response=await responsePromise;
-            if(!response.ok())throw new Error(`Turnstile disable returned ${response.status()}`);
-            changed=true;
-          }
-          const publicContext=await browser.newContext({locale:"zh-CN"});
-          try{
-            const publicPage=await publicContext.newPage();observe(publicPage);publicPage.setDefaultTimeout(actionTimeoutMs);
-            await publicPage.goto(`${base}/login`,{waitUntil:"networkidle"});
-            await publicPage.locator('[data-captcha-provider="altcha"]').waitFor({state:"visible",timeout:8_000});
-            if(await publicPage.locator('[data-captcha-provider="turnstile"]').count()){
-              report.errors.push({kind:"captcha-policy",url:"/login",message:"Turnstile remained mounted while the workspace policy disabled it"});
-            }
-          }finally{
-            await publicContext.close();
-          }
-        }finally{
-          if(changed){
-            await page.goto(`${base}/admin/workspace`,{waitUntil:"networkidle"});
-            const restoreToggle=page.getByRole("checkbox",{name:"Cloudflare Turnstile"});
-            await restoreToggle.check();
-            const restoreForm=page.locator(".workspace-security-setting").locator("..");
-            const restoreResponsePromise=page.waitForResponse(response=>response.url().includes("/api/admin/workspace")&&response.request().method()==="PATCH",{timeout:8_000});
-            await restoreForm.getByRole("button",{name:"保存"}).click();
-            const restoreResponse=await restoreResponsePromise;
-            if(!restoreResponse.ok())throw new Error(`Turnstile restore returned ${restoreResponse.status()}`);
-          }
-        }
-        process.stdout.write("[QA] pass audited Turnstile-to-ALTCHA policy and state restoration\n");
-      }
+      if(env.QA_VALIDATE_TURNSTILE_POLICY==="1")await checkTurnstilePolicy(browser,page,identity);
       await context.close();
     }else if(env.QA_SCOPE==="notification"){
       const identity=await createIdentity("SALES_MANAGER","notification");identities.push(identity);

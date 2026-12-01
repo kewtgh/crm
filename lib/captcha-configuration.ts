@@ -21,14 +21,21 @@ export async function loadTurnstileEnabled() {
 }
 
 export type CaptchaProviderConfiguration =
-  | { status: "ready"; turnstileEnabled: boolean }
+  | { status: "ready"; turnstileEnabled: boolean; turnstileSiteKey: string | null }
   | { status: "unavailable"; code: "CAPTCHA_CONFIGURATION_UNAVAILABLE" };
 
 export async function loadCaptchaProviderConfiguration(
   loader: () => Promise<boolean> = loadTurnstileEnabled,
 ): Promise<CaptchaProviderConfiguration> {
   try {
-    return { status: "ready", turnstileEnabled: await loader() };
+    const turnstileEnabled = await loader();
+    // The Web container receives this public key at startup. An environment
+    // lookup through the runtime object stays out of NEXT_PUBLIC build defines.
+    const environment = process.env;
+    const turnstileSiteKey = turnstileEnabled
+      ? environment.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() || null
+      : null;
+    return { status: "ready", turnstileEnabled, turnstileSiteKey };
   } catch {
     return { status: "unavailable", code: "CAPTCHA_CONFIGURATION_UNAVAILABLE" };
   }

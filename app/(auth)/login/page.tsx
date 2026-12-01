@@ -10,8 +10,5 @@ export default async function LoginPage({searchParams}:{searchParams:Promise<{ss
   await redirectAuthenticatedUser();
   const {ssoError,security}=await searchParams;
   const captchaConfiguration=await loadCaptchaProviderConfiguration();
-  const turnstileEnabled=captchaConfiguration.status === "ready"
-    ? captchaConfiguration.turnstileEnabled
-    : null;
-  return <AuthLayout><AuthForm ssoEnabled={enterpriseSsoConfiguration().enabled} turnstileEnabled={turnstileEnabled} initialErrorCode={ssoError} initialNoticeCode={security} /></AuthLayout>;
+  return <AuthLayout><AuthForm ssoEnabled={enterpriseSsoConfiguration().enabled} captchaConfiguration={captchaConfiguration} initialErrorCode={ssoError} initialNoticeCode={security} /></AuthLayout>;
 }

@@ -42,12 +42,17 @@ test("stores, validates, and audits the workspace business timezone", async () =
   assert.doesNotMatch(contracts, /setHours\(0,0,0,0\)/);
 });
 
-test("exposes organization settings behind admin AAL2 and trusted-origin checks", async () => {
-  const [migration, route, page, component, shell, styles, captcha, widget, loginPage, recoveryPage, browserQa, proxy] = await Promise.all([
+test("keeps organization structure and CAPTCHA policy on their admin pages with protected mutations", async () => {
+  const [migration, route, page, component, securityPage, securityComponent, policy, staffPage,
+    shell, styles, captcha, widget, loginPage, recoveryPage, browserQa, proxy] = await Promise.all([
     source("db/migrations/202607300068_workspace_turnstile_policy.sql"),
     source("app/api/admin/workspace/route.ts"),
     source("app/(crm)/admin/workspace/page.tsx"),
     source("components/workspace-settings-page.tsx"),
+    source("app/(crm)/admin/security/page.tsx"),
+    source("components/admin-pages.tsx"),
+    source("components/captcha-policy-section.tsx"),
+    source("components/staff-users-page.tsx"),
     source("components/app-shell.tsx"),
     source("app/globals.css"),
     source("lib/captcha.ts"),
@@ -68,7 +73,16 @@ test("exposes organization settings behind admin AAL2 and trusted-origin checks"
   assert.match(page, /requireRole\("SUPER_ADMIN", "ADMIN"\)/);
   assert.match(component, /dateKeyFor\(new Date\(\), businessTimezone\)/);
   assert.match(component, /personalDifference/);
-  assert.match(component, /workspaceSettings\.turnstile/);
+  assert.doesNotMatch(component, /turnstileEnabled|CaptchaPolicySection/);
+  assert.match(component, /href="\/admin\/users#team-management"/);
+  assert.match(component, /href="\/admin\/users#staff-directory"/);
+  assert.match(staffPage, /id="team-management"/);
+  assert.match(staffPage, /id="staff-directory"/);
+  assert.match(securityPage, /requireRole\("SUPER_ADMIN", "ADMIN"\)/);
+  assert.match(securityPage, /loadWorkspaceSettings\(user\)/);
+  assert.match(securityComponent, /<CaptchaPolicySection initialEnabled=\{turnstileEnabled\}/);
+  assert.match(policy, /"\/api\/admin\/workspace", \{\s*method: "PATCH"/);
+  assert.match(policy, /turnstileEnabled: enabled/);
   assert.match(shell, /visibleDestinations\(role\)/);
   const workspaceSettings = navigationDestinations.find(destination => destination.id === "admin-workspace");
   assert.ok(workspaceSettings, "workspace settings must remain a navigation destination");

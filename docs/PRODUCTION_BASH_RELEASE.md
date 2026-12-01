@@ -14,6 +14,20 @@ The v3.48.4 Bash entrypoint fast-forwards and sources the v3.48.5 release librar
 
 This release uses the existing CRM Rootless socket, Docker client config, named BuildKit builder, Compose project, secrets, PostgreSQL container, volumes, and accepted deployment history. Bash, Git, Docker with Compose and Buildx, curl, jq, and standard Linux tools are the host requirements. The Dockerfile supplies the application toolchain. Existing host maintenance and historical request reconciliation remain administrator operations.
 
+## Release cleanup
+
+A newly accepted deployment runs cleanup after persisting `last-success.json` and archiving the request. Cleanup holds the same admission, deployment and maintenance locks. For a separate run, use the command below. A pending release or unresolved recovery evidence blocks cleanup. A cleanup warning leaves acceptance intact. The manual command reports incomplete cleanup with a nonzero status.
+
+```bash
+sudo -Hu lumina-crm bash /opt/lumina-crm/source/deploy/production.sh cleanup
+```
+
+- Images stay in Application and Operations pairs. Cleanup retains the three newest complete verified Bash releases, the current and rollback commits, and pairs referenced by any running or stopped container. Removal requires a matching finalized release and archived request, both full-SHA tags (`lumina-crm:SHA` and `lumina-crm-ops:SHA`), the recorded image IDs and CRM ownership and kind labels. Shared tags, digests, incomplete pairs and unverifiable legacy images stay in place. Docker checks references again at removal. Pair removal is not atomic. If Docker refuses either image, inspect the reported commit before removing any remainder.
+- The dedicated `lumina-crm-buildkit` builder targets at most 12 GB of cache, reserves 2 GB and considers records unused for at least 24 hours. The free-space target and warning threshold are 10 GB. The limits apply to eligible cache. The terminal reports disk space and cache usage before and after.
+- Ordinary completed Bash deployment logs age out after 30 days with at least the newest 20 deployment logs retained. Current, rollback, latest, failed and unverified logs stay available. Release receipts, request archives, recovery files, PostgreSQL images and volumes, and backups are outside routine cleanup.
+
+The installed `lumina-crm-build-cache-cleanup.service` and `lumina-crm-storage-cleanup.service` are legacy one-shot cache cleanup aliases that share the maintenance lock. After accepting this Bash release, use the Bash command for routine manual cleanup. Keep the old units for historical maintenance compatibility. If local automation invokes them, inspect it with `systemctl list-dependencies --reverse UNIT` and `systemctl list-timers --all`. Retire any site-specific duplicate schedule once the administrator confirms its only job is routine CRM cache cleanup. Storage preparation, backup, restore tests and disk monitoring use their existing entrypoints.
+
 ## One-time adoption from v3.47.0
 
 Review and freeze the full release SHA on GitHub `main` after the candidate's required checks pass. Schedule the first release for a maintenance window. It includes forward migrations. Pause CRM release and storage maintenance activity until adoption completes. Check that `jq` is present or install the Ubuntu `jq` package before starting.
@@ -90,35 +104,100 @@ sudo -Hu lumina-crm bash /opt/lumina-crm/source/deploy/production.sh status
 - To restore the previous application during a pending release, use the same command with `rollback`. It requires an exact match to the previous application's schema. If the schema has advanced, recover forward at the pinned SHA or follow the independently approved database restore procedure. Preserve the pending request and backup evidence.
 - After a successful adoption, use the one daily command at the top. Preserve the updated units. Before any adoption is finalized, their saved copies provide a unit-file recovery point when no release is pending and the old accepted services and schema have been verified.
 
-## PostgreSQL 18.7 maintenance
+## PostgreSQL collation and 18.7 maintenance
 
-After accepting the current Bash release, schedule a maintenance window and obtain the reviewed
-Docker Official `postgres:18.7-trixie` digest. Review the installed schema using the index inventory
-below. If upgrading from before 18.6, also review the intervening PostgreSQL patch notes.
+Install these commands through a normal application release before scheduling database maintenance.
+Use a clean, accepted checkout. If `status` shows an earlier request, reconcile it using the
+installed release's `resume` and its recovery instructions first.
 
 ```bash
-sudo -Hu lumina-crm bash /opt/lumina-crm/source/deploy/production.sh postgres-upgrade sha256:REVIEWED_DIGEST
+crm_release() { sudo -Hu lumina-crm bash /opt/lumina-crm/source/deploy/production.sh "$@"; }
+read -r -p 'Reviewed, verified main release SHA: ' release_sha
+[[ "$release_sha" =~ ^[0-9a-f]{40}$ ]] && crm_release update "$release_sha"
+crm_release status
 ```
 
-The command reads `server_version_num` from the running database. An existing 18.7 database is
-verified and skipped. For older 18.x releases the command checks the approved image, retains the old
-local image under a rollback tag, stops Web and Worker, and performs the accepted encrypted backup.
-It restores that exact archive into the disposable database used by the existing restore test. It
-then checks `PG_VERSION` and `pg_control` on the named external volume and replaces only the PostgreSQL
-container. The new server must read back 18.7 and the original system identifier, database OID,
-migration ledger, extensions, CRM role checks and selected table counts. Web and Worker resume
-after verification. The operation keeps the existing PostgreSQL 18 data directory and configuration.
+Confirm the accepted application commit matches the reviewed SHA. The update uses the current
+PostgreSQL container and existing volume. Maintenance verifies the accepted commit and both
+application image identities.
 
-If the command is interrupted, use `status` to locate the pending request. `resume` checks the
-existing PostgreSQL service and completes verification or restores service on the unchanged old
-container when replacement had not started. If replacement started and the original container
-or candidate cannot be verified, preserve the PostgreSQL volume, both image IDs, the encrypted
-archive and the request. Keep applications stopped. Have the database administrator reconcile the
-existing container first or restore the verified archive into a separately provisioned volume with
-the original roles and grants. The encrypted logical archive verifies recovery of the CRM database
-contents. Cluster-level role configuration and credential material must also be recoverable from
-the protected operator configuration. Any use of the retained old image or a restored volume
-requires database-specific approval. Application rollback only changes Web and Worker.
+```bash
+crm_release postgres-collation-check
+```
+
+The check is read-only. It lists the server and cluster identity, versions and locale providers
+for every database, version-mismatched explicit collations and their dependencies, and catalog
+objects that may be affected through the default collation. It emits a `COLLATION_REPORT=` JSON
+line with protocol version 1. Exit 0 means `HEALTHY`. Exit 2 means an inventory found
+`REPAIRABLE`, `REVIEW_REQUIRED` or `UNKNOWN`. Other nonzero exits indicate a probe or host gate
+failure. A normally nonconnectable `template0` with a NULL recorded version is expected.
+
+After reviewing the inventory, explicitly approve a window for a report of `REPAIRABLE`. Confirm
+object-store upload is available and no external clients or jobs will write to the cluster during
+the window. For `REVIEW_REQUIRED` or `UNKNOWN`, stop and review the catalog evidence with the database
+administrator. Partitions, materialized views, collatable stored expressions, abnormal indexes and
+non-index dependents of stale explicit collations can require object-specific work.
+
+```bash
+crm_release postgres-collation-repair
+crm_release postgres-collation-check
+crm_release status
+```
+
+Repair stops Web and Worker, uploads an encrypted backup, rebuilds indexes and checks constraints
+before updating collation metadata in each eligible database. It repairs and test-clones
+`template1` first, then repairs `postgres` and restores the exact pre-repair backup on the
+reviewed cluster before rebuilding in `lumina_crm`. It compares database identity, migration
+ledger, selected role privileges and key table counts, then uploads and restores a distinct
+post-repair backup. Review both filenames in the archived maintenance receipt and confirm that
+both off-host artifacts meet retention requirements. Local readiness and public HTTPS must pass
+after service restarts. Repeating repair with a healthy report performs no rebuild.
+
+If repair stops, inspect `status`, the private maintenance log and the latest report. A `quiesce`
+request precedes collation changes and `resume` can cancel it after proving database and application
+identity. Later stages record template/index work, each exact backup restore and final
+verification. Resolve the error, check that there are no lingering clients or temporary
+databases, and run `crm_release resume` only at the recorded stage. An index stage can reattempt
+that database while it remains unchanged and quiesced, or skip it if the metadata refresh already
+committed. A failed index rebuild or constraint check leaves the metadata stale. If identity,
+ledger or evidence disagrees, keep the pending request and services stopped for database review.
+
+After collation and the backup/restore evidence are healthy, use the reviewed Docker Official
+Image digest for `postgres:18.7-trixie`, linux/amd64. Read the patch index review below before
+continuing. If repair was unnecessary and the local backup volume has no encrypted dump, run
+the [existing backup unit](BACKUP_RESTORE.md) first.
+
+```bash
+read -r -p 'Reviewed Docker Official PostgreSQL 18.7 digest: ' pg_digest
+[[ "$pg_digest" =~ ^sha256:[0-9a-f]{64}$ ]] && crm_release postgres-upgrade "$pg_digest"
+crm_release postgres-collation-check
+crm_release status
+```
+
+Before stopping application writes, upgrade checks collations, creates and drops a `template1`
+probe, verifies the running schema and disk/backup prerequisites, and compares the live and
+target glibc provider version, ICU libraries and locale data. Debian libc package revisions are
+recorded separately. A provider, ICU or locale-data difference needs a separately reviewed rehearsal
+on an isolated clone. Upgrade also restores the exact new encrypted backup before any container
+replacement, verifies the original data directory and retains the old image for recovery. The
+target must report 18.7 with the original volume, cluster, database OID, migration ledger, role
+and row evidence, then pass a fresh collation and application-health check.
+
+A handled pre-replacement failure with independently verified recovery archives
+`FAILED_SERVICE_RESTORED` and exits nonzero. If the original container, image, volume, SQL identity,
+health, migration ledger or operation state cannot be verified, the request stays pending. At
+`replace`, resume can accept an already running candidate only when its image and database
+evidence match. It never automatically restarts the old image. Preserve both images, backups,
+the volume and the request for administrator recovery. Any use of the retained old image or a
+separately restored volume requires approval. Database maintenance never overwrites the accepted
+application receipt. The encrypted logical dump covers CRM contents. Preserve the protected
+operator configuration for cluster-level roles and credential material.
+
+[PostgreSQL ALTER COLLATION](https://www.postgresql.org/docs/18/sql-altercollation.html) ·
+[ALTER DATABASE](https://www.postgresql.org/docs/18/sql-alterdatabase.html) ·
+[REINDEX](https://www.postgresql.org/docs/18/sql-reindex.html) ·
+[CREATE DATABASE](https://www.postgresql.org/docs/18/sql-createdatabase.html) ·
+[Template databases](https://www.postgresql.org/docs/18/manage-ag-templatedbs.html)
 
 ### Index review
 

@@ -75,6 +75,13 @@ try {
   await decryptBackup(encryptedPath, dumpPath);
   await admin.connect();
   adminConnected = true;
+  const expectedCluster = process.env.RESTORE_EXPECTED_CLUSTER;
+  if (expectedCluster !== undefined) {
+    const cluster = await admin.query("select (pg_control_system()).system_identifier::text as id");
+    if (!/^\d+$/.test(expectedCluster) || cluster.rows[0]?.id !== expectedCluster) {
+      throw new Error("RESTORE_CLUSTER_IDENTITY_MISMATCH");
+    }
+  }
   await admin.query(`create database "${databaseName}"`);
   restoreDatabaseCreated = true;
   const restoreUrl = new URL(adminUrl);
@@ -115,6 +122,8 @@ try {
   } finally {
     await restored.end();
   }
+  await admin.query(`drop database if exists "${databaseName}"`);
+  restoreDatabaseCreated = false;
   process.stdout.write(
     `[db:restore:test] verified encrypted database backup in ${databaseName}`
     + `${verifyLocalObjects ? " and its matching local-object archive" : ""}.\n`,

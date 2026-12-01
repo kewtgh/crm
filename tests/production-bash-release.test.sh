@@ -19,10 +19,25 @@ if [[ ${1:-} == --run ]]; then
     if [[ ${1: -1} == 1 ]]; then schema 1; else schema "${2:-2}"; fi
   }
   docker() {
+    case "$1 $2" in
+      'container ls') return 0 ;;
+      'image ls') return 0 ;;
+      'image inspect') return 1 ;;
+      'buildx du') printf 'Total: 3GB\n'; return 0 ;;
+      'buildx prune')
+        [[ ! -e "$pending" && -f "$state/request-$deployment_id.json" ]] &&
+          jq -e --arg target "$target" '.commit == $target' "$accepted" >/dev/null &&
+          jq -e '.result == "SUCCESS" and .requestArchived == true' "$state/latest.json" >/dev/null || return 1
+        printf 'cleanup\n' >>"$events"
+        [[ "$fault" != cleanup ]]
+        return
+        ;;
+    esac
     [[ "$1" == ps && "$2" == -a ]]
     if [[ "$fault" == busy ]]; then printf '%s\n' lumina-crm-release-migrate; fi
     return 0
   }
+  df() { printf 'Avail\n20000000000\n'; }
   compose() {
     shift
     if [[ "$1" == stop ]]; then printf 'stop\n' >>"$events"; fi
@@ -88,6 +103,8 @@ if grep -Fq 'private-fixture-token' "$fixtures/build-console.log"; then exit 1; 
 prepare() {
   fixture="$fixtures/$1"
   mkdir -p "$fixture/source"
+  mkdir -p "$fixture/source/deploy/libexec"
+  cp deploy/libexec/production-cleanup.sh "$fixture/source/deploy/libexec/"
   printf '{"version":"3.50.0"}\n' >"$fixture/source/package.json"
   printf 'LUMINA_IMAGE=lumina-crm:%s\nLUMINA_OPS_IMAGE=lumina-crm-ops:%s\n' "$old" "$old" >"$fixture/compose.env"
   jq -cn --arg c "$old" '{commit:$c, currentImage:("lumina-crm:"+$c), operationsImage:("lumina-crm-ops:"+$c),
@@ -136,9 +153,16 @@ expect 1 resume edge
 events build,migration-verify,backup,stop,migrate,switch
 accepted "$old"
 expect 0 resume
-events build,migration-verify,backup,stop,migrate,switch
+events build,migration-verify,backup,stop,migrate,switch,cleanup
 [[ ! -e "$fixture/request.json" ]]
 accepted "$new"
 expect 0 update
-events build,migration-verify,backup,stop,migrate,switch
+events build,migration-verify,backup,stop,migrate,switch,cleanup
+
+prepare cleanup-failure
+expect 0 update cleanup
+events build,migration-verify,backup,stop,migrate,switch,cleanup
+accepted "$new"
+[[ ! -e "$fixture/request.json" ]]
+grep -Fq 'The release remains accepted.' "$fixture/test-output"
 printf 'PASS Bash release ordering, no switch on upstream failure, rollback guard, interrupted migration, public read-back, idempotent repeat\n'

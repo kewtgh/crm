@@ -70,20 +70,35 @@ test("authenticated mutations require a valid matching CSRF cookie and header", 
 });
 
 test("CAPTCHA provider configuration distinguishes disabled from unavailable", async () => {
-  assert.deepEqual(await loadCaptchaProviderConfiguration(async () => false), {
-    status: "ready",
-    turnstileEnabled: false,
-  });
-  assert.deepEqual(await loadCaptchaProviderConfiguration(async () => true), {
-    status: "ready",
-    turnstileEnabled: true,
-  });
-  assert.deepEqual(await loadCaptchaProviderConfiguration(async () => {
-    throw new Error("database details must not escape");
-  }), {
-    status: "unavailable",
-    code: "CAPTCHA_CONFIGURATION_UNAVAILABLE",
-  });
+  const previousSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+  try {
+    process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = "  fixture-runtime-site-key  ";
+    assert.deepEqual(await loadCaptchaProviderConfiguration(async () => false), {
+      status: "ready",
+      turnstileEnabled: false,
+      turnstileSiteKey: null,
+    });
+    assert.deepEqual(await loadCaptchaProviderConfiguration(async () => true), {
+      status: "ready",
+      turnstileEnabled: true,
+      turnstileSiteKey: "fixture-runtime-site-key",
+    });
+    delete process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+    assert.deepEqual(await loadCaptchaProviderConfiguration(async () => true), {
+      status: "ready",
+      turnstileEnabled: true,
+      turnstileSiteKey: null,
+    });
+    assert.deepEqual(await loadCaptchaProviderConfiguration(async () => {
+      throw new Error("database details must not escape");
+    }), {
+      status: "unavailable",
+      code: "CAPTCHA_CONFIGURATION_UNAVAILABLE",
+    });
+  } finally {
+    if (previousSiteKey === undefined) delete process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+    else process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = previousSiteKey;
+  }
 });
 
 test("session cookie clearing matches the production issuance attributes", () => {

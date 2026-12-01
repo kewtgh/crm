@@ -20,8 +20,9 @@ case "$action" in
   update) [[ $# -le 2 ]] || die 'Usage: production.sh update [reviewed-sha]' ;;
   adopt) [[ $# == 2 && -n "$pin" ]] || die 'Usage: production.sh adopt reviewed-sha' ;;
   postgres-upgrade) [[ $# -le 2 ]] || die 'Usage: production.sh postgres-upgrade [sha256:digest]' ;;
-  resume|rollback|status) [[ $# == 1 ]] || die "Usage: production.sh $action" ;;
-  *) die 'Usage: production.sh [update | adopt | status | resume | rollback | postgres-upgrade]' ;;
+  postgres-collation-check|postgres-collation-repair) [[ $# == 1 ]] || die "Usage: production.sh $action" ;;
+  resume|rollback|status|cleanup) [[ $# == 1 ]] || die "Usage: production.sh $action" ;;
+  *) die 'Usage: production.sh update|adopt|status|resume|rollback|postgres-upgrade|postgres-collation-check|postgres-collation-repair|cleanup' ;;
 esac
 if [[ "$action" == postgres-upgrade ]]; then
   [[ -z "$pin" || "$pin" =~ ^sha256:[0-9a-f]{64}$ ]] || die 'Expected an official PostgreSQL image digest.'
@@ -33,7 +34,9 @@ command -v jq >/dev/null || die 'Install jq on the CRM host before running this 
 
 if [[ "$action" == status ]]; then
   if [[ -e "$pending" ]]; then
-    jq '{requestId, mode, stage, targetCommit}' "$pending"
+    jq '{requestId, mode, stage, targetCommit} +
+      (if (.mode // "" | startswith("postgres-")) then
+        {failure,beforeBackup,afterBackup,logPath} | with_entries(select(.value != null)) else {} end)' "$pending"
   else
     jq '{deploymentId, commit, version, acceptedAt, releaseHealth}' "$state/last-success.json"
   fi
@@ -50,6 +53,9 @@ exec 9<>/var/lib/lumina-crm/maintenance.lock
 for descriptor in 7 8 9; do
   flock -n -E 73 "$descriptor" || { printf 'Another CRM deployment or maintenance task holds a lock.\n' >&2; exit 73; }
 done
+if [[ "$action" == cleanup && ( -e "$pending" || -L "$pending" ) ]]; then
+  die 'A release is pending. Cleanup refused; use status and resolve the request first.'
+fi
 
 [[ "$(systemctl show --property=ActiveState --value lumina-crm-deploy.service)" == inactive ]] ||
   die 'The old deploy service must be inactive. Inspect its journal before proceeding.'
@@ -185,7 +191,7 @@ if [[ "$action" == update || "$action" == adopt ]]; then
   worktree_status=$(git status --porcelain)
   [[ "$(git rev-parse HEAD)" == "$target" && -z "$worktree_status" ]] ||
     die 'The target worktree changed during fast-forward.'
-elif [[ "$action" != postgres-upgrade ]]; then
+elif [[ "$action" == resume || "$action" == rollback ]]; then
   target=$head
   jq -e --arg target "$target" '.entrypoint == "bash" and .targetCommit == $target' "$pending" >/dev/null ||
     die 'The pending request does not match this checkout and Bash entrypoint.'
@@ -194,9 +200,12 @@ fi
 # Execute release logic from the fixed checkout with the original lock descriptors still open.
 # shellcheck source=deploy/libexec/production-release.sh
 source "$source_dir/deploy/libexec/production-release.sh"
-if [[ "$action" == postgres-upgrade ]] ||
-   { [[ "$action" == resume ]] && jq -e '.mode == "postgres-upgrade"' "$pending" >/dev/null; }; then
+if [[ "$action" == cleanup ]]; then
+  run_release_cleanup
+elif [[ "$action" == postgres-upgrade || "$action" == postgres-collation-check || "$action" == postgres-collation-repair ]] ||
+   { [[ "$action" == resume ]] && jq -e '.mode | IN("postgres-upgrade","postgres-collation-repair")' "$pending" >/dev/null; }; then
   source "$source_dir/deploy/libexec/postgres-maintenance.sh"
+  source "$source_dir/deploy/libexec/postgres-collation.sh"
   postgres_maintenance
 else
   release

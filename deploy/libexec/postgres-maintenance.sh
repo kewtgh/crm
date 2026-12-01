@@ -1,10 +1,18 @@
 # PostgreSQL patch maintenance shares the release locks and pending-request guard.
 
 postgres_sql() {
-  docker exec "$1" sh -ec '
+  local container=$1 query=$2 database=${3:-lumina_crm} mode=${4:-normal}
+  local limit=60s options='-c lock_timeout=5s -c search_path=pg_catalog'
+  case "$mode" in
+    ro) options+=' -c default_transaction_read_only=on' ;;
+    scan) options+=' -c default_transaction_read_only=on -c enable_indexscan=off -c enable_indexonlyscan=off -c enable_bitmapscan=off' ;;
+    long) limit=600s; options+=' -c statement_timeout=540000' ;;
+  esac
+  release_command "$limit" "${clean_env[@]}" "${docker_env[@]}" docker exec "$container" sh -ec '
     export PGPASSWORD="$(cat /run/secrets/postgres_superuser_password)"
-    exec psql -XAt -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d lumina_crm -c "$1"
-  ' sh "$2" </dev/null 2>>"$log"
+    export PGDATABASE="$1" PGOPTIONS="$2" PGAPPNAME=lumina-postgres-maintenance PGCONNECT_TIMEOUT=5
+    exec psql -XqAt -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -c "$3"
+  ' sh "$database" "$options" "$query" </dev/null 2>>"$log"
 }
 
 postgres_snapshot() {
@@ -20,7 +28,7 @@ postgres_snapshot() {
         WHERE rolname IN ('crm_app','crm_system','crm_migrator','crm_worker','crm_backup') HAVING count(*) = 5),
       'rows', jsonb_build_array((SELECT count(*) FROM public.workspaces),
         (SELECT count(*) FROM app_auth.accounts), (SELECT count(*) FROM public.contracts))
-    );" | jq -ceS 'select(.cluster and .database and .migrations and .extensions and .roles and .rows)'
+    );" lumina_crm scan | jq -ceS 'select(.cluster and .database and .migrations and .extensions and .roles and .rows)'
 }
 
 postgres_container() {
@@ -34,12 +42,181 @@ postgres_identity() {
   docker inspect --format '{{.Image}}|{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}|{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql"}}{{.Type}}:{{.Name}}{{end}}{{end}}' "$1" 2>>"$log"
 }
 
+postgres_conflicts_clear() {
+  local active
+  active=$(docker ps -a --filter 'name=^/lumina-crm-release-' --format '{{.Names}}') && [[ -z "$active" ]] || return 1
+  active=$(compose "$envfile" --profile ops ps --all --status running --quiet backup restore-test) && [[ -z "$active" ]] || return 1
+  [[ "$(postgres_sql "$id" "
+    SELECT NOT EXISTS (SELECT FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND
+      (application_name LIKE 'lumina-postgres-maintenance%' OR application_name LIKE 'lumina-restore-%'))
+      AND NOT EXISTS (SELECT FROM pg_database WHERE datname ~ '^lumina_(restore_[0-9]+_[0-9]+|collation_probe_[0-9a-f]{32})$');
+  " lumina_crm ro)" == t ]]
+}
+
+postgres_writes_stopped() {
+  local active
+  active=$(compose "$envfile" ps --status running --quiet web worker) && [[ -z "$active" ]] || return 1
+  [[ "$(postgres_sql "$id" "SELECT NOT EXISTS (SELECT FROM pg_stat_activity WHERE pid <> pg_backend_pid()
+    AND backend_type IN ('client backend','walsender','logical replication worker')
+    AND (datname IN ('template1','postgres','lumina_crm') OR backend_type <> 'client backend'));"
+    lumina_crm ro)" == t ]]
+}
+
+postgres_schema_matches() {
+  local actual expected
+  expected=$(image_schema "$app_id") && actual=$(database_schema "$envfile") && [[ "$actual" == "$expected" ]]
+}
+
+postgres_disk_gate() {
+  local backups mount free database_bytes
+  backups=$(compose "$envfile" --profile ops config --format json 2>>"$log" | jq -er '
+    (.services.backup.volumes[] | select(.type=="volume" and .target=="/var/lib/lumina-crm/backups").source) as $backup
+    | .volumes[$backup] | select(.external==true).name | select(test("^[a-zA-Z0-9_.-]+$"))') || return 1
+  database_bytes=$(postgres_sql "$id" "SELECT sum(pg_database_size(oid))::bigint FROM pg_database
+    WHERE datname IN ('lumina_crm','postgres','template0','template1')" lumina_crm ro) || return 1
+  [[ "$database_bytes" =~ ^[1-9][0-9]{0,16}$ ]] || return 1
+  for mount in "$volume" "$backups"; do
+    mount=$(docker volume inspect --format '{{.Mountpoint}}' "$mount" 2>>"$log") || return 1
+    [[ "$mount" == /var/lib/lumina-crm/docker/volumes/*/_data && -d "$mount" &&
+      "$(realpath -e -- "$mount")" == "$mount" ]] || return 1
+    free=$(df -B1 --output=avail -- "$mount" 2>>"$log" | awk 'NR==2 {print $1}') || return 1
+    [[ "$free" =~ ^[0-9]{1,17}$ ]] && (( free >= 1073741824 + 4 * database_bytes )) || return 1
+  done
+  backup_volume=$backups
+}
+
+postgres_existing_backup() {
+  docker run --rm --pull never --network none --read-only \
+    --mount "type=volume,src=$backup_volume,dst=/backups,readonly" --entrypoint sh "$ops" -ec '
+      for file in /backups/lumina-crm-*.dump.enc; do
+        [ -f "$file" ] && [ ! -L "$file" ] && [ -r "$file" ] && [ -s "$file" ] || continue
+        if printf "%s\n" "${file##*/}" | grep -Eq "^lumina-crm-[0-9]{8}T[0-9]{6}Z\.dump\.enc$"; then exit 0; fi
+      done
+      exit 1' </dev/null >>"$log" 2>&1
+}
+
+postgres_backup() {
+  local offset
+  offset=$(stat -c %s -- "$log") || return 1
+  one_off "$envfile" backup 3600s || return 1
+  backup=$(tail -c "+$((offset + 1))" -- "$log" |
+    sed -n 's/^BACKUP_FILE=\(lumina-crm-[0-9]\{8\}T[0-9]\{6\}Z\.dump\.enc\)$/\1/p') || return 1
+  [[ "$backup" =~ ^lumina-crm-[0-9]{8}T[0-9]{6}Z\.dump\.enc$ ]]
+}
+
+postgres_restore_backup() {
+  local cluster
+  cluster=$(postgres_sql "$id" 'SELECT (pg_control_system()).system_identifier' lumina_crm ro) &&
+    [[ "$cluster" =~ ^[0-9]+$ ]] || return 1
+  restore_expected_cluster=$cluster one_off "$envfile" restore-test 7200s "$1" && postgres_conflicts_clear
+}
+
+postgres_original_matches() {
+  local present evidence
+  present=$(postgres_container "$envfile") && [[ "$present" == "$(jq -r '.oldContainer' <<<"$journal")" ]] &&
+    [[ "$(postgres_identity "$present")" == "$(jq -r '.oldImage' <<<"$journal")|running|healthy|volume:$volume" ]] || return 1
+  evidence=$(postgres_snapshot "$present") || return 1
+  # Older quiesce receipts did not store SQL evidence. Only an explicit legacy
+  # resume may use the original container/volume and the live schema proof.
+  if [[ "$(jq -r '.original != null' <<<"$journal")" == true ]]; then
+    [[ "$(jq -cS 'del(.rows)' <<<"$evidence")" == "$(jq -cS '.original | del(.rows)' <<<"$journal")" ]] || return 1
+  else
+    [[ "${1:-}" == legacy-resume ]] || return 1
+  fi
+  postgres_conflicts_clear && postgres_schema_matches
+}
+
+postgres_start_application() {
+  local next_env=$envfile target_version
+  target_version=$(jq -er '.version' <<<"$previous") || return 1
+  phase 'Starting accepted Web and Worker and checking readiness'
+  wait_for_application "$envfile" && running_images_match "$envfile" "$app" "$app_id" &&
+    readiness "$target_version" | jq -e '.checks.environment and .checks.auth and .checks.database and .checks.workers' >/dev/null &&
+    public_readiness
+}
+
+postgres_finish() {
+  local request
+  request=$(jq -er '.requestId | select(test("^[0-9a-f-]{36}$"))' <<<"$journal")
+  [[ ! -e "$state/request-$request.json" && ! -L "$state/request-$request.json" ]] || die 'The maintenance archive already exists.'
+  journal=$(jq -ce --arg completed "$(date -u +%FT%TZ)" --arg result "$1" '
+    .completedAt=$completed | .result=$result' <<<"$journal")
+  durable_write "$pending" "$journal"
+  mv -T -- "$pending" "$state/request-$request.json"
+  sync "$state"
+}
+
+postgres_locale_runtime() {
+  local probe='
+    getconf GNU_LIBC_VERSION
+    locales=$(LC_ALL=C locale -a)
+    test -n "$locales"
+    printf "%s\n" "$locales" | LC_ALL=C sort
+    dpkg-query -W -f='"'"'${Package}=${Version}\n'"'"' libc6 libc-bin locales "libicu[0-9]*"
+    for p in /usr/lib/locale/locale-archive /usr/lib/locale/*/LC_COLLATE /usr/lib/locale/*/LC_CTYPE; do
+      if test -f "$p"; then sha256sum "$p"; fi
+    done
+    for p in /usr/lib/*/libicudata.so.[0-9]* /usr/lib/*/libicui18n.so.[0-9]* /usr/lib/*/libicuuc.so.[0-9]*; do
+      if test -f "$p"; then sha256sum "$p"; fi
+    done'
+  if [[ "$1" == live ]]; then
+    docker exec "$2" sh -ec "$probe" 2>>"$log"
+  else
+    docker run --rm --pull never --network none --read-only --platform linux/amd64 --entrypoint sh "$2" \
+      -ec "$probe" </dev/null 2>>"$log"
+  fi
+}
+
+postgres_locale_compatible() {
+  # Log Debian packaging revisions separately from the provider version that
+  # PostgreSQL uses, the installed locale data and the ICU libraries.
+  local live candidate
+  live=$(sed -E '/^(libc6|libc-bin|locales)=/d' <<<"$1") || return 1
+  candidate=$(sed -E '/^(libc6|libc-bin|locales)=/d' <<<"$2") || return 1
+  [[ -n "$live" && "$live" == "$candidate" ]]
+}
+
+postgres_upgrade_quiesce() {
+  upgrade_failure=stop
+  compose "$envfile" stop web worker </dev/null >>"$log" 2>&1 && postgres_writes_stopped || return 1
+  upgrade_failure=snapshot
+  snapshot=$(postgres_snapshot "$id") || return 1
+  phase 'Creating and restoring the exact encrypted pre-upgrade backup'
+  upgrade_failure=backup
+  postgres_backup || return 1
+  upgrade_failure=restore
+  postgres_restore_backup "$backup" || return 1
+  upgrade_failure=identity
+  postgres_original_matches && postgres_writes_stopped && [[ "$(postgres_snapshot "$id")" == "$snapshot" ]] || return 1
+  upgrade_failure=volume
+  docker run --rm --pull never --network none --read-only \
+    --mount "type=volume,src=$volume,dst=/data,readonly" --entrypoint sh "$new_id" \
+    -ec 'test "$(cat /data/18/docker/PG_VERSION)" = 18 && test -s /data/18/docker/global/pg_control' </dev/null >>"$log" 2>&1 || return 1
+  upgrade_failure=override
+  pg_override=$(mktemp "$state/.postgres.XXXXXX") || return 1
+  jq -cn --arg image "$reference" '{services:{postgres:{image:$image}}}' >"$pg_override"
+}
+
 postgres_maintenance() {
   local envfile="$state/compose.env" accepted="$state/last-success.json"
   local log id identity volume old_id new_id version previous app app_id ops commit backup snapshot captured reference progress journal
+  local original upgrade_failure live_locale candidate_locale mode
+  local backup_volume
   exec 5>&2
+  if [[ "$action" == postgres-collation-check ]]; then
+    local report
+    log=/dev/null
+    id=$(postgres_container "$envfile") || die 'The configured PostgreSQL service could not be found.'
+    if ! report=$(postgres_collation_report "$id"); then
+      printf 'COLLATION_REPORT={"protocol":1,"status":"UNKNOWN","reason":"catalog_unavailable"}\n'
+      die 'Could not read PostgreSQL collation evidence.'
+    fi
+    postgres_show_collation "$report"
+    if ! jq -e '.status=="HEALTHY"' <<<"$report" >/dev/null; then return 2; fi
+    return 0
+  fi
   mkdir -p -- "$log_root"
-  log=$(mktemp "$log_root/postgres-18.7.XXXXXXXX.log")
+  log=$(mktemp "$log_root/postgres-maintenance.XXXXXXXX.log")
   trap 'rc=$?; if [[ -n "${pg_override:-}" ]]; then rm -f -- "$pg_override"; fi; printf "CRM PostgreSQL: exit %d after %ds\n" "$rc" "$SECONDS" >&5' EXIT
   phase "PostgreSQL maintenance log $log"
   previous=$(jq -ce 'select(type == "object")' "$accepted")
@@ -48,12 +225,9 @@ postgres_maintenance() {
   ops=$(jq -er '.operationsImage' <<<"$previous")
   app_id=$(image_id "$app" "$commit") || die 'The accepted application image is unavailable.'
   image_id "$ops" "$commit" operations >/dev/null || die 'The accepted operations image is unavailable.'
+  [[ "$commit" == "$head" ]] || die 'First accept the current Bash application release.'
   [[ "$(compose_images "$envfile" "$app" "$ops")" == "$(cat "$envfile")" ]] ||
     die 'The accepted Compose environment changed.'
-  [[ -z "$(docker ps -a --filter 'name=^/lumina-crm-release-' --format '{{.Names}}')" ]] ||
-    die 'Inspect the earlier CRM one-off operation before continuing.'
-  [[ -z "$(compose "$envfile" --profile ops ps --all --status running --quiet backup restore-test)" ]] ||
-    die 'A CRM backup or restore test is already running.'
   id=$(postgres_container "$envfile") || die 'The existing CRM PostgreSQL service was not found.'
   identity=$(postgres_identity "$id")
   volume=$(compose "$envfile" config --format json 2>>"$log" | jq -er '
@@ -64,14 +238,25 @@ postgres_maintenance() {
   version=$(postgres_sql "$id" 'SHOW server_version_num')
   [[ "$version" =~ ^18[0-9]{4}$ ]] || die 'The live CRM database must be on PostgreSQL major version 18.'
   phase "Live PostgreSQL server_version_num $version"
+  postgres_conflicts_clear || die 'Database maintenance, backup, restore, or a temporary database needs reconciliation.'
+  if [[ "$action" != resume ]]; then
+    [[ ! -e "$pending" && ! -L "$pending" ]] || die 'A request is pending. Inspect status before continuing.'
+  fi
+  mode=postgres-upgrade
+  if [[ "$action" == resume ]]; then mode=$(jq -er '.mode' "$pending")
+  elif [[ "$action" == postgres-collation-repair ]]; then mode=$action
+  fi
+  if [[ "$mode" == postgres-collation-repair ]]; then
+    postgres_repair
+    return
+  fi
 
   if [[ "$action" == resume ]]; then
     journal=$(jq -ce --arg head "$head" --arg commit "$commit" --arg volume "$volume" '
       select(.mode == "postgres-upgrade" and .targetCommit == $head and .acceptedCommit == $commit and .volume == $volume)' "$pending")
     progress=$(jq -er '.stage' <<<"$journal")
     if [[ "$progress" == quiesce ]]; then
-      [[ "$id" == "$(jq -r '.oldContainer' <<<"$journal")" &&
-         "$identity" == "$(jq -r '.oldImage' <<<"$journal")|running|healthy|volume:$volume" ]] ||
+      postgres_original_matches legacy-resume ||
         die 'The original PostgreSQL service changed. Follow the database recovery procedure.'
     else
       [[ "$version" == 180007 && "$identity" == "$(jq -r '.newImage' <<<"$journal")|running|healthy|volume:$volume" ]] ||
@@ -87,48 +272,56 @@ postgres_maintenance() {
       fi
     fi
   else
-    [[ ! -e "$pending" && ! -L "$pending" ]] || die 'A request is pending. Inspect status before continuing.'
-    postgres_snapshot "$id" >/dev/null
+    postgres_collation_gate "$id"
+    original=$(postgres_snapshot "$id")
     if [[ "$version" == 180007 ]]; then phase 'PostgreSQL 18.7 is already serving the CRM data volume; upgrade skipped.'; return; fi
     (( version < 180007 )) || die 'This command only upgrades older 18.x versions to 18.7.'
     [[ "$pin" =~ ^sha256:[0-9a-f]{64}$ ]] || die 'Supply the reviewed Docker Official postgres:18.7-trixie digest.'
-    [[ "$commit" == "$head" ]] || die 'First accept the current Bash application release.'
     running_images_match "$envfile" "$app" "$app_id" || die 'The accepted application is not healthy.'
+    postgres_schema_matches || die 'The running database does not match the accepted migration ledger.'
+    postgres_disk_gate || die 'PostgreSQL and backup volume free space could not be verified.'
+    postgres_existing_backup || die 'Create an encrypted backup with the existing backup unit before scheduling the upgrade.'
+    postgres_template_probe "$id" || die 'template1 could not be cloned and cleaned up. No services were stopped.'
     old_id=${identity%%|*}
     [[ "$old_id" =~ ^sha256:[0-9a-f]{64}$ ]] || die 'The old PostgreSQL image identity is invalid.'
     reference="docker.io/library/postgres@$pin"
     phase 'Pulling and checking the approved PostgreSQL 18.7 image'
-    release_step='PostgreSQL image pull' release_command 900s "${clean_env[@]}" "${docker_env[@]}" docker pull "$reference" </dev/null >>"$log" 2>&1
+    release_step='PostgreSQL image pull' release_command 900s "${clean_env[@]}" "${docker_env[@]}" docker pull --platform linux/amd64 "$reference" </dev/null >>"$log" 2>&1
     new_id=$(docker image inspect --format '{{.Id}}' "$reference" 2>>"$log")
     [[ "$new_id" =~ ^sha256:[0-9a-f]{64}$ ]] || die 'The new PostgreSQL image identity is invalid.'
+    [[ "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$new_id" 2>>"$log")" == linux/amd64 &&
+       "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$old_id" 2>>"$log")" == linux/amd64 ]] ||
+      die 'Both PostgreSQL images must be linux/amd64.'
     [[ "$(docker run --rm --pull never --network none --entrypoint sh "$new_id" \
       -ec 'grep -Fxq VERSION_CODENAME=trixie /etc/os-release && exec postgres --version' </dev/null 2>>"$log")" =~ (^|[[:space:]])18\.7([[:space:]]|$) ]] ||
       die 'The approved image is not PostgreSQL 18.7 on Debian Trixie.'
+    live_locale=$(postgres_locale_runtime live "$id") || die 'The live libc, ICU and locale evidence is unavailable.'
+    candidate_locale=$(postgres_locale_runtime candidate "$new_id") || die 'The candidate libc, ICU and locale evidence is unavailable.'
+    printf '%s\n' 'Live locale runtime:' "$live_locale" 'Candidate locale runtime:' "$candidate_locale" >>"$log"
+    postgres_locale_compatible "$live_locale" "$candidate_locale" ||
+      die 'The target libc version, ICU libraries or locale data differ. Review in an isolated clone before scheduling the upgrade.'
+    postgres_collation_gate "$id"
     docker image tag "$old_id" "lumina-crm-postgres-rollback:${old_id#sha256:}" >>"$log" 2>&1
     journal=$(jq -cn --arg request "$(cat /proc/sys/kernel/random/uuid)" --arg head "$head" --arg commit "$commit" \
-      --arg id "$id" --arg old "$old_id" --arg new "$new_id" --arg volume "$volume" --arg log "$log" '
+      --arg id "$id" --arg old "$old_id" --arg new "$new_id" --arg volume "$volume" --arg log "$log" --argjson original "$original" '
       {entrypoint:"bash",mode:"postgres-upgrade",stage:"quiesce",requestId:$request,targetCommit:$head,
-       acceptedCommit:$commit,oldContainer:$id,oldImage:$old,newImage:$new,volume:$volume,logPath:$log}')
+       acceptedCommit:$commit,oldContainer:$id,oldImage:$old,newImage:$new,volume:$volume,logPath:$log,original:$original}')
+    postgres_original_matches && running_images_match "$envfile" "$app" "$app_id" ||
+      die 'The original database or accepted application changed during preflight. No services were stopped.'
     durable_write "$pending" "$journal"
     phase 'Stopping Web and Worker writes before the encrypted backup'
-    compose "$envfile" stop web worker </dev/null >>"$log" 2>&1
-    snapshot=$(postgres_snapshot "$id")
-    phase 'Creating and restoring the exact encrypted pre-upgrade backup'
-    one_off "$envfile" backup 3600s || die 'Backup failed; PostgreSQL was not replaced.'
-    backup=$(sed -n 's/^BACKUP_FILE=\(lumina-crm-[0-9]\{8\}T[0-9]\{6\}Z\.dump\.enc\)$/\1/p' "$log")
-    [[ "$backup" =~ ^lumina-crm-[0-9]{8}T[0-9]{6}Z\.dump\.enc$ ]] ||
-      die 'The exact encrypted database backup was not identified.'
-    one_off "$envfile" restore-test 7200s "$backup" || die 'Restore verification failed; PostgreSQL was not replaced.'
-    [[ "$(postgres_snapshot "$id")" == "$snapshot" ]] || die 'PostgreSQL changed during backup and restore verification.'
-    docker run --rm --pull never --network none --read-only \
-      --mount "type=volume,src=$volume,dst=/data,readonly" --entrypoint sh "$new_id" \
-      -ec 'test "$(cat /data/18/docker/PG_VERSION)" = 18 && test -s /data/18/docker/global/pg_control' </dev/null >>"$log" 2>&1 ||
-      die 'The verified volume does not contain an existing PostgreSQL 18 data directory.'
+    if ! postgres_upgrade_quiesce; then
+      journal=$(jq -ce --arg failure "$upgrade_failure" '.failure=$failure' <<<"$journal")
+      durable_write "$pending" "$journal"
+      if postgres_original_matches && postgres_start_application; then
+        postgres_finish FAILED_SERVICE_RESTORED
+        die "Upgrade failed during $upgrade_failure. Original PostgreSQL and application service were verified and restored."
+      fi
+      die "Upgrade failed during $upgrade_failure. Recovery could not be verified; keep the pending request and review status."
+    fi
     journal=$(jq -ce --argjson snapshot "$snapshot" --arg backup "$backup" '
       .stage="replace" | .snapshot=$snapshot | .backup=$backup' <<<"$journal")
     durable_write "$pending" "$journal"
-    pg_override=$(mktemp "$state/.postgres.XXXXXX")
-    jq -cn --arg image "$reference" '{services:{postgres:{image:$image}}}' >"$pg_override"
     phase 'Replacing only CRM PostgreSQL on the existing data volume'
     release_step='Waiting for PostgreSQL' release_command 280s "${clean_env[@]}" "${docker_env[@]}" docker compose \
       --project-name lumina-crm --env-file "$envfile" -f "$source_dir/compose.production.yml" -f "$pg_override" \
@@ -143,21 +336,17 @@ postgres_maintenance() {
   fi
 
   if [[ "$progress" != quiesce ]]; then
+    postgres_collation_gate "$id"
+    postgres_schema_matches || die 'Target PostgreSQL does not match the accepted migration ledger.'
     journal=$(jq -ce '.stage="verified"' <<<"$journal")
     durable_write "$pending" "$journal"
   fi
-  phase 'Starting accepted Web and Worker and checking readiness'
-  wait_for_application "$envfile" && running_images_match "$envfile" "$app" "$app_id" ||
-    die 'The accepted application did not become healthy. Inspect and use resume.'
-  readiness "$(jq -er '.version' <<<"$previous")" | jq -e '
-    .checks.environment and .checks.auth and .checks.database and .checks.workers' >/dev/null
-  id=$(jq -er '.requestId | select(test("^[0-9a-f-]{36}$"))' <<<"$journal")
-  [[ ! -e "$state/request-$id.json" ]] || die 'The maintenance archive already exists.'
-  journal=$(jq -ce --arg completed "$(date -u +%FT%TZ)" '
-    .completedAt=$completed | .result=(if .stage=="quiesce" then "CANCELLED" else "SUCCESS" end)' <<<"$journal")
-  durable_write "$pending" "$journal"
-  mv -T -- "$pending" "$state/request-$id.json"
-  sync "$state"
-  if [[ "$progress" == quiesce ]]; then phase 'Upgrade cancelled; original PostgreSQL and application recovered.'
-  else phase 'PostgreSQL 18.7 accepted on the original CRM data volume.'; fi
+  postgres_start_application || die 'The accepted application did not become healthy. Inspect and use resume.'
+  if [[ "$progress" == quiesce ]]; then
+    postgres_finish CANCELLED
+    phase 'Upgrade cancelled; original PostgreSQL and application recovered.'
+  else
+    postgres_finish SUCCESS
+    phase 'PostgreSQL 18.7 accepted on the original CRM data volume.'
+  fi
 }

@@ -17,6 +17,7 @@ import {
 import { useI18n } from "./i18n-provider";
 import { LocaleSwitcher } from "./locale-switcher";
 import { CaptchaWidget } from "./captcha-widget";
+import type { CaptchaProviderConfiguration } from "@/lib/captcha-configuration";
 import type { CaptchaFallbackReason, CaptchaProof } from "@/lib/captcha-types";
 import { fetchWithTimeout, isTimeoutError } from "@/lib/fetch-timeout";
 
@@ -51,7 +52,17 @@ function PasswordField({ error }: { error?: string }) {
   );
 }
 
-export function AuthForm({ ssoEnabled = false, turnstileEnabled = true, initialErrorCode, initialNoticeCode }: { ssoEnabled?: boolean; turnstileEnabled?: boolean | null; initialErrorCode?: string; initialNoticeCode?: string }) {
+export function AuthForm({
+  ssoEnabled = false,
+  captchaConfiguration,
+  initialErrorCode,
+  initialNoticeCode,
+}: {
+  ssoEnabled?: boolean;
+  captchaConfiguration: CaptchaProviderConfiguration;
+  initialErrorCode?: string;
+  initialNoticeCode?: string;
+}) {
   const { t } = useI18n();
   const router = useRouter();
   const [pending, setPending] = useState(false);
@@ -282,7 +293,7 @@ export function AuthForm({ ssoEnabled = false, turnstileEnabled = true, initialE
         error={fieldErrors.captcha}
         fallbackSignal={captchaFallbackSignal}
         fallbackReason={captchaFallbackReason}
-        turnstileEnabled={turnstileEnabled}
+        configuration={captchaConfiguration}
       />
 
       {formError && (
