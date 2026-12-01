@@ -117,6 +117,58 @@ fi
 
 fixtures=$(mktemp -d)
 trap 'rm -r -- "$fixtures"' EXIT
+
+capacity_result() (
+  local fixture_stdout=$1 command_status=$2
+  source deploy/libexec/production-release.sh
+  source deploy/libexec/postgres-maintenance.sh
+  state="$fixtures/capacity" pending="$fixtures/capacity/request.json" envfile=fixture.env
+  source_dir=$PWD log="$state/log" clean_env=() docker_env=()
+  mkdir -p "$state"
+  : >"$log"
+  postgres_backup_context() { printf '%s\n' '{"cluster":"10001","database":"100","volume":"fixture-volume","serverVersion":180007}'; }
+  release_command() {
+    [[ "${*: -3}" == 'backup backup-state check' && "$*" == *"$backup_evidence:/run/lumina-backup-evidence.json:ro"* &&
+       "$(stat -c %a -- "$backup_evidence")" == 444 && "$release_trace_timeout" == 1 ]] || return 89
+    printf '%s\n' "$fixture_stdout"
+    return "$command_status"
+  }
+  backup_control check 1 0
+)
+
+expect_capacity_failure() {
+  local expected=$1 command_status=$2 output=$3 actual=0 response
+  response=$(capacity_result "$output" "$command_status") || actual=$?
+  [[ "$actual" == "$((command_status == 0 ? 1 : command_status))" && "$response" != *fixture-private-value* ]]
+  jq -es --arg code "$expected" --argjson status "$command_status" '
+    length == 1 and (.[0] | .status == "BLOCKED" and .code == $code and .exitCode == $status
+      and (.summary | type == "string" and length > 0))' <<<"${response#BACKUP_CAPACITY=}" >/dev/null
+}
+
+ready='BACKUP_CAPACITY={"status":"READY","requiredSlots":1,"minimumBytes":"0","limit":3,"complete":0,"protected":0,"rotatable":0,"sets":[],"freeBytes":"200"}'
+[[ "$(capacity_result "$ready" 0 | sed -n 's/^BACKUP_CAPACITY=//p' | jq -r .status)" == READY ]]
+expect_capacity_failure BACKUP_CONTAINER_COMMAND_ERROR 3 'Error: LUMINA_CONTAINER_COMMAND_NOT_ALLOWED'
+expect_capacity_failure BACKUP_CONTAINER_START_FAILED 125 'daemon start failed fixture-private-value'
+expect_capacity_failure BACKUP_CONTAINER_EXECUTION_FAILED 137 $'BACKUP_STATE_STARTED=1\nfixture-private-value'
+expect_capacity_failure BACKUP_CONTAINER_TIMED_OUT 124 "$ready"
+expect_capacity_failure BACKUP_CONTAINER_TIMED_OUT 137 $'BACKUP_STATE_STARTED=1\ntimeout: sending signal KILL to command fixture-private-value'
+expect_capacity_failure BACKUP_CAPACITY_REPORT_MISSING 0 'unrelated output fixture-private-value'
+expect_capacity_failure BACKUP_CAPACITY_REPORT_INVALID 0 'BACKUP_CAPACITY='
+expect_capacity_failure BACKUP_CAPACITY_REPORT_INVALID 0 'BACKUP_CAPACITY={"status":"READY"}'
+expect_capacity_failure BACKUP_CAPACITY_REPORT_INVALID 0 "$ready"$'\n'"$ready"
+expect_capacity_failure BACKUP_CONTAINER_EXECUTION_FAILED 7 "$ready"
+expect_capacity_failure BACKUP_MAINTENANCE_EVIDENCE_UNREADABLE 1 \
+  'BACKUP_CAPACITY={"status":"BLOCKED","code":"BACKUP_MAINTENANCE_EVIDENCE_UNREADABLE","systemError":"EACCES"}'
+
+wrapper_status=0
+wrapper_timeout=$(
+  source deploy/libexec/production-release.sh
+  LC_ALL=C release_trace_timeout=1 release_command 0.1s sleep 5 2>&1
+) || wrapper_status=$?
+[[ "$wrapper_status" == 124 ]]
+grep -Eq '^timeout: sending signal TERM to command' <<<"$wrapper_timeout"
+[[ "$wrapper_timeout" != *'unbound variable'* ]]
+
 setup() {
   fixture="$fixtures/$1"
   mkdir -p "$fixture"

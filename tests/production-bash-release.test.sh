@@ -57,6 +57,10 @@ if [[ ${1:-} == --run ]]; then
       printf '%s\n' 'BACKUP_CAPACITY={"status":"BLOCKED","code":"BACKUP_RETENTION_SLOTS_PROTECTED"}'
       return 1
     fi
+    if [[ "$fault" == backup-timeout ]]; then
+      printf '%s\n' 'BACKUP_CAPACITY={"status":"BLOCKED","code":"BACKUP_CONTAINER_TIMED_OUT","exitCode":124}'
+      return 124
+    fi
   }
   one_off() {
     printf '%s\n' "$2" >>"$events"
@@ -240,6 +244,13 @@ prepare legacy-full-backup-volume
 expect 1 update backup-capacity
 events build,migration-verify
 grep -Fq BACKUP_RETENTION_SLOTS_PROTECTED "$fixture/test-output"
+[[ ! -e "$fixture/request.json" ]]
+accepted "$old"
+
+prepare backup-admission-timeout
+expect 124 update backup-timeout
+events build,migration-verify
+grep -Fq BACKUP_CONTAINER_TIMED_OUT "$fixture/test-output"
 [[ ! -e "$fixture/request.json" ]]
 accepted "$old"
 

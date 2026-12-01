@@ -5,15 +5,25 @@ import { encryptedDatabasePattern, managedBackupLimit, managedBackupSets, verify
 import { backupProtectionPlan, readBackupProtection, releaseBackupProtection } from "./lib/backup-protection.mjs";
 
 const print = (type, data) => process.stdout.write(`${type}=${JSON.stringify(data)}\n`);
+const asBackupError = code => cause => { throw new Error(code, { cause }); };
 let report;
 try {
   const mode = process.argv[3];
   const root = process.env.BACKUP_LOCAL_ROOT?.trim();
   if (!root || !path.isAbsolute(root)) throw new Error("BACKUP_LOCAL_ROOT_MUST_BE_ABSOLUTE");
-  await verifyBackupStorage(root);
-  if (!(await lstat(root)).isDirectory()) throw new Error("BACKUP_STORAGE_NOT_READY");
-  await access(root, constants.R_OK | constants.W_OK | constants.X_OK);
-  const evidence = JSON.parse(await readFile("/run/lumina-backup-evidence.json", "utf8"));
+  const storageUnavailable = asBackupError("BACKUP_STORAGE_NOT_READY");
+  if (!(await lstat(root).catch(storageUnavailable)).isDirectory()) throw new Error("BACKUP_STORAGE_NOT_READY");
+  await access(root, constants.R_OK | constants.W_OK | constants.X_OK).catch(storageUnavailable);
+  await verifyBackupStorage(root).catch(asBackupError("BACKUP_STORAGE_MOUNT_NOT_VERIFIED"));
+  const evidenceText = await readFile("/run/lumina-backup-evidence.json", "utf8")
+    .catch(asBackupError("BACKUP_MAINTENANCE_EVIDENCE_UNREADABLE"));
+  let evidence;
+  try {
+    evidence = JSON.parse(evidenceText);
+  } catch (cause) {
+    throw new Error("BACKUP_MAINTENANCE_EVIDENCE_INVALID", { cause });
+  }
+  if (!evidence || typeof evidence !== "object") throw new Error("BACKUP_MAINTENANCE_EVIDENCE_INVALID");
   const { context, requiredSlots, minimumBytes } = evidence;
   if (!Number.isInteger(requiredSlots) || requiredSlots < 0 || requiredSlots > 2
     || !/^\d{1,18}$/.test(minimumBytes) || !/^\d+$/.test(context?.cluster)
@@ -25,9 +35,9 @@ try {
   const sets = await managedBackupSets(root);
   for (const set of sets) set.protection = await readBackupProtection(set);
   const plan = backupProtectionPlan(sets, evidence);
-  const fs = await statfs(root, { bigint: true });
+  const fs = await statfs(root, { bigint: true }).catch(storageUnavailable);
   const freeBytes = fs.bavail * fs.bsize;
-  const legacy = (await readdir(root, { withFileTypes: true }))
+  const legacy = (await readdir(root, { withFileTypes: true }).catch(storageUnavailable))
     .filter(entry => entry.isFile() && encryptedDatabasePattern.test(entry.name)).map(entry => entry.name).sort();
   const protectedCount = sets.filter(set => set.protected).length;
   report = { limit: managedBackupLimit, complete: sets.length, protected: protectedCount,
@@ -54,7 +64,10 @@ try {
   if (report.protected + requiredSlots > managedBackupLimit) throw new Error("BACKUP_RETENTION_SLOTS_PROTECTED");
   print("BACKUP_CAPACITY", { status: "READY", ...report });
 } catch (error) {
-  const code = /^(BACKUP_[A-Z_]+)$/.test(error.message) ? error.message : "BACKUP_STORAGE_NOT_READY";
-  print("BACKUP_CAPACITY", { status: "BLOCKED", code, ...report });
+  const errno = error.cause?.code ?? error.code;
+  const code = /^BACKUP_[A-Z_]+$/.test(error.message) ? error.message
+    : errno === "ENOSPC" ? "BACKUP_STORAGE_INSUFFICIENT_SPACE" : "BACKUP_CONTAINER_EXECUTION_FAILED";
+  const systemError = /^E[A-Z0-9]{2,16}$/.test(errno) ? errno : undefined;
+  print("BACKUP_CAPACITY", { status: "BLOCKED", code, systemError, ...report });
   process.exitCode = 1;
 }

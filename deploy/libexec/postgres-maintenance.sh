@@ -128,31 +128,91 @@ backup_evidence_records() {
   done
 }
 
+backup_capacity_blocked() {
+  local code=$1 rc=$2 report=${3:-'{}'} summary blocked
+  case "$code" in
+    BACKUP_CONTAINER_COMMAND_ERROR) summary='The Operations entrypoint rejected the backup-state command.' ;;
+    BACKUP_CONTAINER_START_FAILED) summary='Compose could not start the backup-state process.' ;;
+    BACKUP_CONTAINER_TIMED_OUT) summary='The backup-state command exceeded its execution time limit.' ;;
+    BACKUP_CONTAINER_EXECUTION_FAILED) summary='The backup-state process failed while running.' ;;
+    BACKUP_MAINTENANCE_EVIDENCE_UNREADABLE) summary='The backup admission evidence could not be prepared or read.' ;;
+    BACKUP_MAINTENANCE_EVIDENCE_INVALID) summary='The backup admission evidence has an invalid format.' ;;
+    BACKUP_CAPACITY_REPORT_MISSING) summary='The backup-state command returned no capacity report.' ;;
+    BACKUP_CAPACITY_REPORT_INVALID) summary='The capacity report could not be read or did not match the command outcome.' ;;
+    BACKUP_STORAGE_NOT_READY|BACKUP_LOCAL_ROOT_MUST_BE_ABSOLUTE) summary='The backup storage directory is unavailable.' ;;
+    BACKUP_STORAGE_MOUNT_NOT_VERIFIED) summary='The backup storage identity could not be verified.' ;;
+    BACKUP_RETENTION_SLOTS_PROTECTED) summary='Protected backup sets leave too few slots for this operation.' ;;
+    BACKUP_STORAGE_INSUFFICIENT_SPACE) summary='The backup filesystem has insufficient available space.' ;;
+    BACKUP_MAINTENANCE_CONTEXT_UNVERIFIED) summary='The current database and volume could not be verified.' ;;
+    BACKUP_PROTECTION_PENDING_REQUEST) summary='A pending request prevents backup protection reconciliation.' ;;
+    *) summary='A backup state safety check blocked the operation.' ;;
+  esac
+  if blocked=$(jq -c --arg code "$code" --arg summary "$summary" --argjson exitCode "$rc" \
+      '. + {status:"BLOCKED",code:$code,exitCode:$exitCode,summary:$summary}' <<<"$report"); then
+    printf 'BACKUP_CAPACITY=%s\n' "$blocked"
+  fi
+  return "$((rc == 0 ? 1 : rc))"
+}
+
 backup_control() (
-  local operation=$1 slots=$2 minimum=$3 context evidence pending_request=false offset output report rc=0
+  local operation=$1 slots=$2 minimum=$3 context evidence pending_request=false offset output report code rc=0
   context=$(postgres_backup_context) || {
-    printf '%s\n' 'BACKUP_CAPACITY={"status":"BLOCKED","code":"BACKUP_MAINTENANCE_CONTEXT_UNVERIFIED"}'
-    return 1
+    backup_capacity_blocked BACKUP_MAINTENANCE_CONTEXT_UNVERIFIED "$?"; return "$?"
   }
   [[ ! -e "$pending" && ! -L "$pending" ]] || pending_request=true
-  evidence=$(mktemp "$state/.backup-evidence.XXXXXX") || return 1
-  trap 'rm -f -- "$evidence"' EXIT
-  backup_evidence_records | jq -cs --argjson context "$context" --argjson slots "$slots" --arg minimum "$minimum" \
-    --argjson pending "$pending_request" '{context:$context,requiredSlots:$slots,minimumBytes:$minimum,
-      pending:$pending,evidenceUnavailable:any(.[]; .unavailable),
-      archives:map(select(.request)),restores:map(select(.restore))}' >"$evidence" || return 1
-  chmod 0444 "$evidence" || return 1
-  offset=$(stat -c %s -- "$log") || return 1
-  backup_evidence=$evidence one_off "$envfile" backup 60s backup-state "$operation" || rc=$?
-  output=$(tail -c "+$((offset + 1))" -- "$log") || return 1
-  report=$(sed -n 's/^BACKUP_CAPACITY=//p' <<<"$output" |
-    jq -ces 'select(length==1) | .[0] | select(.status=="READY" or .status=="BLOCKED")') || {
-    printf '%s\n' 'BACKUP_CAPACITY={"status":"BLOCKED","code":"BACKUP_STORAGE_NOT_READY"}'
-    return 1
+  evidence=$(mktemp "$state/.backup-evidence.XXXXXX" 2>>"$log") || {
+    backup_capacity_blocked BACKUP_MAINTENANCE_EVIDENCE_UNREADABLE "$?"; return "$?"
   }
+  trap 'rm -f -- "$evidence"' EXIT
+  { backup_evidence_records | jq -cs --argjson context "$context" --argjson slots "$slots" --arg minimum "$minimum" \
+      --argjson pending "$pending_request" '{context:$context,requiredSlots:$slots,minimumBytes:$minimum,
+        pending:$pending,evidenceUnavailable:any(.[]; .unavailable),
+        archives:map(select(.request)),restores:map(select(.restore))}' >"$evidence" && chmod 0444 "$evidence"; } 2>>"$log" || {
+    backup_capacity_blocked BACKUP_MAINTENANCE_EVIDENCE_UNREADABLE "$?"; return "$?"
+  }
+  offset=$(stat -c %s -- "$log" 2>>"$log") || {
+    backup_capacity_blocked BACKUP_CAPACITY_REPORT_INVALID "$?"; return "$?"
+  }
+  LC_ALL=C release_trace_timeout=1 backup_evidence=$evidence one_off "$envfile" backup 60s backup-state "$operation" || rc=$?
+  output=$(tail -c "+$((offset + 1))" -- "$log" 2>>"$log") || {
+    backup_capacity_blocked BACKUP_CAPACITY_REPORT_INVALID "$rc"; return "$?"
+  }
+  if ((rc == 124)) || { ((rc == 137)) && grep -Eq '^timeout: sending signal (TERM|KILL) to command' <<<"$output"; }; then
+    backup_capacity_blocked BACKUP_CONTAINER_TIMED_OUT "$rc"; return "$?"
+  fi
+  if ((rc != 0)) && grep -Fxq 'Error: LUMINA_CONTAINER_COMMAND_NOT_ALLOWED' <<<"$output"; then
+    backup_capacity_blocked BACKUP_CONTAINER_COMMAND_ERROR "$rc"; return "$?"
+  fi
+  if ! grep -q '^BACKUP_CAPACITY=' <<<"$output"; then
+    code=BACKUP_CAPACITY_REPORT_MISSING
+    if ((rc != 0)); then
+      code=BACKUP_CONTAINER_START_FAILED
+      if grep -Fxq 'BACKUP_STATE_STARTED=1' <<<"$output"; then code=BACKUP_CONTAINER_EXECUTION_FAILED; fi
+    fi
+    backup_capacity_blocked "$code" "$rc"; return "$?"
+  fi
+  report=$(sed -n 's/^BACKUP_CAPACITY=//p' <<<"$output" |
+    jq -ces --argjson slots "$slots" --arg minimum "$minimum" '
+      def count: type == "number" and . >= 0 and . == floor;
+      select(length == 1) | .[0] | select(type == "object") |
+      select((.status == "BLOCKED" and (.code | type == "string" and test("^BACKUP_[A-Z_]+$"))) or
+        (.status == "READY" and .code == null and .requiredSlots == $slots and .minimumBytes == $minimum
+          and (.limit | count) and .limit > 0 and (.protected | count) and (.rotatable | count)
+          and .protected + $slots <= .limit and .complete == .protected + .rotatable
+          and (.sets | type == "array") and (.sets | length) == .complete
+          and (.freeBytes | type == "string" and test("^[0-9]+$"))))' 2>>"$log") || {
+    backup_capacity_blocked BACKUP_CAPACITY_REPORT_INVALID "$rc"; return "$?"
+  }
+  if [[ "$(jq -r .status <<<"$report")" == READY ]]; then
+    if ((rc != 0)); then backup_capacity_blocked BACKUP_CONTAINER_EXECUTION_FAILED "$rc"; return "$?"; fi
+  elif ((rc == 0)); then
+    backup_capacity_blocked BACKUP_CAPACITY_REPORT_INVALID "$rc"; return "$?"
+  else
+    sed -n '/^BACKUP_PROTECTION_RELEASED=/p' <<<"$output"
+    backup_capacity_blocked "$(jq -r .code <<<"$report")" "$rc" "$report"; return "$?"
+  fi
   sed -n '/^BACKUP_PROTECTION_RELEASED=/p' <<<"$output"
   printf 'BACKUP_CAPACITY=%s\n' "$report"
-  [[ "$rc" == 0 && "$(jq -r .status <<<"$report")" == READY ]]
 )
 
 postgres_backup_preflight() {
@@ -161,7 +221,7 @@ postgres_backup_preflight() {
     printf '%s\n' 'BACKUP_CAPACITY={"status":"BLOCKED","code":"BACKUP_STORAGE_OR_DATABASE_SPACE_UNVERIFIED"}'
     return 1
   fi
-  if [[ "$mode" == prepare ]]; then backup_control reconcile "$slots" "$backup_minimum_bytes" || return 1; fi
+  if [[ "$mode" == prepare ]]; then backup_control reconcile "$slots" "$backup_minimum_bytes" || return "$?"; fi
   backup_control check "$slots" "$backup_minimum_bytes"
 }
 

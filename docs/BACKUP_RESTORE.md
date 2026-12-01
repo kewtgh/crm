@@ -103,6 +103,14 @@ and rechecks one backup slot before calling the accepted v3.48.8 backup program.
 image must still complete its regular encrypted backup before migration or service switching. The
 earlier `LUMINA_LOCAL_BACKUP_TRANSITION_SHA` exception is unnecessary for this upgrade.
 
+An unsuccessful admission prints `BACKUP_CAPACITY` with a cause code, a sanitized summary and
+the original `exitCode`. When the command exits successfully and its report is missing or invalid,
+the release still exits unsuccessfully. The private release log contains the container diagnostics.
+`BACKUP_STORAGE_NOT_READY` describes an unavailable directory. `BACKUP_STORAGE_MOUNT_NOT_VERIFIED`
+describes a failed storage identity check, and `BACKUP_STORAGE_INSUFFICIENT_SPACE` describes a
+filesystem below the required capacity. Container command, startup and timeout failures use their
+own codes.
+
 `BACKUP_RETENTION_SLOTS_PROTECTED` means the release stopped while the current application was
 still serving. Inspect the `BACKUP_CAPACITY` report and the matching private request archives.
 With ambiguous evidence, leave the markers intact. If recovery review identifies an older terminal

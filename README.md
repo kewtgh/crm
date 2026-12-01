@@ -1,8 +1,13 @@
 # ewaya CRM
 
-Current release candidate: **v3.48.10**
+Current release candidate: **v3.48.11**
 
 The [CRM UI design system](docs/CRM_UI_DESIGN_SYSTEM.md) defines the shared workspace components, tokens, and responsive verification.
+
+## v3.48.11 — Backup admission
+
+The candidate Operations image now receives the backup-state command through the existing Compose
+service. A blocked admission reports the cause and exit code before migration or service switching.
 
 ## v3.48.10 — Docker build reliability
 

@@ -4,6 +4,8 @@ import { parseEnv } from "node:util";
 import { EMAIL_DELIVERY_RUNTIME_KEYS } from "../lib/email-delivery-runtime.mjs";
 import { assertDeploymentRuntime } from "./lib/deployment-runtime.mjs";
 
+const [command, ...unexpected] = process.argv.slice(2);
+if (command === "backup-state") process.stdout.write("BACKUP_STATE_STARTED=1\n");
 assertDeploymentRuntime();
 
 const proxyKeys = [
@@ -210,7 +212,6 @@ const commands = {
   },
 };
 
-const [command, ...unexpected] = process.argv.slice(2);
 const specificBackup = command === "restore-test" && unexpected.length === 1
   && /^lumina-crm-\d{8}T\d{6}Z\.dump\.enc$/.test(unexpected[0]);
 const backupState = command === "backup-state" && unexpected.length === 1 && ["check", "reconcile"].includes(unexpected[0]);

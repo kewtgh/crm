@@ -1,4 +1,10 @@
-# Implementation status — v3.48.10 release candidate
+# Implementation status — v3.48.11 release candidate
+
+## v3.48.11 — Backup admission
+
+The Bash release runs backup-state in the backup service and preserves the exact-file restore
+command. Admission distinguishes container failures and invalid evidence from storage and capacity
+problems. Only a valid capacity report and a successful command permit the release to proceed.
 
 ## v3.48.10 — Docker build reliability
 

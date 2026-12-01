@@ -3,20 +3,22 @@
 # The target release owns this wrapper, including when sourced by an older entrypoint.
 # Docker may read a pipe, but must never read from the operator's terminal.
 release_command() (
-  local limit=$1 child heartbeat=
+  local limit=$1 child
+  local timeout_options=(--kill-after=10s)
+  if [[ "${release_trace_timeout:-}" == 1 ]]; then timeout_options+=(--verbose); fi
   shift
   set +m
   exec 6<&0
   if [[ -t 6 ]]; then exec 6</dev/null; fi
   # This asynchronous child is not a group leader. setsid execs the monitor
   # with the same PID in a session without a controlling terminal.
-  env --default-signal=INT,QUIT,HUP,TERM setsid timeout --kill-after=10s "$limit" "$@" <&6 5>&- 6<&- 7>&- 8>&- 9>&- &
+  env --default-signal=INT,QUIT,HUP,TERM setsid timeout "${timeout_options[@]}" "$limit" "$@" <&6 5>&- 6<&- 7>&- 8>&- 9>&- &
   child=$!
   exec 6<&-
   trap 'kill -TERM "$child" 2>/dev/null || :; wait "$child" 2>/dev/null || :; exit 130' INT
   trap 'kill -TERM "$child" 2>/dev/null || :; wait "$child" 2>/dev/null || :; exit 143' TERM
   trap 'kill -TERM "$child" 2>/dev/null || :; wait "$child" 2>/dev/null || :; exit 129' HUP
-  trap 'if [[ -n "$heartbeat" ]]; then kill "$heartbeat" 2>/dev/null || :; fi' EXIT
+  trap - EXIT
   if [[ -n "${release_step:-}" && -e /proc/self/fd/5 ]]; then
     (
       while kill -0 "$child" 2>/dev/null; do
@@ -25,7 +27,7 @@ release_command() (
         printf 'CRM release: %s still running\n' "$release_step" >&5
       done
     ) </dev/null >/dev/null 2>/dev/null 7>&- 8>&- 9>&- &
-    heartbeat=$!
+    trap "kill $! 2>/dev/null || :" EXIT
   fi
   wait "$child"
 )
@@ -277,8 +279,9 @@ public_readiness() {
 one_off() {
   local environment=$1 service=$2 limit=$3
   shift 3
-  local options=() run_environment=()
-  if (($#)); then options=("$service" "$@"); fi
+  local command=("$@") run_environment=()
+  # Overrides already name the entrypoint command. Restore accepts a filename after its command.
+  if [[ "$service" == restore-test ]] && (($#)); then command=(restore-test "$@"); fi
   if [[ "$service" == restore-test && -n "${restore_expected_cluster:-}" ]]; then
     [[ "$restore_expected_cluster" =~ ^[0-9]+$ ]] || return 1
     run_environment=(--env "RESTORE_EXPECTED_CLUSTER=$restore_expected_cluster")
@@ -292,14 +295,16 @@ one_off() {
   release_step="$service" release_command "$limit" "${clean_env[@]}" "${docker_env[@]}" docker compose --project-name lumina-crm \
     --env-file "$environment" -f "$source_dir/compose.production.yml" --profile ops run \
     -T --interactive=false --name "lumina-crm-release-$service" --rm --no-deps --pull never "${run_environment[@]}" \
-    "$service" "${options[@]}" </dev/null >>"$log" 2>&1
+    "$service" "${command[@]}" </dev/null >>"$log" 2>&1
 }
 
 release_backup_capacity() (
   source "$source_dir/deploy/libexec/postgres-maintenance.sh"
   local envfile=$1 id volume
   id=$(postgres_container "$envfile") && volume=$(postgres_data_volume) &&
-    [[ "$(postgres_identity "$id")" == *"|running|healthy|volume:$volume" ]] || return 1
+    [[ "$(postgres_identity "$id")" == *"|running|healthy|volume:$volume" ]] || {
+    backup_capacity_blocked BACKUP_MAINTENANCE_CONTEXT_UNVERIFIED "$?"; return "$?"
+  }
   # The candidate can inspect the mounted backup store before the old accepted image writes.
   backup_control reconcile 1 0 && backup_control check 1 0
 )
@@ -419,7 +424,11 @@ release() {
       die 'The candidate migration history does not include the accepted schema.'
     [[ "$prefix" == "$db_before" ]] || die 'Published migration history is not an exact prefix of the candidate.'
     baseline=$(readiness "$(jq -er '.version' <<<"$previous")")
-    release_backup_capacity "$next_env" || die 'Backup admission failed. Inspect BACKUP_CAPACITY before retrying; migration and service switch have not started.'
+    release_backup_capacity "$next_env" || {
+      local backup_admission_rc=$?
+      phase 'Backup admission failed. Inspect BACKUP_CAPACITY before retrying.' >&2
+      return "$backup_admission_rc"
+    }
     transition_sha=$(setting LUMINA_LOCAL_BACKUP_TRANSITION_SHA) || die 'Invalid local backup transition setting.'
     [[ -z "$transition_sha" || "$transition_sha" =~ ^[0-9a-f]{40}$ ]] || die 'The backup transition requires a full SHA.'
     if [[ "$transition_sha" == "$target" ]]; then
