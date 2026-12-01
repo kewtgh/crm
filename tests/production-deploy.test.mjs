@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -39,8 +39,13 @@ import {
   runProductionReleaseWorkflow,
 } from "../scripts/lib/production-deploy-workflow.mjs";
 import {
+  backupMode,
   backupRetentionPolicy,
+  backupSetsToRetire,
+  managedBackupSets,
   matchingEncryptedObjectsPath,
+  resolveBackupFile,
+  verifyBackupStorage,
 } from "../scripts/lib/backup-policy.mjs";
 import {
   assertAllowedDockerArguments,
@@ -1019,6 +1024,10 @@ test("Git proxy production contract is canonical, redacted, and container-isolat
 });
 
 test("validates explicit remote and local backup retention and pairs object archives", () => {
+  assert.equal(backupMode({}), "local-and-s3");
+  assert.equal(backupMode({ BACKUP_MODE: "local" }), "local");
+  assert.throws(() => backupMode({ BACKUP_MODE: "" }), /BACKUP_MODE_INVALID/);
+  assert.equal(backupRetentionPolicy({ BACKUP_MODE: "local" }).localRetentionHours, 720);
   assert.deepEqual(backupRetentionPolicy({}), {
     remoteRetentionDays: 30,
     localRetentionHours: 48,
@@ -1046,6 +1055,34 @@ test("validates explicit remote and local backup retention and pairs object arch
     () => matchingEncryptedObjectsPath("/backups/other.dump.enc"),
     /BACKUP_NAME_INVALID/,
   );
+});
+
+test("caps managed snapshots at three without evicting protected or legacy backups", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "lumina-backup-policy-"));
+  try {
+    const identity = "1".repeat(32);
+    await assert.rejects(verifyBackupStorage(root, identity), /BACKUP_STORAGE_MOUNT_NOT_VERIFIED/);
+    await writeFile(path.join(root, ".lumina-crm-backup-storage"), identity);
+    await verifyBackupStorage(root, identity);
+    const names = ["20261001T000000Z", "20261102T000000Z", "20261130T000000Z"].map(stamp => `lumina-crm-${stamp}`);
+    const legacy = path.join(root, "lumina-crm-20260901T000000Z.dump.enc");
+    await writeFile(legacy, "legacy");
+    for (const name of names) {
+      const directory = path.join(root, name);
+      await mkdir(directory);
+      await writeFile(path.join(directory, `${name}.dump.enc`), "dump");
+      await writeFile(path.join(directory, "BACKUP_COMPLETE"), JSON.stringify({ version: 1, name, databaseBytes: 4, objectsBytes: null }));
+    }
+    const protection = path.join(root, names[0], "PROTECTED");
+    await writeFile(protection, "in use");
+    const ready = await managedBackupSets(root);
+    assert.deepEqual(backupSetsToRetire(ready, 720, Date.parse("2026-12-01")).map(set => set.name), [names[1]]);
+    assert.throws(() => backupSetsToRetire(ready.map(set => ({ ...set, protected: true })), 720), /BACKUP_RETENTION_SLOTS_PROTECTED/);
+    assert.equal(await resolveBackupFile(root, path.basename(legacy)), legacy);
+    assert.equal(await resolveBackupFile(root), path.join(root, names[2], `${names[2]}.dump.enc`));
+    await rm(path.join(root, names[2], "BACKUP_COMPLETE"));
+    await assert.rejects(resolveBackupFile(root, `${names[2]}.dump.enc`), /BACKUP_SET_INCOMPLETE/);
+  } finally { await rm(root, { recursive: true, force: true }); }
 });
 
 test("selects only old, unused, unprotected, exactly labeled Lumina images", () => {
@@ -1821,6 +1858,7 @@ test("restore verification includes matching encrypted local objects without ext
   assert.match(restore, /RESTORE_MATCHING_OBJECT_BACKUP_NOT_FOUND/);
   assert.match(restore, /"--list"/);
   assert.doesNotMatch(restore, /"--extract"|-x[fv]?/);
-  assert.match(backupEnvironment, /BACKUP_LOCAL_RETENTION_HOURS=48/);
+  assert.match(backupEnvironment, /^BACKUP_MODE=local$/m);
+  assert.match(backupEnvironment, /^BACKUP_LOCAL_RETENTION_HOURS=720$/m);
   assert.match(restoreEnvironment, /RESTORE_REQUIRE_LOCAL_OBJECTS=true/);
 });

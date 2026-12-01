@@ -9,6 +9,8 @@ if [[ ${1:-} == --run ]]; then
   pending="$state/request.json" target=$new events="$state/events"
   die() { printf '%s\n' "$*" >&2; exit 1; }
   source deploy/libexec/production-release.sh
+  setting() { if [[ -f "$state/transition" ]]; then cat "$state/transition"; fi; }
+  if [[ -f "$state/pin" ]]; then pin=$new; fi
   image_id() {
     local digits
     if [[ "$2" == "$old" ]]; then digits=1; else digits=2; fi
@@ -52,6 +54,15 @@ if [[ ${1:-} == --run ]]; then
   one_off() {
     printf '%s\n' "$2" >>"$events"
     [[ "$fault" != "$2" ]] || return 1
+    if [[ "$2" == backup && "${backup_transition:-}" == 1 ]]; then
+      grep -Fqx "LUMINA_OPS_IMAGE=lumina-crm-ops:$new" "$1" || return 1
+      if [[ "$fault" != backup-evidence ]]; then
+        printf '%s\n' 'BACKUP_MODE=local' 'BACKUP_TRANSITION_CHECK=authenticated-archives-only' \
+          'BACKUP_FILE=lumina-crm-20261001T000000Z.dump.enc' >>"$log"
+      fi
+    elif [[ "$2" == backup ]]; then
+      grep -Fqx "LUMINA_OPS_IMAGE=lumina-crm-ops:$old" "$1" || return 1
+    fi
     if [[ "$2" == migrate ]]; then
       printf '2\n' >"$state/count"
       if [[ "$fault" == signal-after-migration ]]; then kill -KILL "$BASHPID"; fi
@@ -132,6 +143,29 @@ expect 1 update backup
 events build,migration-verify,backup
 [[ ! -e "$fixture/request.json" ]]
 accepted "$old"
+
+prepare transition-without-pin
+printf '%s\n' "$new" >"$fixture/transition"
+expect 1 update
+events build,migration-verify
+[[ ! -e "$fixture/request.json" ]]
+
+prepare transition-missing-evidence
+printf '%s\n' "$new" >"$fixture/transition"
+touch "$fixture/pin"
+expect 1 update backup-evidence
+events build,migration-verify,backup
+[[ ! -e "$fixture/request.json" ]]
+accepted "$old"
+
+prepare transition-success
+printf '%s\n' "$new" >"$fixture/transition"
+touch "$fixture/pin"
+expect 0 update
+events build,migration-verify,backup,stop,migrate,switch,cleanup
+accepted "$new"
+jq -e --arg commit "$new" '.preReleaseBackup | .mode=="local" and .operationsCommit==$commit and
+ .result=="COMPLETE" and .validation=="authenticated-archives-only"' "$fixture"/request-*.json >/dev/null
 
 prepare migration
 expect 1 update migrate

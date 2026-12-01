@@ -1,4 +1,11 @@
-# Implementation status — v3.48.7 release candidate
+# Implementation status — v3.48.8 release candidate
+
+## v3.48.8 — Local encrypted backups
+
+Local mode publishes encrypted database and optional matching objects as one managed set. A
+reviewed one-time transition uses the candidate Operations image for the pre-release backup.
+PostgreSQL maintenance still requires exact full restore checks. See the
+[backup runbook](BACKUP_RESTORE.md) for storage, retention and recovery.
 
 ## v3.48.7 — Sign-in and release maintenance
 

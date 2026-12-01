@@ -191,6 +191,10 @@ one_off() {
     [[ "$restore_expected_cluster" =~ ^[0-9]+$ ]] || return 1
     run_environment=(--env "RESTORE_EXPECTED_CLUSTER=$restore_expected_cluster")
   fi
+  if [[ "$service" == backup ]]; then
+    if [[ "${backup_transition:-}" == 1 ]]; then run_environment+=(--env BACKUP_TRANSITION_LOCAL_ONLY=1); fi
+    if [[ "${backup_protected:-}" == 1 ]]; then run_environment+=(--env BACKUP_PROTECT_SET=1); fi
+  fi
   release_step="$service" release_command "$limit" "${clean_env[@]}" "${docker_env[@]}" docker compose --project-name lumina-crm \
     --env-file "$environment" -f "$source_dir/compose.production.yml" --profile ops run \
     -T --interactive=false --name "lumina-crm-release-$service" --rm --no-deps --pull never "${run_environment[@]}" \
@@ -236,7 +240,7 @@ release() {
   local accepted="$state/last-success.json" compose_env="$state/compose.env"
   local prev_commit prev_image prev_ops prev_id target_image target_ops target_id target_ops_id target_version
   local prior_schema target_schema db_before observed prefix baseline applied final health receipt
-  local active stage configuration configuration_digest backup_running
+  local active stage configuration configuration_digest backup_running pre_release_backup=null transition_sha backup_result backup_offset
   if [[ "$action" == resume || "$action" == rollback ]]; then
     journal=$(jq -ce 'select(.entrypoint == "bash" and .mode == "deploy" and (.stage | IN("migration","switch","accept")))' "$pending")
     previous=$(jq -ce '.previousAccepted' <<<"$journal")
@@ -312,20 +316,40 @@ release() {
       die 'The candidate migration history does not include the accepted schema.'
     [[ "$prefix" == "$db_before" ]] || die 'Published migration history is not an exact prefix of the candidate.'
     baseline=$(readiness "$(jq -er '.version' <<<"$previous")")
-    # The existing backup program requires both an encrypted dump and successful object-store upload.
-    phase 'Backing up PostgreSQL with the accepted operations image'
-    one_off "$prev_env" backup 3600s || die 'Backup failed; the migration and application switch were not started.'
+    transition_sha=$(setting LUMINA_LOCAL_BACKUP_TRANSITION_SHA) || die 'Invalid local backup transition setting.'
+    [[ -z "$transition_sha" || "$transition_sha" =~ ^[0-9a-f]{40}$ ]] || die 'The backup transition requires a full SHA.'
+    if [[ "$transition_sha" == "$target" ]]; then
+      [[ "$action" == update && "${pin:-}" == "$target" ]] || die 'Run update with the explicitly reviewed backup transition SHA.'
+      if git cat-file -e "$prev_commit:scripts/lib/backup-policy.mjs" 2>/dev/null &&
+         git show "$prev_commit:scripts/lib/backup-policy.mjs" | grep '^export function backupMode(' >/dev/null; then
+        die 'The accepted Operations already supports local backup. Remove the transition setting.'
+      fi
+      phase "Backing up with reviewed candidate Operations $target $target_ops_id in explicit local mode"
+      backup_offset=$(stat -c %s -- "$log")
+      backup_transition=1 one_off "$next_env" backup 3600s || die 'Transition backup failed; no migration or switch was started.'
+      backup_result=$(tail -c "+$((backup_offset + 1))" -- "$log")
+      grep -Fxq 'BACKUP_MODE=local' <<<"$backup_result" &&
+        grep -Fxq 'BACKUP_TRANSITION_CHECK=authenticated-archives-only' <<<"$backup_result" || die 'Transition backup evidence is missing.'
+      backup_result=$(sed -n 's/^BACKUP_FILE=\(lumina-crm-[0-9]\{8\}T[0-9]\{6\}Z\.dump\.enc\)$/\1/p' <<<"$backup_result")
+      [[ "$backup_result" =~ ^lumina-crm-[0-9]{8}T[0-9]{6}Z\.dump\.enc$ ]] || die 'Transition backup filename evidence is missing or ambiguous.'
+      pre_release_backup=$(jq -cn --arg file "$backup_result" --arg commit "$target" --arg image "$target_ops_id" \
+        '{file:$file, operationsCommit:$commit, operationsImageId:$image, mode:"local", validation:"authenticated-archives-only", result:"COMPLETE"}')
+      phase "Local backup set $backup_result persisted and archive-verified. Full database restore remains a separate check."
+    else
+      phase 'Backing up PostgreSQL with the accepted operations image'
+      one_off "$prev_env" backup 3600s || die 'Backup failed; the migration and application switch were not started.'
+    fi
     started=$(date -u +%FT%TZ)
     journal=$(jq -cn --arg request "$request_id" --arg deployment "$deployment_id" --arg source "$source_dir" \
       --arg target "$target" --arg version "$target_version" --arg image "$target_image" --arg id "$target_id" \
       --arg ops "$target_ops_id" --arg previousId "$prev_id" --arg started "$started" --arg log "$log" \
-      --arg configuration "$configuration_digest" \
+      --arg configuration "$configuration_digest" --argjson backup "$pre_release_backup" \
       --argjson previous "$previous" --argjson baseline "$baseline" --argjson schema "$db_before" '{
       entrypoint:"bash", mode:"deploy", requestId:$request, deploymentId:$deployment, sourceRoot:$source,
       previousAccepted:$previous, previousCommit:$previous.commit, previousImageId:$previousId, schemaBefore:$schema,
       targetCommit:$target, applicationVersion:$version, targetImage:$image,
       targetImageId:$id, targetOpsId:$ops, baseline:$baseline, startedAt:$started, logPath:$log,
-      composeEnvironmentDigest:$configuration
+      composeEnvironmentDigest:$configuration, preReleaseBackup:$backup
     }')
     set_stage migration
   fi

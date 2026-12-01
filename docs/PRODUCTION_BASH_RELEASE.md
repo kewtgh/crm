@@ -106,6 +106,10 @@ sudo -Hu lumina-crm bash /opt/lumina-crm/source/deploy/production.sh status
 
 ## PostgreSQL collation and 18.7 maintenance
 
+For an upload-required accepted Operations image, follow the
+[one-time local backup transition](BACKUP_RESTORE.md#first-deployment-from-the-upload-required-operations-image)
+before starting database maintenance. Exact encrypted recovery tests still apply in local mode.
+
 Install these commands through a normal application release before scheduling database maintenance.
 Use a clean, accepted checkout. If `status` shows an earlier request, reconcile it using the
 installed release's `resume` and its recovery instructions first.

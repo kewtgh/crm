@@ -19,6 +19,8 @@ const forbiddenSecretKeys = new Set([
   "HOME",
   "LUMINA_ENV_FILES",
   "RESTORE_EXPECTED_CLUSTER",
+  "BACKUP_TRANSITION_LOCAL_ONLY",
+  "BACKUP_PROTECT_SET",
 ]);
 
 async function loadSecretEnvironment() {

@@ -88,8 +88,13 @@ postgres_disk_gate() {
 postgres_existing_backup() {
   docker run --rm --pull never --network none --read-only \
     --mount "type=volume,src=$backup_volume,dst=/backups,readonly" --entrypoint sh "$ops" -ec '
-      for file in /backups/lumina-crm-*.dump.enc; do
+      for file in /backups/lumina-crm-*.dump.enc /backups/lumina-crm-*/lumina-crm-*.dump.enc; do
         [ -f "$file" ] && [ ! -L "$file" ] && [ -r "$file" ] && [ -s "$file" ] || continue
+        directory=${file%/*}
+        if [ "$directory" != /backups ]; then
+          [ -f "$directory/BACKUP_COMPLETE" ] && [ ! -L "$directory" ] || continue
+          [ "${directory##*/}.dump.enc" = "${file##*/}" ] || continue
+        fi
         if printf "%s\n" "${file##*/}" | grep -Eq "^lumina-crm-[0-9]{8}T[0-9]{6}Z\.dump\.enc$"; then exit 0; fi
       done
       exit 1' </dev/null >>"$log" 2>&1
@@ -98,7 +103,7 @@ postgres_existing_backup() {
 postgres_backup() {
   local offset
   offset=$(stat -c %s -- "$log") || return 1
-  one_off "$envfile" backup 3600s || return 1
+  backup_protected=1 one_off "$envfile" backup 3600s || return 1
   backup=$(tail -c "+$((offset + 1))" -- "$log" |
     sed -n 's/^BACKUP_FILE=\(lumina-crm-[0-9]\{8\}T[0-9]\{6\}Z\.dump\.enc\)$/\1/p') || return 1
   [[ "$backup" =~ ^lumina-crm-[0-9]{8}T[0-9]{6}Z\.dump\.enc$ ]]

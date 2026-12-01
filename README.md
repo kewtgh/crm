@@ -1,8 +1,14 @@
 # ewaya CRM
 
-Current release candidate: **v3.48.7**
+Current release candidate: **v3.48.8**
 
 The [CRM UI design system](docs/CRM_UI_DESIGN_SYSTEM.md) defines the shared workspace components, tokens, and responsive verification.
+
+## v3.48.8 — Local encrypted backups
+
+Explicit local mode writes a complete encrypted backup set without S3 and retains up to three
+managed sets. A pinned first-release backup can use verified candidate Operations when the
+accepted image still requires S3. See the [backup runbook](docs/BACKUP_RESTORE.md).
 
 ## v3.48.7 — Sign-in and release maintenance
 

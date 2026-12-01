@@ -1,10 +1,10 @@
-import { access, mkdtemp, readdir, rm, stat } from "node:fs/promises";
+import { access, mkdtemp, rm } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import pg from "pg";
 import { decryptBackup } from "./lib/backup-crypto.mjs";
-import { matchingEncryptedObjectsPath } from "./lib/backup-policy.mjs";
+import { matchingEncryptedObjectsPath, resolveBackupFile, verifyBackupStorage } from "./lib/backup-policy.mjs";
 
 async function resolveEncryptedPath() {
   const inContainer = path.basename(process.argv[1] ?? "") === "container-entrypoint.mjs";
@@ -16,22 +16,8 @@ async function resolveEncryptedPath() {
       + "or configure absolute BACKUP_LOCAL_ROOT",
     );
   }
-  if (inContainer && process.argv[3]) {
-    const filename = process.argv[3];
-    if (!/^lumina-crm-\d{8}T\d{6}Z\.dump\.enc$/.test(filename)) {
-      throw new Error("RESTORE_TEST_BACKUP_FILENAME_INVALID");
-    }
-    return path.join(localRoot, filename);
-  }
-  const candidates = [];
-  for (const entry of await readdir(localRoot, { withFileTypes: true })) {
-    if (!entry.isFile() || !/^lumina-crm-\d{8}T\d{6}Z\.dump\.enc$/.test(entry.name)) continue;
-    const candidate = path.join(localRoot, entry.name);
-    candidates.push({ candidate, modified: (await stat(candidate)).mtimeMs });
-  }
-  candidates.sort((left, right) => right.modified - left.modified);
-  if (!candidates[0]) throw new Error("RESTORE_TEST_BACKUP_NOT_FOUND");
-  return candidates[0].candidate;
+  await verifyBackupStorage(localRoot);
+  return resolveBackupFile(localRoot, inContainer ? process.argv[3] : undefined);
 }
 
 const encryptedPath = await resolveEncryptedPath();

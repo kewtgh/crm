@@ -1,28 +1,34 @@
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { createReadStream } from "node:fs";
 import {
   mkdir,
   mkdtemp,
-  readdir,
+  open,
+  lstat,
+  rename,
   rm,
   stat,
+  writeFile,
 } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
-import { encryptBackup } from "./lib/backup-crypto.mjs";
-import { backupRetentionPolicy } from "./lib/backup-policy.mjs";
+import { backupEncryptionKey, decryptBackup, encryptBackup } from "./lib/backup-crypto.mjs";
+import {
+  backupMode, backupRetentionPolicy, backupSetsToRetire, managedBackupSets, verifyBackupStorage,
+} from "./lib/backup-policy.mjs";
 
-const required = [
-  "BACKUP_DATABASE_URL",
-  "BACKUP_LOCAL_ROOT",
-  "BACKUP_ENCRYPTION_KEY",
+const mode = backupMode();
+const transition = process.env.BACKUP_TRANSITION_LOCAL_ONLY === "1";
+if (transition && mode !== "local") throw new Error("BACKUP_TRANSITION_REQUIRES_EXPLICIT_LOCAL_MODE");
+const protect = transition || process.env.BACKUP_PROTECT_SET === "1";
+const required = ["BACKUP_DATABASE_URL", "BACKUP_LOCAL_ROOT", "BACKUP_ENCRYPTION_KEY"];
+if (mode === "local-and-s3") required.push(
   "BACKUP_S3_ENDPOINT",
   "BACKUP_S3_REGION",
   "BACKUP_S3_BUCKET",
   "BACKUP_S3_ACCESS_KEY_ID",
   "BACKUP_S3_SECRET_ACCESS_KEY",
-];
+);
 const missing = required.filter((key) => !process.env[key]?.trim());
 if (missing.length) throw new Error(`Missing backup variables: ${missing.join(", ")}`);
 const localRoot = path.resolve(process.env.BACKUP_LOCAL_ROOT);
@@ -30,24 +36,21 @@ if (!path.isAbsolute(process.env.BACKUP_LOCAL_ROOT)) {
   throw new Error("BACKUP_LOCAL_ROOT_MUST_BE_ABSOLUTE");
 }
 const retention = backupRetentionPolicy();
+const encryptionKey = backupEncryptionKey();
 const timestamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
-const finalName = `lumina-crm-${timestamp}.dump.enc`;
-const finalPath = path.join(localRoot, finalName);
-const temporaryRoot = await mkdtemp(path.join(os.tmpdir(), "lumina-crm-backup-"));
-const dumpPath = path.join(temporaryRoot, "database.dump");
+const setName = `lumina-crm-${timestamp}`;
+const finalName = `${setName}.dump.enc`;
+const finalDirectory = path.join(localRoot, setName);
+const objectsFinalName = `${setName}.objects.tar.enc`;
 const backupLocalObjects = /^(1|true|yes|on)$/i.test(process.env.BACKUP_LOCAL_OBJECTS ?? "false");
 const objectsRoot = process.env.BACKUP_OBJECTS_ROOT?.trim();
 if (backupLocalObjects && (!objectsRoot || !path.isAbsolute(objectsRoot))) {
   throw new Error("BACKUP_OBJECTS_ROOT_MUST_BE_ABSOLUTE_WHEN_LOCAL_OBJECT_BACKUP_IS_ENABLED");
 }
-const objectsArchivePath = path.join(temporaryRoot, "objects.tar");
-const objectsFinalName = `lumina-crm-${timestamp}.objects.tar.enc`;
-const objectsFinalPath = path.join(localRoot, objectsFinalName);
-
-function run(command, args) {
+function run(command, args, quiet = false) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
-      stdio: ["ignore", "inherit", "inherit"],
+      stdio: ["ignore", quiet ? "ignore" : "inherit", "inherit"],
       env: process.env,
       windowsHide: true,
     });
@@ -56,6 +59,11 @@ function run(command, args) {
       ? resolve()
       : reject(new Error(`${command} exited with ${code}`)));
   });
+}
+
+async function syncPath(file) {
+  const handle = await open(file, "r");
+  try { await handle.sync(); } finally { await handle.close(); }
 }
 
 async function notify(status, details) {
@@ -79,8 +87,22 @@ async function notify(status, details) {
   }).catch(() => undefined);
 }
 
+let temporaryRoot;
+let staged;
 try {
+  await verifyBackupStorage(localRoot);
   await mkdir(localRoot, { recursive: true, mode: 0o700 });
+  const retire = backupSetsToRetire(await managedBackupSets(localRoot), retention.localRetentionHours);
+  for (const file of [finalDirectory, path.join(localRoot, finalName), path.join(localRoot, objectsFinalName)]) {
+    const present = await lstat(file).catch(error => { if (error.code !== "ENOENT") throw error; });
+    if (present) throw new Error("BACKUP_TIMESTAMP_ALREADY_EXISTS");
+  }
+  staged = await mkdtemp(path.join(localRoot, ".lumina-crm-incomplete-"));
+  temporaryRoot = await mkdtemp(path.join(os.tmpdir(), "lumina-crm-backup-"));
+  const dumpPath = path.join(temporaryRoot, "database.dump");
+  const objectsArchivePath = path.join(temporaryRoot, "objects.tar");
+  const finalPath = path.join(staged, finalName);
+  const objectsFinalPath = path.join(staged, objectsFinalName);
   await run(process.env.PG_DUMP_COMMAND || "pg_dump", [
     "--format=custom",
     "--compress=9",
@@ -90,62 +112,101 @@ try {
     dumpPath,
     process.env.BACKUP_DATABASE_URL,
   ]);
-  await encryptBackup(dumpPath, finalPath);
+  await encryptBackup(dumpPath, finalPath, encryptionKey);
+  await syncPath(finalPath);
   const encrypted = await stat(finalPath);
-  const client = new S3Client({
-    endpoint: process.env.BACKUP_S3_ENDPOINT,
-    region: process.env.BACKUP_S3_REGION,
-    forcePathStyle: /^(1|true|yes|on)$/i.test(process.env.BACKUP_S3_FORCE_PATH_STYLE ?? "true"),
-    credentials: {
-      accessKeyId: process.env.BACKUP_S3_ACCESS_KEY_ID,
-      secretAccessKey: process.env.BACKUP_S3_SECRET_ACCESS_KEY,
-    },
-  });
-  const upload = (key, file, size, format) => client.send(new PutObjectCommand({
-    Bucket: process.env.BACKUP_S3_BUCKET,
-    Key: key,
-    Body: createReadStream(file),
-    ContentLength: size,
-    ContentType: "application/octet-stream",
-    Metadata: { encryption: "aes-256-gcm", format },
-  }));
-  const datePrefix = new Date().toISOString().slice(0, 10);
-  const objectKey = `postgresql/${datePrefix}/${finalName}`;
-  await upload(objectKey, finalPath, encrypted.size, "pg-dump-custom");
-  let objects = null;
+  let objectsBytes = null;
   if (backupLocalObjects) {
-    await run(process.env.TAR_COMMAND || "tar", [
-      "--create",
-      "--file",
-      objectsArchivePath,
-      "--directory",
-      objectsRoot,
-      ".",
-    ]);
-    await encryptBackup(objectsArchivePath, objectsFinalPath);
-    const encryptedObjects = await stat(objectsFinalPath);
-    const objectsKey = `objects/${datePrefix}/${objectsFinalName}`;
-    await upload(objectsKey, objectsFinalPath, encryptedObjects.size, "tar");
-    objects = { objectKey: objectsKey, bytes: encryptedObjects.size };
+    await run(process.env.TAR_COMMAND || "tar", ["--create", "--file", objectsArchivePath, "--directory", objectsRoot, "."]);
+    await encryptBackup(objectsArchivePath, objectsFinalPath, encryptionKey);
+    await syncPath(objectsFinalPath);
+    objectsBytes = (await stat(objectsFinalPath)).size;
+  }
+  if (transition) {
+    const check = path.join(temporaryRoot, "verified.dump");
+    await decryptBackup(finalPath, check, encryptionKey);
+    await run(process.env.PG_RESTORE_COMMAND || "pg_restore", ["--list", check], true);
+    if (objectsBytes !== null) {
+      const archive = path.join(temporaryRoot, "verified.tar");
+      await decryptBackup(objectsFinalPath, archive, encryptionKey);
+      await run(process.env.TAR_COMMAND || "tar", ["--list", "--file", archive], true);
+    }
+    process.stdout.write("BACKUP_TRANSITION_CHECK=authenticated-archives-only\n");
+  }
+  let objectKey;
+  const datePrefix = `${timestamp.slice(0, 4)}-${timestamp.slice(4, 6)}-${timestamp.slice(6, 8)}`;
+  if (mode === "local-and-s3") {
+    const { PutObjectCommand, S3Client } = await import("@aws-sdk/client-s3");
+    const client = new S3Client({
+      endpoint: process.env.BACKUP_S3_ENDPOINT,
+      region: process.env.BACKUP_S3_REGION,
+      forcePathStyle: /^(1|true|yes|on)$/i.test(process.env.BACKUP_S3_FORCE_PATH_STYLE ?? "true"),
+      credentials: {
+        accessKeyId: process.env.BACKUP_S3_ACCESS_KEY_ID,
+        secretAccessKey: process.env.BACKUP_S3_SECRET_ACCESS_KEY,
+      },
+    });
+    const upload = (key, file, size, format) => client.send(new PutObjectCommand({
+      Bucket: process.env.BACKUP_S3_BUCKET,
+      Key: key,
+      Body: createReadStream(file),
+      ContentLength: size,
+      ContentType: "application/octet-stream",
+      Metadata: { encryption: "aes-256-gcm", format },
+    }));
+    objectKey = `postgresql/${datePrefix}/${finalName}`;
+    try {
+      await upload(objectKey, finalPath, encrypted.size, "pg-dump-custom");
+      if (objectsBytes !== null) await upload(`objects/${datePrefix}/${objectsFinalName}`, objectsFinalPath, objectsBytes, "tar");
+    } finally { client.destroy(); }
   }
 
-  const cutoff = Date.now() - retention.localRetentionHours * 60 * 60 * 1000;
-  for (const entry of await readdir(localRoot, { withFileTypes: true })) {
-    if (!entry.isFile()
-      || !/^lumina-crm-\d{8}T\d{6}Z\.(?:dump|objects\.tar)\.enc$/.test(entry.name)) continue;
-    const candidate = path.join(localRoot, entry.name);
-    if ((await stat(candidate)).mtimeMs < cutoff) await rm(candidate, { force: true });
+  const marker = path.join(staged, "BACKUP_COMPLETE");
+  await writeFile(marker, JSON.stringify({ version: 1, name: setName, databaseBytes: encrypted.size, objectsBytes }), { flag: "wx", mode: 0o600 });
+  await syncPath(marker);
+  if (protect) {
+    const protection = path.join(staged, "PROTECTED");
+    await writeFile(protection, "Keep until maintenance and recovery validation are complete.\n", { flag: "wx", mode: 0o600 });
+    await syncPath(protection);
+  }
+  await syncPath(staged);
+  await verifyBackupStorage(localRoot);
+  const retired = [];
+  let published = false;
+  try {
+    for (const set of retire) {
+      const holder = await mkdtemp(path.join(localRoot, ".lumina-crm-retired-"));
+      const moved = path.join(holder, set.name);
+      await rename(set.directory, moved);
+      retired.push({ holder, moved, original: set.directory });
+    }
+    await rename(staged, finalDirectory);
+    staged = undefined;
+    published = true;
+    await syncPath(localRoot);
+  } catch (error) {
+    for (const entry of retired.reverse()) await rename(entry.moved, entry.original);
+    if (published) await rm(finalDirectory, { recursive: true });
+    await syncPath(localRoot);
+    throw error;
+  }
+  for (const { holder } of retired) {
+    await rm(holder, { recursive: true }).catch(() => {
+      process.stderr.write(`[db:backup] could not remove retired directory ${path.basename(holder)}.\n`);
+    });
   }
   await notify("SUCCEEDED", {
+    mode,
     objectKey,
     bytes: encrypted.size,
-    objects,
+    objectsBytes,
     remoteRetentionDays: retention.remoteRetentionDays,
     localRetentionHours: retention.localRetentionHours,
   });
   process.stdout.write(
-    `[db:backup] uploaded encrypted database${objects ? " and local objects" : ""} backup (${encrypted.size} database bytes).\n`,
+    `[db:backup] persisted encrypted ${mode} backup${objectsBytes !== null ? " with local objects" : ""} (${encrypted.size} database bytes).\n`,
   );
+  process.stdout.write(`BACKUP_MODE=${mode}\n`);
   process.stdout.write(`BACKUP_FILE=${finalName}\n`);
 } catch (error) {
   await notify("FAILED", {
@@ -153,5 +214,6 @@ try {
   });
   throw error;
 } finally {
-  await rm(temporaryRoot, { recursive: true, force: true });
+  if (staged) await rm(staged, { recursive: true, force: true });
+  if (temporaryRoot) await rm(temporaryRoot, { recursive: true, force: true });
 }
