@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { checkReleaseMetadata } from "../scripts/check-release-metadata.mjs";
+import { assertDockerToolchainAlignment } from "../scripts/check-host-runtime-contract.mjs";
 
 function fixture(){const root={version:"1.2.3",dependencies:{react:"19.2.8"},devDependencies:{typescript:"5.9.3"},engines:{node:">=24 <25"}};return{packageText:JSON.stringify(root),lockText:JSON.stringify({version:root.version,packages:{"":root}}),versionSource:'export const APP_VERSION = "1.2.3";\n',readmeSource:'Current release candidate: **v1.2.3**',statusSource:'# Implementation status — v1.2.3 release candidate\n'};}
 
@@ -18,8 +19,19 @@ test("repository metadata is aligned and CI runs preflight before npm ci",async(
   const files=["package.json","package-lock.json","lib/version.ts","README.md","docs/IMPLEMENTATION_STATUS.md",".github/workflows/ci.yml"];
   const [packageText,lockText,versionSource,readmeSource,statusSource,ci]=await Promise.all(files.map(file=>readFile(new URL(`../${file}`,import.meta.url),"utf8")));
   assert.equal(checkReleaseMetadata({packageText,lockText,versionSource,readmeSource,statusSource}),JSON.parse(packageText).version);
-  assert.ok(ci.indexOf('node scripts/check-release-metadata.mjs')<ci.indexOf('npm ci --no-audit --no-fund'));
+  const preflight = ci.indexOf("node scripts/check-release-metadata.mjs && node scripts/check-host-runtime-contract.mjs");
+  assert.ok(preflight >= 0 && preflight < ci.indexOf("npm ci --no-audit --no-fund"));
   for(const command of ['test:raw','test:contracts:raw'])assert.match(JSON.parse(packageText).scripts[command],/tests\/structured-inputs.test.mjs tests\/release-metadata.test.mjs/);
+});
+
+test("the CI host preflight checks the active Docker Node image and npm archive pins", async () => {
+  const dockerfile = await readFile(new URL("../Dockerfile", import.meta.url), "utf8");
+  const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+  assert.doesNotThrow(() => assertDockerToolchainAlignment(dockerfile));
+
+  const staleArchive = dockerfile.replace(/npm_archive=npm-[\d.]+\.tgz/, "npm_archive=npm-0.0.0.tgz");
+  assert.throws(() => assertDockerToolchainAlignment(`${staleArchive}\n# ${manifest.packageManager}\n`), /HOST_DOCKER_ALIGNMENT_FAILED/);
+  assert.throws(() => assertDockerToolchainAlignment(dockerfile.replace(/NODE_IMAGE=node:[\d.]+-/, "NODE_IMAGE=node:0.0.0-")), /HOST_DOCKER_ALIGNMENT_FAILED/);
 });
 
 test("production candidates retain the complete Docker verification gate in development and CI",async()=>{
