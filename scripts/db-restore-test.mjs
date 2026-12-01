@@ -7,13 +7,21 @@ import { decryptBackup } from "./lib/backup-crypto.mjs";
 import { matchingEncryptedObjectsPath } from "./lib/backup-policy.mjs";
 
 async function resolveEncryptedPath() {
-  if (process.argv[2]) return path.resolve(process.argv[2]);
+  const inContainer = path.basename(process.argv[1] ?? "") === "container-entrypoint.mjs";
+  if (!inContainer && process.argv[2]) return path.resolve(process.argv[2]);
   const localRoot = process.env.BACKUP_LOCAL_ROOT?.trim();
   if (!localRoot || !path.isAbsolute(localRoot)) {
     throw new Error(
       "Usage: npm run db:restore:test -- <encrypted-backup-file> "
       + "or configure absolute BACKUP_LOCAL_ROOT",
     );
+  }
+  if (inContainer && process.argv[3]) {
+    const filename = process.argv[3];
+    if (!/^lumina-crm-\d{8}T\d{6}Z\.dump\.enc$/.test(filename)) {
+      throw new Error("RESTORE_TEST_BACKUP_FILENAME_INVALID");
+    }
+    return path.join(localRoot, filename);
   }
   const candidates = [];
   for (const entry of await readdir(localRoot, { withFileTypes: true })) {

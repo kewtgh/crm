@@ -97,7 +97,10 @@ jobs:
       - name: Check Bash release failure and recovery
         run: |
           bash -n deploy/production.sh
+          bash -n deploy/libexec/postgres-maintenance.sh
           bash tests/production-bash-release.test.sh
+          docker pull postgres:18.7-trixie
+          python3 tests/production-pty.test.py postgres:18.7-trixie
 
       - name: Verify email Worker dependency security
         timeout-minutes: 3

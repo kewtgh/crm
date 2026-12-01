@@ -146,6 +146,7 @@ try {
   process.stdout.write(
     `[db:backup] uploaded encrypted database${objects ? " and local objects" : ""} backup (${encrypted.size} database bytes).\n`,
   );
+  process.stdout.write(`BACKUP_FILE=${finalName}\n`);
 } catch (error) {
   await notify("FAILED", {
     error: String(error instanceof Error ? error.message : error).slice(0, 500),

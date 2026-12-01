@@ -1,4 +1,10 @@
-# Implementation status — v3.48.4 release candidate
+# Implementation status — v3.48.5 release candidate
+
+## v3.48.5 — Bash deployment and PostgreSQL maintenance
+
+The Bash release uses a terminal-safe Docker wrapper and reports build and publishing progress.
+The operator can verify the running PostgreSQL version and upgrade an existing 18.x data volume
+after verifying an encrypted backup. See the [production runbook](PRODUCTION_BASH_RELEASE.md).
 
 ## v3.48.4 — Deployment V2 retirement
 

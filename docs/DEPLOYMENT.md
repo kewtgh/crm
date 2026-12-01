@@ -1,9 +1,9 @@
-# Lumina CRM deployment and V1 host operations
+# Historical Lumina CRM V1 host operations
 
 For the Bash release entrypoint, follow [Bash production release and v3.47.0 adoption](PRODUCTION_BASH_RELEASE.md).
 The Node-based release instructions below apply to historical V1 checkouts and open V1 recovery records.
 
-Routine releases use `npm run deploy:production`: admission → target deployment preflight → Bootstrap → controller entry → the existing release/acceptance/recovery workflow.
+Historical V1 releases used npm admission, Bootstrap and the target controller.
 First installation and host maintenance separately use **full Host Preflight → operator-approved host work**.
 The [V1 stabilization audit and plan](deployment-v1-stabilization/audit-and-plan.md) records the scoped changes and evidence boundaries.
 The versioned [host contract](../deploy/libexec/host-runtime-contract.json) is authoritative.
@@ -21,7 +21,7 @@ Only the daemon data root permits `0700/0710/0711`, matching Docker's traversal 
 > supersede historical unconditional rollback/retry guidance below. [Release notes](RELEASE_V3.37.7.md).
 > Forward migrations require proven image/schema compatibility; public-edge failure can leave a healthy candidate pending acceptance.
 
-This is the only current production runbook. Documents describing host-installed PostgreSQL,
+This runbook records historical V1 host operations. Documents describing host-installed PostgreSQL,
 host Node Web/Worker processes, immutable npm release directories, or Caddy as the user-facing
 endpoint are historical v3.6-and-earlier records.
 

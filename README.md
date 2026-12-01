@@ -1,6 +1,12 @@
 # ewaya CRM
 
-Current release candidate: **v3.48.4**
+Current release candidate: **v3.48.5**
+
+## v3.48.5 — Bash deployment and PostgreSQL maintenance
+
+Production builds report live progress and use explicit noninteractive input. Administrators can
+perform a separately approved PostgreSQL 18.7 patch upgrade using the
+[production runbook](docs/PRODUCTION_BASH_RELEASE.md).
 
 ## v3.48.4 — Deployment V2 retirement
 

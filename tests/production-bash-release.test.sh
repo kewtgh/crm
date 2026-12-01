@@ -63,6 +63,28 @@ fi
 
 fixtures=$(mktemp -d)
 trap 'rm -r -- "$fixtures"' EXIT
+
+# The live-output pipeline must preserve BuildKit failure and keep raw output private.
+pipeline_exit=0
+(
+  source deploy/libexec/production-release.sh
+  die() { printf '%s\n' "$*" >&2; exit 1; }
+  git() { printf 'fixture archive'; }
+  release_command() {
+    cat >/dev/null
+    printf '#7 [verification 1/1] RUN private-fixture-token\n#7 0.1 private-fixture-token\n'
+    return 24
+  }
+  builder=fixture target=$new build_proxy= clean_env=() docker_env=()
+  log="$fixtures/build-private.log"
+  build_images
+) >"$fixtures/build-console.log" 2>&1 || pipeline_exit=$?
+[[ "$pipeline_exit" == 1 ]]
+grep -Fqx '#7 [verification 1/1]' "$fixtures/build-console.log"
+grep -Fq 'verification build failed' "$fixtures/build-console.log"
+grep -Fq 'private-fixture-token' "$fixtures/build-private.log"
+if grep -Fq 'private-fixture-token' "$fixtures/build-console.log"; then exit 1; fi
+
 prepare() {
   fixture="$fixtures/$1"
   mkdir -p "$fixture/source"

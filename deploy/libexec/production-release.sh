@@ -1,5 +1,39 @@
 # Loaded from the target commit by deploy/production.sh with the CRM locks held.
 
+# The target release owns this wrapper, including when sourced by an older entrypoint.
+# Docker may read a pipe, but must never read from the operator's terminal.
+release_command() (
+  local limit=$1 child heartbeat=
+  shift
+  set +m
+  exec 6<&0
+  if [[ -t 6 ]]; then exec 6</dev/null; fi
+  # This asynchronous child is not a group leader. setsid execs the monitor
+  # with the same PID in a session without a controlling terminal.
+  env --default-signal=INT,QUIT,HUP,TERM setsid timeout --kill-after=10s "$limit" "$@" <&6 5>&- 6<&- 7>&- 8>&- 9>&- &
+  child=$!
+  exec 6<&-
+  trap 'kill -TERM "$child" 2>/dev/null || :; wait "$child" 2>/dev/null || :; exit 130' INT
+  trap 'kill -TERM "$child" 2>/dev/null || :; wait "$child" 2>/dev/null || :; exit 143' TERM
+  trap 'kill -TERM "$child" 2>/dev/null || :; wait "$child" 2>/dev/null || :; exit 129' HUP
+  trap 'if [[ -n "$heartbeat" ]]; then kill "$heartbeat" 2>/dev/null || :; fi' EXIT
+  if [[ -n "${release_step:-}" && -e /proc/self/fd/5 ]]; then
+    (
+      while kill -0 "$child" 2>/dev/null; do
+        sleep 20 5>&-
+        kill -0 "$child" 2>/dev/null || break
+        printf 'CRM release: %s still running\n' "$release_step" >&5
+      done
+    ) </dev/null >/dev/null 2>/dev/null 7>&- 8>&- 9>&- &
+    heartbeat=$!
+  fi
+  wait "$child"
+)
+
+docker() {
+  release_command 60s "${clean_env[@]}" "${docker_env[@]}" docker "$@"
+}
+
 compose() {
   local environment=$1
   shift
@@ -18,6 +52,17 @@ durable_write() {
 }
 
 phase() { printf 'CRM release: %s\n' "$*"; }
+
+build_progress() {
+  awk '
+    /^#[0-9]+ \[[-a-z0-9]+ [0-9]+\/[0-9]+\]/ {
+      match($0, /^#[0-9]+ \[[-a-z0-9]+ [0-9]+\/[0-9]+\]/)
+      print substr($0,1,RLENGTH); fflush(); next
+    }
+    /^#[0-9]+ (DONE [0-9.]+s|CACHED|exporting to docker image format|importing to docker)$/ {
+      print; fflush()
+    }'
+}
 
 image_id() {
   local reference=$1 commit=$2 kind=${3:-}
@@ -72,22 +117,30 @@ build_images() {
       operations) options=(--provenance=false --load --tag "$target_ops") ;;
     esac
     # Build only the selected Git tree. Host state, Git config and secrets are outside this context.
-    git archive "$target" | "${clean_env[@]}" "${docker_env[@]}" "${proxy_environment[@]}" \
-      timeout 900s docker buildx build --builder "$builder" --target "$stage" \
-      --build-arg "LUMINA_VCS_REF=$target" "${proxy_arguments[@]}" "${options[@]}" - >>"$log" 2>&1 ||
+    git archive "$target" | release_step="Building $stage" release_command 900s \
+      "${clean_env[@]}" "${docker_env[@]}" "${proxy_environment[@]}" \
+      docker buildx build --progress=plain --builder "$builder" --target "$stage" \
+      --build-arg "LUMINA_VCS_REF=$target" "${proxy_arguments[@]}" "${options[@]}" - 2>&1 |
+      tee -a -- "$log" | build_progress ||
       die "$stage build failed; Web, Worker and the database were left untouched."
   done
 }
 
-isolated_node() {
-  local image=$1
-  shift
-  docker run --rm -i --pull never --network none --read-only --cap-drop ALL \
+isolated_node() (
+  local input=$1 image=$2
+  shift 2
+  local flags=()
+  case "$input" in
+    pipe) [[ -p /dev/stdin ]] || return 1; flags=(-i) ;;
+    none) exec </dev/null ;;
+    *) return 1 ;;
+  esac
+  docker run --rm "${flags[@]}" --pull never --network none --read-only --cap-drop ALL \
     --security-opt no-new-privileges --entrypoint node "$image" "$@" 2>>"$log"
-}
+)
 
 image_schema() {
-  isolated_node "$1" --input-type=module -e '
+  isolated_node none "$1" --input-type=module -e '
     import { readFileSync, readdirSync } from "node:fs";
     import { createHash } from "node:crypto";
     import { schemaEvidence } from "./scripts/lib/deployment-schema.mjs";
@@ -102,7 +155,8 @@ image_schema() {
 }
 
 database_schema() {
-  compose "$1" --profile ops run --rm --no-deps --pull never migrate schema-evidence 2>>"$log" |
+  compose "$1" --profile ops run -T --interactive=false --name lumina-crm-release-schema-evidence \
+    --rm --no-deps --pull never migrate schema-evidence </dev/null 2>>"$log" |
     sed -n 's/^SCHEMA_EVIDENCE=//p' |
     jq -cseS 'select(length == 1) | .[0] | select((.digest | test("^[0-9a-f]{64}$")) and .count >= 1)'
 }
@@ -130,15 +184,18 @@ public_readiness() {
 
 one_off() {
   local environment=$1 service=$2 limit=$3
-  "${clean_env[@]}" "${docker_env[@]}" timeout "$limit" docker compose --project-name lumina-crm \
+  shift 3
+  local options=()
+  if (($#)); then options=("$service" "$@"); fi
+  release_step="$service" release_command "$limit" "${clean_env[@]}" "${docker_env[@]}" docker compose --project-name lumina-crm \
     --env-file "$environment" -f "$source_dir/compose.production.yml" --profile ops run \
-    --name "lumina-crm-release-$service" --rm --no-deps --pull never "$service" >>"$log" 2>&1
+    -T --interactive=false --name "lumina-crm-release-$service" --rm --no-deps --pull never "$service" "${options[@]}" </dev/null >>"$log" 2>&1
 }
 
 wait_for_application() {
-  "${clean_env[@]}" "${docker_env[@]}" timeout 265s docker compose --project-name lumina-crm \
+  release_step='Waiting for Web and Worker' release_command 265s "${clean_env[@]}" "${docker_env[@]}" docker compose --project-name lumina-crm \
     --env-file "$1" -f "$source_dir/compose.production.yml" up -d \
-    --no-deps --no-build --pull never --wait --wait-timeout 240 web worker >>"$log" 2>&1
+    --no-deps --no-build --pull never --wait --wait-timeout 240 web worker </dev/null >>"$log" 2>&1
 }
 
 set_stage() {
@@ -163,6 +220,8 @@ finish_release() {
 }
 
 release() {
+  exec 5>&2
+  trap 'rc=$?; if [[ -n "${prev_env:-}" ]]; then rm -f -- "$prev_env" "${next_env:-$prev_env}"; fi; printf "CRM release: exit %d after %ds\n" "$rc" "$SECONDS" >&5' EXIT
   local previous journal='' request_id deployment_id log started
   local accepted="$state/last-success.json" compose_env="$state/compose.env"
   local prev_commit prev_image prev_ops prev_id target_image target_ops target_id target_ops_id target_version
@@ -214,6 +273,7 @@ release() {
   target_ops="${prev_ops%:*}:$target"
   target_version=$(jq -er '.version | select(test("^[0-9]+[.][0-9]+[.][0-9]+([+-][a-zA-Z0-9.+-]+)?$"))' "$source_dir/package.json")
   if [[ -z "$journal" ]]; then build_images; fi
+  phase 'Verifying imported application and operations image identities'
   target_id=$(image_id "$target_image" "$target") || die 'The target application image could not be verified.'
   target_ops_id=$(image_id "$target_ops" "$target" operations) || die 'The target operations image could not be verified.'
   if [[ -n "$journal" ]]; then
@@ -225,11 +285,11 @@ release() {
   fi
 
   prev_env=$(mktemp "$state/.previous.XXXXXX")
-  trap 'rm -f -- "$prev_env" "${next_env:-$prev_env}"' EXIT
   next_env=$(mktemp "$state/.candidate.XXXXXX")
   compose_images "$compose_env" "$prev_image" "$prev_ops" >"$prev_env"
   compose_images "$compose_env" "$target_image" "$target_ops" >"$next_env"
   configuration_digest=$(sha256sum "$prev_env"); configuration_digest=${configuration_digest%% *}
+  phase 'Checking image and PostgreSQL schema evidence'
   prior_schema=$(image_schema "$prev_id")
   target_schema=$(image_schema "$target_id")
 
@@ -309,7 +369,7 @@ release() {
   baseline=$(jq -ce '.baseline' <<<"$journal")
   phase 'Checking service readiness, job health and public HTTPS'
   health=$(jq -cn --argjson baseline "$baseline" --argjson final "$final" '{baseline:$baseline, final:$final}' |
-    isolated_node "$target_id" --input-type=module -e '
+    isolated_node pipe "$target_id" --input-type=module -e '
       import { readFileSync } from "node:fs";
       import { evaluateProductionReleaseHealth } from "./scripts/lib/production-release-health.mjs";
       console.log(JSON.stringify(evaluateProductionReleaseHealth(JSON.parse(readFileSync(0, "utf8")))));
@@ -322,7 +382,7 @@ release() {
     receipt=$(jq -c --arg ops "$target_ops" --arg acceptedAt "$(date -u +%FT%TZ)" --argjson health "$health" '
       {deploymentId, request:{requestId,mode}, previousAccepted, acceptedAt:$acceptedAt, releaseHealth:$health,
        target:{commit:.targetCommit,version:.applicationVersion,currentImage:.targetImage,operationsImage:$ops}}' <<<"$journal" |
-      isolated_node "$target_id" --input-type=module -e '
+      isolated_node pipe "$target_id" --input-type=module -e '
         import { readFileSync } from "node:fs";
         import { createAcceptedRelease } from "./scripts/lib/production-deploy-workflow.mjs";
         console.log(JSON.stringify(createAcceptedRelease(JSON.parse(readFileSync(0, "utf8")))));

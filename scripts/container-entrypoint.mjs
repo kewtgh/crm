@@ -204,7 +204,9 @@ const commands = {
 };
 
 const [command, ...unexpected] = process.argv.slice(2);
-if (!command || unexpected.length || !commands[command]) {
+const specificBackup = command === "restore-test" && unexpected.length === 1
+  && /^lumina-crm-\d{8}T\d{6}Z\.dump\.enc$/.test(unexpected[0]);
+if (!command || (unexpected.length && !specificBackup) || !Object.hasOwn(commands, command)) {
   throw new Error("LUMINA_CONTAINER_COMMAND_NOT_ALLOWED");
 }
 await loadSecretEnvironment();

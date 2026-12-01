@@ -19,10 +19,15 @@ pin=${2:-}
 case "$action" in
   update) [[ $# -le 2 ]] || die 'Usage: production.sh update [reviewed-sha]' ;;
   adopt) [[ $# == 2 && -n "$pin" ]] || die 'Usage: production.sh adopt reviewed-sha' ;;
+  postgres-upgrade) [[ $# -le 2 ]] || die 'Usage: production.sh postgres-upgrade [sha256:digest]' ;;
   resume|rollback|status) [[ $# == 1 ]] || die "Usage: production.sh $action" ;;
-  *) die 'Usage: production.sh [update [reviewed-sha] | adopt reviewed-sha | status | resume | rollback]' ;;
+  *) die 'Usage: production.sh [update | adopt | status | resume | rollback | postgres-upgrade]' ;;
 esac
-[[ -z "$pin" || "$pin" =~ ^[0-9a-f]{40}$ ]] || die 'A full Git SHA is required.'
+if [[ "$action" == postgres-upgrade ]]; then
+  [[ -z "$pin" || "$pin" =~ ^sha256:[0-9a-f]{64}$ ]] || die 'Expected an official PostgreSQL image digest.'
+else
+  [[ -z "$pin" || "$pin" =~ ^[0-9a-f]{40}$ ]] || die 'A full Git SHA is required.'
+fi
 [[ $(id -un) == lumina-crm && $EUID != 0 ]] || die 'Run as the dedicated lumina-crm user.'
 command -v jq >/dev/null || die 'Install jq on the CRM host before running this command.'
 
@@ -91,7 +96,7 @@ clean_env=(env -i "PATH=$PATH" "HOME=$account_home" LANG=C.UTF-8)
 docker_env=("DOCKER_HOST=$endpoint" "DOCKER_CONFIG=$docker_config" "BUILDX_CONFIG=$docker_config/buildx"
   "XDG_RUNTIME_DIR=$runtime_dir" "DBUS_SESSION_BUS_ADDRESS=unix:path=$runtime_dir/bus")
 docker() {
-  "${clean_env[@]}" "${docker_env[@]}" timeout 60s docker "$@"
+  "${clean_env[@]}" "${docker_env[@]}" timeout --kill-after=10s 60s docker "$@" </dev/null 7>&- 8>&- 9>&-
 }
 git() { "${clean_env[@]}" git "$@"; }
 
@@ -169,8 +174,9 @@ if [[ "$action" == update || "$action" == adopt ]]; then
     fetch_env=("GIT_CONFIG_COUNT=1" "GIT_CONFIG_KEY_0=http.proxy" "GIT_CONFIG_VALUE_0=$git_proxy")
   fi
   "${clean_env[@]}" "${fetch_env[@]}" GIT_TERMINAL_PROMPT=0 \
-    timeout 120s git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+    timeout --kill-after=10s 120s git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main </dev/null 7>&- 8>&- 9>&-
   target=$(git rev-parse --verify refs/remotes/origin/main^{commit})
+  printf 'CRM release: Git %s -> %s\n' "$head" "$target"
   [[ -z "$pin" || "$target" == "$pin" ]] || die 'origin/main differs from the reviewed SHA.'
   git merge-base --is-ancestor "$head" "$target" || die 'origin/main does not fast-forward the checkout.'
   git cat-file -e "$target:deploy/libexec/production-release.sh" ||
@@ -179,7 +185,7 @@ if [[ "$action" == update || "$action" == adopt ]]; then
   worktree_status=$(git status --porcelain)
   [[ "$(git rev-parse HEAD)" == "$target" && -z "$worktree_status" ]] ||
     die 'The target worktree changed during fast-forward.'
-else
+elif [[ "$action" != postgres-upgrade ]]; then
   target=$head
   jq -e --arg target "$target" '.entrypoint == "bash" and .targetCommit == $target' "$pending" >/dev/null ||
     die 'The pending request does not match this checkout and Bash entrypoint.'
@@ -188,4 +194,10 @@ fi
 # Execute release logic from the fixed checkout with the original lock descriptors still open.
 # shellcheck source=deploy/libexec/production-release.sh
 source "$source_dir/deploy/libexec/production-release.sh"
-release
+if [[ "$action" == postgres-upgrade ]] ||
+   { [[ "$action" == resume ]] && jq -e '.mode == "postgres-upgrade"' "$pending" >/dev/null; }; then
+  source "$source_dir/deploy/libexec/postgres-maintenance.sh"
+  postgres_maintenance
+else
+  release
+fi

@@ -1,5 +1,7 @@
 # Lumina CRM 生产部署运行手册
 
+> 以下内容适用于历史 V1 安装和恢复。当前发布与 PostgreSQL 维护命令见 [Bash 生产运行手册](PRODUCTION_BASH_RELEASE.md)。
+
 > 2026-10-26 V1 稳定化更新优先于下方历史步骤。普通发布仍为 `npm run deploy:production`，
 > 自动执行准入与发布安全检查，无需每次先升级维护程序。应用版本保持 3.44.0；V2 后续开发暂停。
 > 常规发布的只读适配检查：`npm run deploy:production:host-check -- --scope=deployment`；
