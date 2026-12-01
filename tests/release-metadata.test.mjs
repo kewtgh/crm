@@ -26,7 +26,7 @@ test("production candidates retain the complete Docker verification gate in deve
   const [packageText,docker,ci]=await Promise.all(["package.json","Dockerfile",".github/workflows/ci.yml"].map(file=>readFile(new URL(`../${file}`,import.meta.url),"utf8")));
   const command="docker build --progress=plain --target verification .";
   assert.equal(JSON.parse(packageText).scripts["release:verify"],command);
-  const start=docker.indexOf("FROM build AS verification"),end=docker.indexOf("FROM node-toolchain AS production-dependencies",start);
+  const start=docker.indexOf("FROM build AS verification"),end=docker.indexOf("\nFROM ",start);
   assert.ok(start>=0&&end>start);
   const stage=docker.slice(start,end),commands=["npm run typecheck:raw","npm run lint:raw","npm run test:contracts:raw","npm run test:deploy:raw"];
   for(let index=0;index<commands.length;index++){assert.ok(stage.includes(commands[index]),commands[index]);if(index)assert.ok(stage.indexOf(commands[index-1])<stage.indexOf(commands[index]));}

@@ -8,11 +8,36 @@ sudo -Hu lumina-crm bash /opt/lumina-crm/source/deploy/production.sh
 
 The command fast-forwards clean `main` to the fetched `origin/main` and runs the target's release code with the original CRM locks held. It runs the Docker verification stage and builds both images. The accepted operations image backs up the database before any migration. An unchanged schema can keep serving throughout the release. A schema change stops Web and Worker after the backup and keeps them stopped until the migration ledger exactly matches the new image. Then CRM verifies both running image IDs, container health, local application readiness and public HTTPS before recording acceptance.
 
-The terminal shows both Git commits, BuildKit step progress and bounded progress notices during long operations. The private CRM release log has the complete build and task output. A timeout or terminal disconnect can leave a pending request or a named one-off container. Inspect those before resuming.
+The terminal shows both Git commits, BuildKit step progress and bounded progress notices during long operations. Build failures show the phase, reason, exit code, elapsed time, attempt count and private log path. The private CRM log retains build details with URL credentials, URL queries and authorization headers masked. A timeout or terminal disconnect can leave a pending request or a named one-off container once database or application work has started. Inspect those before resuming.
 
 The v3.48.4 Bash entrypoint fast-forwards and sources the v3.48.5 release library in the same shell. The target library replaces its Docker wrapper before the first build or image-schema command.
 
 This release uses the existing CRM Rootless socket, Docker client config, named BuildKit builder, Compose project, secrets, PostgreSQL container, volumes, and accepted deployment history. Bash, Git, Docker with Compose and Buildx, curl, jq, and standard Linux tools are the host requirements. The Dockerfile supplies the application toolchain. Existing host maintenance and historical request reconciliation remain administrator operations.
+
+The Dockerfile uses the frontend bundled in the dedicated builder. Its instructions are compatible
+with the Dockerfile 1.28 frontend in BuildKit v0.34.1. This removes the separate Docker Hub request
+for `docker/dockerfile`. Resolving or retrieving the Node and PostgreSQL base images may still use
+Docker Hub.
+
+Verification, Application and Operations each have at most three attempts within the stage's
+15-minute budget, including backoff and termination grace. Qualifying transient errors from image
+resolution or npm dependency installation retry after two seconds, then five seconds. Compilation,
+tests, dependency integrity, certificate, authentication and unclassified failures stop the build.
+All attempts reuse the existing builder and run before database or application changes.
+
+The npm toolchain and both `npm ci` installs share the project's locked `lumina-crm-npm` BuildKit
+download cache. The bundled Node image supplies the initial npm executable. The build checks
+the pinned npm 12.2.3 archive against its SHA-512 checksum and installs it locally. Verification
+warms the tarballs used by the independent `--omit=dev` install.
+Complete caches can support installation while the registry is unreachable. Missing artifacts
+still require the configured registry and proxy. Docker's npm runs allow up to two retries and a
+90-second fetch timeout. The CI dependency security audit remains a separate step.
+
+The Docker build checks the three root versions for consistency and prepares a version-independent
+install layer for the current private application with no root install hooks or workspace links.
+Changes to dependency inputs, npm configuration or vendor files still invalidate the install.
+Application and Operations use the original manifest and lockfile. Download cache data stays on
+the builder and remains subject to the existing BuildKit retention policy.
 
 ## Release cleanup
 

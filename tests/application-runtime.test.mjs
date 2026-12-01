@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import { dockerDependencyInputs } from "../scripts/prepare-docker-dependencies.mjs";
 import {
   classifyWorkerProcessStderr,
   workerProcessFailure,
@@ -101,6 +102,54 @@ test("application runtime closure resolves every production entrypoint", async (
   });
   assert.ok(result.checkedModules >= 20);
   assert.equal(result.invitationModule, "readable-and-importable");
+});
+
+test("Docker install inputs reuse the dependency layer for coherent root-version-only changes", async () => {
+  const [manifest, lockfile] = await Promise.all(["package.json", "package-lock.json"].map(async file =>
+    JSON.parse(await readFile(path.join(repositoryRoot, file), "utf8"))));
+  const initial = dockerDependencyInputs(manifest, lockfile);
+  const version = "0.0.1";
+  const updatedManifest = { ...manifest, version };
+  const updatedLockfile = { ...lockfile, version, packages: { ...lockfile.packages,
+    "": { ...lockfile.packages[""], version } } };
+  assert.deepEqual(dockerDependencyInputs(updatedManifest, updatedLockfile), initial);
+  const restored = { ...initial.lockfile, version: lockfile.version,
+    packages: { ...initial.lockfile.packages, "": { ...initial.lockfile.packages[""], version: lockfile.version } } };
+  assert.deepEqual(restored, lockfile);
+  assert.deepEqual({ ...initial.manifest, version: manifest.version }, manifest);
+  assert.notDeepEqual(dockerDependencyInputs({ ...manifest, dependencies: { ...manifest.dependencies, example: "1.0.0" } }, lockfile), initial);
+  assert.throws(() => dockerDependencyInputs(updatedManifest, lockfile), /DOCKER_NPM_ROOT_METADATA_MISMATCH/);
+  assert.throws(() => dockerDependencyInputs(manifest, { ...lockfile, packages: updatedLockfile.packages }), /DOCKER_NPM_ROOT_METADATA_MISMATCH/);
+});
+
+test("Docker install-input preparation keeps the real version for root hooks and workspaces", () => {
+  const manifest = { name: "fixture", version: "1.0.0", private: true };
+  const lockfile = { name: manifest.name, version: manifest.version, packages: { "": { name: manifest.name, version: manifest.version } } };
+  for (const configuration of [{ scripts: { postinstall: "node build.cjs" } }, { workspaces: ["packages/*"] }, { private: false }]) {
+    const source = { ...manifest, ...configuration };
+    assert.deepEqual(dockerDependencyInputs(source, lockfile), { manifest: source, lockfile });
+  }
+  const linkedLockfile = { ...lockfile, packages: { ...lockfile.packages, "node_modules/linked": { link: true } } };
+  assert.equal(dockerDependencyInputs(manifest, linkedLockfile).manifest.version, manifest.version);
+});
+
+test("Docker separately installs locked development and production trees with the same download cache", async () => {
+  const dockerfile = (await readFile(path.join(repositoryRoot, "Dockerfile"), "utf8")).replaceAll("\r\n", "\n");
+  assert.match(dockerfile, /^COPY --from=dependency-inputs \/dependency-inputs\/ \.\/\s*$/m);
+  assert.match(dockerfile, /npm_archive=npm-12\.2\.3\.tgz/);
+  assert.match(dockerfile, /checksum=[a-f0-9]{128}/);
+  assert.match(dockerfile, /sha512sum -c -[\s\S]*npm install --global --offline --no-audit "\$archive"/);
+  for (const [stage, command] of [["dependencies", "npm ci --prefer-offline --no-audit"],
+    ["production-dependencies", "npm ci --omit=dev --prefer-offline --no-audit"]]) {
+    const start = dockerfile.indexOf(`FROM dependency-install-base AS ${stage}\n`);
+    assert.ok(start >= 0);
+    const block = dockerfile.slice(start, dockerfile.indexOf("\nFROM", start));
+    assert.ok(block.includes("type=cache,id=lumina-crm-npm,target=/root/.npm,sharing=locked"));
+    assert.ok(block.includes(command));
+  }
+  assert.doesNotMatch(dockerfile, /npm cache clean|strict-ssl=false/);
+  assert.match(dockerfile, /COPY --from=production-dependencies --chown=lumina:lumina \/app\/node_modules \.\/node_modules/);
+  assert.match(dockerfile, /COPY --chown=lumina:lumina package.json package-lock.json \.\//);
 });
 
 test("application runtime closure fails when the Outbox crypto dependency is absent", async (context) => {

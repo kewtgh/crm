@@ -1,4 +1,13 @@
-# Implementation status — v3.48.9 release candidate
+# Implementation status — v3.48.10 release candidate
+
+## v3.48.10 — Docker build reliability
+
+BuildKit shares one persistent npm download cache across the pinned toolchain, development
+install and independent production install. The Linux runtime images use the locked production
+tree and its native install hooks. Docker retains the actual release metadata in the application
+and Operations images. The Dockerfile uses the builder's bundled frontend. Before backup and
+migration, each stage can retry identified temporary registry failures twice within its time limit.
+The terminal shows the reason, exit code, elapsed time, attempt count and private log path.
 
 ## v3.48.9 — Backup protection and maintenance preflight
 

@@ -64,6 +64,59 @@ build_progress() {
     }'
 }
 
+redact_build_log() {
+  awk '
+    {
+      line = $0; output = ""
+      while (match(line, /[[:alpha:]][[:alnum:].+-]*:\/\/[^[:space:]"<>]+/)) {
+        offset = RSTART; size = RLENGTH
+        url = substr(line, offset, size)
+        sub(/:\/\/[^\/?#]*@/, "://[redacted]@", url)
+        sub(/\?.*$/, "?[redacted]", url)
+        output = output substr(line, 1, offset - 1) url
+        line = substr(line, offset + size)
+      }
+      line = output line
+      if (match(tolower(line), /(proxy-)?authorization:[[:space:]]*(basic|bearer)[[:space:]]+[^[:space:]",;]+/))
+        line = substr(line, 1, RSTART - 1) "Authorization: [redacted]" substr(line, RSTART + RLENGTH)
+      print line; fflush()
+    }'
+}
+
+build_failure() {
+  awk '
+    /^#[0-9]+ \[(node-toolchain|dependencies|production-dependencies) [0-9]+\/[0-9]+\] RUN / &&
+      /npm (ci|pack|install --global)([[:space:]]|$)/ { install[$1] = 1 }
+    /^#[0-9]+ [0-9.]+ npm (error|ERR!) code / && install[$1] { code[$1] = $6 }
+    /^#[0-9]+ ERROR: process / && install[$1] { failed_install = $1 }
+    /^ERROR: failed to (build|solve): / { summary = tolower($0) }
+    END {
+      npm = code[failed_install]
+      if (summary ~ /x509:|certificate (signed by unknown authority|verify failed|has expired)|tls: bad certificate/ ||
+          npm ~ /^(CERT_[A-Z_]+|SELF_SIGNED_CERT_IN_CHAIN|DEPTH_ZERO_SELF_SIGNED_CERT|UNABLE_TO_VERIFY_LEAF_SIGNATURE)$/)
+        print "stop certificate verification failed"
+      else if (summary ~ /insufficient_scope|pull access denied|unauthorized:|: (401|403|407)( |$)/ ||
+               npm ~ /^(EAUTH|ENEEDAUTH|E401|E403|E407)$/)
+        print "stop registry or proxy authorization failed"
+      else if (npm == "EINTEGRITY") print "stop npm dependency integrity check failed"
+      else if (summary ~ /process .*npm (ci|pack|install --global)( |\\)/ &&
+               npm ~ /^(EIDLETIMEOUT|ECONNRESET|ETIMEDOUT|EAI_AGAIN|E408|E429|E500|E502|E503|E504)$/)
+        print "retry npm registry " npm
+      else if (summary !~ /process / && summary ~ /failed to (resolve source metadata|fetch (anonymous |oauth )?token)|unexpected status from (head|get) request|httpreadseeker: failed open:/) {
+        if (summary ~ /tls handshake timeout/) print "retry Docker registry TLS handshake timeout"
+        else if (summary ~ /connection reset by peer|econnreset/) print "retry Docker registry connection reset"
+        else if (summary ~ /temporary (failure in name resolution|dns failure)|eai_again|server misbehaving/) print "retry Docker registry temporary DNS failure"
+        else if (summary ~ /i\/o timeout|connection timed out/) print "retry Docker registry connection timeout"
+        else if (match(summary, /: (408|429|500|502|503|504)( |$)/)) print "retry Docker registry HTTP " substr(summary, RSTART + 2, 3)
+        else if (summary ~ /too many requests/) print "retry Docker registry HTTP 429"
+        else print "stop Docker registry resolution failed"
+      } else if (summary ~ /process .*npm run build:raw/) print "stop application build failed"
+      else if (summary ~ /process .*npm run typecheck:raw/) print "stop candidate verification failed"
+      else if (failed_install != "") print "stop npm dependency installation failed"
+      else print "stop Docker build failed"
+    }'
+}
+
 image_id() {
   local reference=$1 commit=$2 kind=${3:-}
   local fields id revision managed owner image_kind
@@ -100,29 +153,68 @@ compose_images() {
     END { if (web_lines != 1 || ops_lines != 1) exit 1 }' "$1"
 }
 
+build_stage() {
+  local stage=$1 attempt started=$SECONDS attempt_started remaining delay offset status classification
+  local statuses
+  shift
+  for attempt in 1 2 3; do
+    # The 900s stage budget includes backoff and release_command's 10s termination grace.
+    remaining=$((900 - (SECONDS - started) - 10))
+    offset=$(stat -c %s -- "$log") || return 1
+    attempt_started=$SECONDS
+    phase "Building $stage (attempt $attempt/3)"
+    # Only the selected Git tree is sent. Host state, Git config and secrets are outside this context.
+    if git archive "$target" | release_step="Building $stage (attempt $attempt/3)" \
+      release_command "${remaining}s" "${clean_env[@]}" "${docker_env[@]}" "$@" 2>&1 |
+      redact_build_log | tee -a -- "$log" | build_progress; then
+      phase "$stage build finished in $((SECONDS - started))s (attempt $attempt/3)"
+      return 0
+    else
+      statuses=("${PIPESTATUS[@]}")
+    fi
+    status=${statuses[1]}
+    classification='stop build output or Git archive failed'
+    if (( statuses[2] == 0 && statuses[3] == 0 && statuses[4] == 0 &&
+          (statuses[0] == 0 || (statuses[0] == 141 && status != 0)) && status != 0 )); then
+      case "$status" in
+        124|137) classification='stop build reached its time limit or was killed' ;;
+        129|130|143) classification='stop build was interrupted' ;;
+        *) classification=$(tail -c "+$((offset + 1))" -- "$log" | build_failure) || return "$status" ;;
+      esac
+    fi
+    phase "$stage build failed (attempt $attempt/3, exit $status, $((SECONDS - attempt_started))s, stage $((SECONDS - started))s) | ${classification#* } | log $log" >&2
+    if (( status == 0 )); then status=1; fi
+    delay=$((attempt == 1 ? 2 : 5))
+    if [[ "$classification" != 'retry '* ]] || (( attempt == 3 || SECONDS - started + delay + 10 >= 900 )); then
+      phase 'Build stopped before backup, migration or application switch.' >&2
+      return "$status"
+    fi
+    phase "Retrying $stage in ${delay}s using the existing build cache."
+    sleep "$delay" || return "$?"
+    if (( SECONDS - started + 10 >= 900 )); then
+      phase "$stage exhausted its build time budget during backoff." >&2
+      return "$status"
+    fi
+  done
+}
+
 build_images() {
-  local stage
+  local stage options
   local proxy_environment=() proxy_arguments=()
   if [[ -n "$build_proxy" ]]; then
     proxy_environment=("HTTP_PROXY=$build_proxy" "HTTPS_PROXY=$build_proxy" "http_proxy=$build_proxy" "https_proxy=$build_proxy")
     proxy_arguments=(--build-arg HTTP_PROXY --build-arg HTTPS_PROXY --build-arg http_proxy --build-arg https_proxy)
   fi
-  local options
   for stage in verification application operations; do
-    phase "Building $stage"
     case "$stage" in
       verification) options=(--output type=cacheonly) ;;
       # The classic Docker image store accepts a single image on --load.
       application) options=(--provenance=false --load --tag "$target_image") ;;
       operations) options=(--provenance=false --load --tag "$target_ops") ;;
     esac
-    # Build only the selected Git tree. Host state, Git config and secrets are outside this context.
-    git archive "$target" | release_step="Building $stage" release_command 900s \
-      "${clean_env[@]}" "${docker_env[@]}" "${proxy_environment[@]}" \
+    build_stage "$stage" "${proxy_environment[@]}" \
       docker buildx build --progress=plain --builder "$builder" --target "$stage" \
-      --build-arg "LUMINA_VCS_REF=$target" "${proxy_arguments[@]}" "${options[@]}" - 2>&1 |
-      tee -a -- "$log" | build_progress ||
-      die "$stage build failed; Web, Worker and the database were left untouched."
+      --build-arg "LUMINA_VCS_REF=$target" "${proxy_arguments[@]}" "${options[@]}" - || return "$?"
   done
 }
 

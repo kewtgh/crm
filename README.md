@@ -1,8 +1,16 @@
 # ewaya CRM
 
-Current release candidate: **v3.48.9**
+Current release candidate: **v3.48.10**
 
 The [CRM UI design system](docs/CRM_UI_DESIGN_SYSTEM.md) defines the shared workspace components, tokens, and responsive verification.
+
+## v3.48.10 — Docker build reliability
+
+Development and production installs share a persistent, serialized npm download cache. Both
+use `npm ci`. A consistent root release version change can reuse their installed layers, while
+the application images still carry the real release version. The bundled Dockerfile frontend
+removes a separate image lookup. The release script retries identified transient registry failures
+within the build stage budget.
 
 ## v3.48.9 — Backup recovery points and verification fallback
 

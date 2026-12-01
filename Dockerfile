@@ -1,19 +1,45 @@
-# syntax=docker/dockerfile:1.29.0
+# Use the dedicated builder's bundled frontend. All instructions work with BuildKit v0.34.1.
 
 ARG NODE_IMAGE=node:26.13.1-trixie-slim
 ARG POSTGRES_IMAGE=postgres:18.7-trixie
 
 FROM ${NODE_IMAGE} AS node-toolchain
-RUN npm install --global npm@12.2.3
+ENV npm_config_fetch_timeout=90000 \
+    npm_config_fetch_retries=2 \
+    npm_config_fetch_retry_mintimeout=1000 \
+    npm_config_fetch_retry_maxtimeout=10000
+RUN --mount=type=cache,id=lumina-crm-npm,target=/root/.npm,sharing=locked \
+    npm_archive=npm-12.2.3.tgz \
+    && archive="/root/.npm/$npm_archive" \
+    && checksum=a2f98d4517bbe89bdca7513a88e78f43a1fd66be1730eaea81f69e18d86d46f3f75d29762e8fdaf42d4de7f8d194b2ebb2a09e9bfa268067591e96796baca7d5 \
+    && if [ -f "$archive" ]; then \
+         printf '%s  %s\n' "$checksum" "$archive" | sha512sum -c -; \
+       else \
+         staging=$(mktemp -d /root/.npm/.toolchain.XXXXXX) \
+         && trap 'rm -f -- "$staging/$npm_archive"; rmdir -- "$staging"' EXIT \
+         && npm pack --prefer-offline --pack-destination "$staging" "https://registry.npmjs.org/npm/-/$npm_archive" \
+         && printf '%s  %s\n' "$checksum" "$staging/$npm_archive" | sha512sum -c - \
+         && mv -T -- "$staging/$npm_archive" "$archive"; \
+       fi \
+    && npm install --global --offline --no-audit "$archive"
 
-FROM node-toolchain AS dependencies
+FROM ${NODE_IMAGE} AS dependency-inputs
+WORKDIR /dependency-inputs
+COPY package.json package-lock.json .npmrc ./
+COPY scripts/prepare-docker-dependencies.mjs /tmp/prepare-docker-dependencies.mjs
+RUN node /tmp/prepare-docker-dependencies.mjs
+
+FROM node-toolchain AS dependency-install-base
 WORKDIR /app
 ENV CI=true \
     NEXT_TELEMETRY_DISABLED=1
-COPY package.json package-lock.json .npmrc ./
+COPY --from=dependency-inputs /dependency-inputs/ ./
 COPY vendor/ ./vendor/
-RUN --mount=type=cache,id=lumina-crm-npm,target=/root/.npm \
-    npm ci
+
+FROM dependency-install-base AS dependencies
+RUN --mount=type=cache,id=lumina-crm-npm,target=/root/.npm,sharing=locked \
+    npm ci --prefer-offline --no-audit \
+    && rm -f node_modules/.package-lock.json
 
 FROM dependencies AS build
 WORKDIR /app
@@ -26,15 +52,11 @@ RUN npm run typecheck:raw \
     && npm run test:contracts:raw \
     && npm run test:deploy:raw
 
-FROM node-toolchain AS production-dependencies
-WORKDIR /app
-ENV CI=true \
-    NEXT_TELEMETRY_DISABLED=1
-COPY package.json package-lock.json .npmrc ./
-COPY vendor/ ./vendor/
-RUN --mount=type=cache,id=lumina-crm-npm-production,target=/root/.npm \
-    npm ci --omit=dev \
-    && npm cache clean --force
+FROM dependency-install-base AS production-dependencies
+# Run the locked production install with its native hooks. The mount holds downloads only.
+RUN --mount=type=cache,id=lumina-crm-npm,target=/root/.npm,sharing=locked \
+    npm ci --omit=dev --prefer-offline --no-audit \
+    && rm -f node_modules/.package-lock.json
 
 FROM ${NODE_IMAGE} AS application
 ARG LUMINA_VCS_REF=unknown

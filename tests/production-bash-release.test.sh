@@ -99,26 +99,109 @@ fi
 fixtures=$(mktemp -d)
 trap 'rm -r -- "$fixtures"' EXIT
 
-# The live-output pipeline must preserve BuildKit failure and keep raw output private.
-pipeline_exit=0
-(
+# Exercise the production progress, classification, exit-code and retry paths.
+build_fixture() (
+  local_fault=$1
   source deploy/libexec/production-release.sh
-  die() { printf '%s\n' "$*" >&2; exit 1; }
   git() { printf 'fixture archive'; }
+  sleep() {
+    printf '%s\n' "$1" >>"$fixture/delays"
+    SECONDS=$((SECONDS + $1))
+    if [[ "$local_fault" == budget ]]; then SECONDS=$((SECONDS + 900)); fi
+  }
+  npm_failure() {
+    printf '#7 [production-dependencies 1/1] RUN npm ci --omit=dev\n'
+    printf '#7 0.1 npm error code EIDLETIMEOUT\n#7 0.2 npm error code %s\n' "$1"
+    printf '#7 ERROR: process "/bin/sh -c npm ci --omit=dev" did not complete successfully\n'
+    printf 'ERROR: failed to build: failed to solve: process "/bin/sh -c npm ci --omit=dev" did not complete successfully\n'
+  }
   release_command() {
+    local stage limit=$1 count
+    while [[ "$1" != --target ]]; do shift; done
+    stage=$2
     cat >/dev/null
-    printf '#7 [verification 1/1] RUN private-fixture-token\n#7 0.1 private-fixture-token\n'
-    return 24
+    printf '%s %s\n' "$stage" "$limit" >>"$fixture/builds"
+    count=$(grep -c "^$stage " "$fixture/builds")
+    case "$local_fault:$stage:$count" in
+      token:verification:1|budget:verification:1)
+        printf 'ERROR: failed to build: failed to solve: failed to resolve source metadata: failed to fetch anonymous token: Get "https://auth.docker.io/token?access_token=fixture-secret": net/http: TLS handshake timeout\n'
+        return 24 ;;
+      registry:verification:1)
+        printf 'ERROR: failed to build: failed to solve: failed to fetch oauth token: lookup auth.docker.io: Temporary failure in name resolution\n'
+        return 24 ;;
+      registry:verification:2)
+        printf 'ERROR: failed to build: failed to solve: failed to copy: httpReadSeeker: failed open: unexpected status code https://registry-1.docker.io/v2/library/node/blobs/sha256:0123: 503 Service Unavailable\n'
+        return 24 ;;
+      npm:application:1) npm_failure EIDLETIMEOUT; return 26 ;;
+      exhausted:application:*) npm_failure ECONNRESET; return 26 ;;
+      integrity:application:1) npm_failure EINTEGRITY; return 28 ;;
+      compile:verification:1)
+        printf '#7 [verification 1/1] RUN private-fixture-token\n'
+        printf '#7 0.1 Failed to compile. Fetch example EIDLETIMEOUT.\n'
+        printf '#7 0.2 https://fixture-user:fixture-password@proxy.invalid/p?token=fixture-secret\n'
+        printf '#7 0.3 Proxy-Authorization: Basic fixture-credential\n'
+        printf 'ERROR: failed to build: failed to solve: process "/bin/sh -c npm run build:raw" failed\n'
+        return 29 ;;
+      test-failure:verification:1)
+        printf '#7 0.2 npm error code EIDLETIMEOUT\n'
+        printf 'ERROR: failed to build: failed to solve: process "/bin/sh -c npm run typecheck:raw && npm run test:contracts:raw" failed\n'
+        return 30 ;;
+      certificate:verification:1)
+        printf 'ERROR: failed to build: failed to solve: failed to fetch anonymous token: x509: certificate signed by unknown authority\n'
+        return 31 ;;
+      auth:verification:1)
+        printf 'ERROR: failed to build: failed to solve: failed to fetch oauth token: unexpected status from GET request: 401 Unauthorized\n'
+        return 32 ;;
+      timeout:verification:1) return 124 ;;
+    esac
   }
   builder=fixture target=$new build_proxy= clean_env=() docker_env=()
-  log="$fixtures/build-private.log"
+  target_image=application target_ops=operations log="$fixture/build-private.log"
+  touch "$log"
   build_images
-) >"$fixtures/build-console.log" 2>&1 || pipeline_exit=$?
-[[ "$pipeline_exit" == 1 ]]
-grep -Fqx '#7 [verification 1/1]' "$fixtures/build-console.log"
-grep -Fq 'verification build failed' "$fixtures/build-console.log"
-grep -Fq 'private-fixture-token' "$fixtures/build-private.log"
-if grep -Fq 'private-fixture-token' "$fixtures/build-console.log"; then exit 1; fi
+)
+
+expect_build() {
+  local expected=$2 actual=0
+  fixture="$fixtures/$1"
+  mkdir -p "$fixture"
+  build_fixture "$1" >"$fixture/build-console.log" 2>&1 || actual=$?
+  if [[ "$actual" != "$expected" || "$(cut -d' ' -f1 "$fixture/builds" | paste -sd,)" != "$3" ]]; then
+    cat "$fixture/build-console.log"
+    return 1
+  fi
+}
+
+expect_build token 0 verification,verification,application,operations
+grep -Eq 'verification build failed \(attempt 1/3, exit 24, [0-9]+s, stage [0-9]+s\).*Docker registry TLS handshake timeout.*build-private.log' "$fixture/build-console.log"
+if grep -Fq fixture-secret "$fixture/build-private.log"; then exit 1; fi
+expect_build registry 0 verification,verification,verification,application,operations
+grep -Fq 'Docker registry temporary DNS failure' "$fixture/build-console.log"
+grep -Fq 'Docker registry HTTP 503' "$fixture/build-console.log"
+[[ "$(paste -sd, "$fixture/delays")" == 2,5 ]]
+[[ "$(awk 'NR == 3 { print $2 + 0 }' "$fixture/builds")" -le 883 ]]
+expect_build npm 0 verification,application,application,operations
+grep -Fq 'npm registry EIDLETIMEOUT' "$fixture/build-console.log"
+expect_build exhausted 26 verification,application,application,application
+grep -Fq 'npm registry ECONNRESET' "$fixture/build-console.log"
+expect_build integrity 28 verification,application
+grep -Fq 'npm dependency integrity check failed' "$fixture/build-console.log"
+expect_build compile 29 verification
+grep -Fqx '#7 [verification 1/1]' "$fixture/build-console.log"
+grep -Fq 'application build failed' "$fixture/build-console.log"
+grep -Fq 'private-fixture-token' "$fixture/build-private.log"
+if grep -Fq 'private-fixture-token' "$fixture/build-console.log" ||
+   grep -Eq 'fixture-(user|password|secret|credential)' "$fixture"/build-*.log; then exit 1; fi
+expect_build test-failure 30 verification
+grep -Fq 'candidate verification failed' "$fixture/build-console.log"
+expect_build certificate 31 verification
+grep -Fq 'certificate verification failed' "$fixture/build-console.log"
+expect_build auth 32 verification
+grep -Fq 'authorization failed' "$fixture/build-console.log"
+expect_build timeout 124 verification
+grep -Fq 'build reached its time limit' "$fixture/build-console.log"
+expect_build budget 24 verification
+grep -Fq 'exhausted its build time budget' "$fixture/build-console.log"
 
 prepare() {
   fixture="$fixtures/$1"
