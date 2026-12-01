@@ -2,7 +2,7 @@
 
 import {useCallback,useEffect,useRef,useState} from "react";
 import {Download,FileSpreadsheet,RefreshCw} from "lucide-react";
-import {WorkspaceHeading} from "./workspace-heading";
+import { PageHeader } from "./workspace-heading";
 import {EmptyState} from "./data-state";
 import {useI18n} from "./i18n-provider";
 import {InlineMessage,Pagination,SearchField,StatusBadge} from "./ui";
@@ -33,7 +33,7 @@ export function ExportsPage({initialPage}:{initialPage:GeneratedJobPage}){
  useEffect(()=>{if(current)return;const timer=window.setTimeout(()=>void load(page),query?250:0);return()=>{window.clearTimeout(timer);cancelRead();};},[cancelRead,current,load,page,query]);
  useEffect(()=>{const timer=window.setInterval(()=>setNow(Date.now()),1000);return()=>window.clearInterval(timer);},[]);
  const pages=Math.max(1,Math.ceil(result.total/pageSize));
- return <div className="page-stack exports-page"><section className="page-heading-row"><div><p className="eyebrow">{t("exports.eyebrow")}</p><WorkspaceHeading>{t("exports.title")}</WorkspaceHeading><p>{t("exports.description")}</p></div><button className="secondary-button" type="button" disabled={loading} onClick={()=>void load(page)}><RefreshCw size={16}/>{t("exportRecovery.refresh")}</button></section>
+ return <div className="page-stack exports-page"><PageHeader eyebrow={t("exports.eyebrow")} title={t("exports.title")} description={t("exports.description")} actions={<button className="secondary-button" type="button" disabled={loading} onClick={()=>void load(page)}><RefreshCw size={16}/>{t("exportRecovery.refresh")}</button>}/>
   <section className="surface export-list" aria-busy={loading||!current&&!error}><div className="table-toolbar"><SearchField value={query} onChange={value=>{setQuery(value);setPage(1);}} placeholder={t("exports.search")}/><label className="compact-select"><span>{t("common.status")}</span><select value={status} onChange={event=>{setStatus(event.target.value);setPage(1);}}><option value="all">{t("common.all")}</option>{exportStatuses.map(value=><option value={value} key={value}>{t(`exports.status.${value.toLowerCase()}`)}</option>)}</select></label></div>
    {error&&<InlineMessage type="error">{error}</InlineMessage>}{(loading||!current)&&!error&&<p role="status">{t("exportRecovery.loading")}</p>}
    {result.items.length?<div className="export-job-list">{result.items.map(item=>{const effective=effectiveExportStatus(item,now),download=canDownloadExport(item,now)&&current&&!loading&&!error;return <article key={item.id}><span className="product-icon"><FileSpreadsheet size={19}/></span><div><b>{t(`exports.type.${item.type.toLowerCase()}`)}</b><small>{item.format} · {item.id.slice(0,8)} · {t("exports.requestedAt",{date:formatDate(item.createdAt,{includeTime:true})})}</small>{item.expiresAt&&<small>{t("exports.expiresAt",{date:formatDate(item.expiresAt,{includeTime:true})})}</small>}{item.errorMessage&&<small className="field-error">{t("exports.failedHelp")}</small>}</div><StatusBadge tone={tones[effective]}>{t(`exports.status.${effective.toLowerCase()}`)}</StatusBadge>{download?<a className="secondary-button" href={`/api/exports/${item.id}`}><Download size={16}/>{t("exports.download")}</a>:<button className="secondary-button" type="button" disabled>{t(effective==="EXPIRED"?"exports.status.expired":"exports.notReady")}</button>}</article>;})}</div>:!loading&&!error&&current?<EmptyState messageKey={query||status!=="all"?"exportRecovery.emptyFiltered":"exports.empty"}/>:null}

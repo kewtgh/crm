@@ -1,0 +1,57 @@
+# CRM UI 设计规范
+
+CRM 工作区统一使用 **Professional Teal**。业务页面以一条可读的标题、清晰的当前任务和容易找到的操作为起点。既有导航、品牌标识、语言、时区和业务权限由原有接口负责。
+
+## 设计令牌
+
+`app/globals.css` 的 `:root` 定义全站令牌。业务组件使用下列变量，现存别名在同一处映射。`workspace-theme.css` 提供导航空间识别色，应用在模块图标、少量标题装饰和选中状态。业务状态使用各自的语义色和明确的状态文字。
+
+| 用途 | CSS 变量 | 色值 |
+|---|---|---|
+| 主操作、悬停、浅底 | `--brand`、`--brand-hover`、`--brand-soft` | `#176B79`、`#125866`、`#EAF3F5` |
+| 侧栏、画布、表面 | `--sidebar`、`--canvas`、`--surface` | `#143540`、`#F3F6F8`、`#FFFFFF` |
+| 分隔线、需要可辨识的输入边框 | `--line`、`--control-border` | `#DDE4E8`、`#80919D` |
+| 主文字、次文字 | `--ink`、`--muted` | `#182B35`、`#5D707D` |
+| 成功、信息、警告、危险 | `--success`、`--information`、`--warning`、`--danger` | `#287A5B`、`#2563A6`、`#935E16`、`#C24141` |
+
+白色文字在主操作底色上为 6.15:1，次文字在画布上为 4.74:1，常用状态文字在配套浅底上为 4.60–5.53:1，标准输入边框与白底为 3.25:1。新增用色按其实际相邻的背景或前景检查 WCAG AA。[文字对比度](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) · [非文字对比度](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)
+
+使用既有 Inter／中文系统 sans-serif 字体栈。模块与实体标题为 26–28 px、700 字重。区块标题 18 px，子标题 16 px，正文 14 px，辅助说明 12–13 px。指标使用 26–32 px 的等宽数字，列内对齐，金额保留币种。间距以 4 px 为基础。表面和主要容器使用 12 px 圆角和细边框，默认控件使用 8 px 圆角，桌面 40 px、窄屏和粗指针 44 px。紧凑列表中的次要操作应保留可识别的焦点和可达的键盘路径。
+
+## 结构与复用
+
+| 组件或模式 | 负责的显示与交互 |
+|---|---|
+| `AppShell` 与 `.page-stack` | 侧栏、Topbar 和主内容。页面内容在可用宽度内伸展，统一使用页面容器与间距。保留现有侧栏收合和移动抽屉。 |
+| `PageHeader` | 每个模块页面的单一 H1。说明、日期、状态与操作按需显示。`WorkspaceIconContext` 通过导航注册表获得 `UiIcon`。窄屏操作自然换行。 |
+| `RecordHeader`、`ResponsiveDetailLayout`、`DetailTabs` | 具体学生、家庭、机构、联系人或任务的身份、头像、上下文与操作。详情主列和侧栏按内容与可用宽度换列。保留较长的双语名称、键盘 Tab 导航和焦点。 |
+| `SectionHeader`、`.surface`、`.data-surface` | 共享容器和区块标题，可加入有业务含义的图标或操作。相邻卡片可对齐，长内容自然增长。 |
+| 按钮、`SearchField`、原生输入与 `SearchableSelect` | 共享颜色、尺寸、间距和焦点规则。主要操作使用 `.primary-button`，配套操作使用 `.secondary-button`，危险操作保留确认和授权。图标按钮提供可访问名称。 |
+| `FilterBar`、`SearchFilterBar`、`FilterToolbar` | 字段标签与输入分层。搜索、下拉、统计和清除按可用宽度排列。沿用原有筛选参数、高级筛选草稿和分页读回。 |
+| 数据表、`MetricStrip`、分页 | 文本从可读的列起点对齐，数字和金额右对齐或成列，使用等宽数字。窄屏按业务保留已有记录行或把横向滚动限制在表容器。 |
+| `EmptyState`、`AttentionPanel`、`DataLoadError`、`InlineMessage` | 分别呈现空结果、筛选无匹配、访问受限、部分来源不可用和读取失败。数据仍在读取时显示加载反馈。失败时如仍有旧结果，保留其可见性并说明状态。 |
+| `AccessibleDrawer`、`ConfirmDialog`、`MoreActions`、`Toast` | 复用现有焦点回归、键盘操作、确认、未保存保护和提交反馈。粘附操作栏用于抽屉内的长表单，页内表单的操作紧随字段。 |
+
+标题和可读文字沿用字典。装饰图标从可访问名称中排除。选择图标时使用业务含义，例如学生、任务、提醒和财务。移动端测试覆盖换行、触控高度、键盘可达与文档溢出。空状态保留完成任务所需的解释和入口。
+
+## 样式归属
+
+| 文件 | 当前职责 |
+|---|---|
+| `app/globals.css` | 设计令牌、焦点、AppShell 基础、通用按钮和表单控件、基础表面、空状态和分页。 |
+| `app/ui-system.css` | 共享标题、详情布局、SectionHeader、指标、提醒面板与语义化布局。统一标题设计接管旧欢迎条及各模块标题的独立字号。 |
+| `app/workflow-experience.css` | 搜索筛选和行动筛选布局、常用入口与操作行。筛选对齐由共享控件高度和底部对齐提供。 |
+| `app/workspace-theme.css` | 空间识别色和选中状态。原先的标题结构、整卡渐变和按指标卡位置着色已撤除。 |
+| `app/workspace-density.css`、`app/operations-usability.css` | 业务密度、图表系列、详情或专属工具的布局。学籍修正布局归回业务样式。 |
+| `app/v200.css`、`app/v220.css`、`app/v220-quality.css`、`app/v220-operations.css`、`app/v270.css` | 保留业务列表、指标、渠道、审批、导入等仍有消费者的类。旧全局主题覆盖、统一将行内元素压成 12 px 的规则，以及行动中心自有空状态样式已移除。 |
+| `app/communications-workspace.css`、`app/approval-workspace.css` | 消息线程、通信表单与审批工作区的专属布局。 |
+
+新增共享样式写入相应来源，业务 CSS 只描述该域的结构与密度。相同表现优先复用组件和令牌。使用定位与更高选择器优先级前，先检查布局、媒体查询及已有规则。
+
+## 页面覆盖与验收
+
+页面由 `lib/navigation-destinations.ts` 发现。模块标题接入覆盖工作台、行动中心、任务、日历、客户通信、机构、联系人、学生、家庭、项目参与、升学申请、学生支持、学年升级、线索、商机、产品、合同、财务、收入、渠道佣金、增长、管理总览、渠道统计、销售业绩、报表、消费、导出、导入、数据质量、去重、清理、工作流、教务、隐私、辅助工作区、个人审批与回收、管理后台和个人设置。实体详情沿用各自的权限、数据和编辑入口。
+
+使用 Chromium 1248 的既有 `ui-system` 阶段对真实本地生产构建检查导航头部、代表性业务类型和 DOM 几何。工作台、行动中心和学生目录覆盖 1920 × 1080、1440 × 900、1366 × 768、768 px 与 390 px，以及简体中文和英文。使用独立 PostgreSQL 和虚构身份。故障、部分结果及重试可使用同一工作流的组件夹具测试，证据应标明来源。整改前后截图、私有参考和运行结果保存在 Git 忽略的 `work/browser-qa-chromium-1248/`。
+
+`npm run qa:chromium-1248` 使用 `QA_PHASE=ui-system` 选择共享组件阶段。实际路由检查使用回环地址上的生产构建与名为 `lumina_crm_ui_qa` 的独立迁移库。设置 `QA_UI_SYSTEM_REAL=examples` 检查五个视口，`destinations` 遍历导航注册表，`records` 读回虚构记录并验证只读路径。导航检查可用 `QA_UI_SYSTEM_LOCALE` 选择语言，用 `QA_UI_SYSTEM_SPACES` 指定逗号分隔的导航区，保持每个阶段可单独运行。

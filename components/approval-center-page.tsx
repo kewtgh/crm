@@ -3,7 +3,7 @@ import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from "rea
 import Link from "next/link";
 import {usePathname,useRouter,useSearchParams} from "next/navigation";
 import {BadgeCheck,FileCheck2,RefreshCw,ShieldCheck,X} from "lucide-react";
-import {WorkspaceHeading} from "./workspace-heading";
+import { PageHeader } from "./workspace-heading";
 import {AccessibleDrawer,InlineMessage,Pagination,SearchField,StatusBadge} from "./ui";
 import {useAppUser,useCapability} from "./app-user-context";
 import {useI18n} from "./i18n-provider";
@@ -34,7 +34,7 @@ export function ApprovalCenterPage({initialPage,initialQuery=approvalDefaults}:{
  const pages=Math.max(1,Math.ceil(state.data.total/query.pageSize)),selectedCurrent=selected&&state.canDecide(selected);
  const metric=(key:"pending"|"approved"|"rejected"|"expired"|"cancelled"|"failedExecution",label:string)=><div key={key}><b>{state.current?state.data.summary[key]:"—"}</b><small>{t(label)}</small></div>;
  return <div className="page-stack approval-workspace" aria-busy={state.loading||state.pending} data-approval-current={state.current}>
-  <section className="page-heading-row"><div><p className="eyebrow">{t("approval.eyebrow")}</p><WorkspaceHeading>{t(["ADMIN","SUPER_ADMIN"].includes(user.role)?"approval.title":"nav.personalApprovals")}</WorkspaceHeading><p>{t("approvalReview.description")}</p></div><button className="secondary-button" type="button" disabled={state.loading||state.pending||state.uncertain} onClick={state.refresh}><RefreshCw size={16}/>{t("approvalReview.refresh")}</button></section>
+  <PageHeader eyebrow={t("approval.eyebrow")} title={t(["ADMIN","SUPER_ADMIN"].includes(user.role)?"approval.title":"nav.personalApprovals")} description={t("approvalReview.description")} actions={<button className="secondary-button" type="button" disabled={state.loading||state.pending||state.uncertain} onClick={state.refresh}><RefreshCw size={16}/>{t("approvalReview.refresh")}</button>}/>
   <InlineMessage type="info"><ShieldCheck size={17}/>{t("approvalReview.policy")}</InlineMessage>
   <section className="surface approval-metrics" aria-label={t("approvalReview.summary")}>{metric("pending","approval.pending")}{metric("approved","approval.approved")}{metric("rejected","approval.rejected")}{metric("expired","approvalReview.status.expired")}{metric("cancelled","approvalReview.status.cancelled")}<button type="button" disabled={state.pending||state.uncertain} onClick={filterFailed}>{metric("failedExecution","approvalReview.failedActions")}</button></section>
   <p className="approval-snapshot-help">{t("approvalReview.summaryHelp")}{state.current?` · ${t("approvalReview.asOf",{date:formatDate(state.data.asOf,{includeTime:true})})}`:""}</p>

@@ -1,5 +1,5 @@
 "use client";
-import {WorkspaceHeading} from "./workspace-heading";
+import { PageHeader } from "./workspace-heading";
 
 
 import Link from "next/link";
@@ -16,7 +16,7 @@ export function NotificationCenterPage({initialItems,initialTotal}:{initialItems
   const {formatDate}=useUserPreferences();
   const {items,total,page,pageSize,error,loading,pending,load,markRead,canManage,refreshOnly,locked}=useNotifications({items:initialItems,total:initialTotal});
   return <div className="page-stack">
-    <section className="page-heading-row"><div><p className="eyebrow">{t("eyebrow.teamInbox")}</p><WorkspaceHeading>{t("nav.notifications")}</WorkspaceHeading><p>{t("notifications.description")}</p></div><button className="secondary-button" type="button" disabled={loading||pending} onClick={()=>void load(page)}><RefreshCw size={16}/>{t("notifications.refresh")}</button></section>
+    <PageHeader eyebrow={t("eyebrow.teamInbox")} title={t("nav.notifications")} description={t("notifications.description")} actions={<button className="secondary-button" type="button" disabled={loading||pending} onClick={()=>void load(page)}><RefreshCw size={16}/>{t("notifications.refresh")}</button>}/>
     {error&&<div className="table-error"><InlineMessage type="error">{error}</InlineMessage><button className="secondary-button" type="button" disabled={loading||pending} onClick={()=>void load(page)}>{t("common.retry")}</button></div>}
     {refreshOnly&&<InlineMessage type="warning">{t("notifications.refreshOnly")}</InlineMessage>}
     <section className="surface notification-center" aria-busy={loading||pending}>

@@ -13,5 +13,20 @@ export function RecordHeader({ nameZh, nameEn, context, status, primaryAction, s
 }) {
   const { locale, t } = useI18n();
   const identity = localeIdentity(locale, nameZh, nameEn);
-  return <header className="ux-record-header">{breadcrumb && <nav className="ux-record-breadcrumb" aria-label={t("workspace.breadcrumb")}>{breadcrumb}</nav>}<div className="ux-record-heading">{avatar && <span className="ux-record-avatar" aria-hidden="true">{avatar}</span>}<div className="ux-record-heading-text"><div className="ux-record-title"><h1>{identity.primary}</h1>{status}</div>{identity.alternate && <p className="ux-alternate-identity">{identity.alternate}</p>}{context && <div className="ux-record-context">{context}</div>}</div></div><div className="ux-record-actions">{primaryAction}{secondaryActions && <div className="ux-record-secondary">{secondaryActions}</div>}{moreActions}</div></header>;
+  return (
+    <header className="surface ux-record-header">
+      {breadcrumb && <nav className="ux-record-breadcrumb" aria-label={t("workspace.breadcrumb")}>{breadcrumb}</nav>}
+      <div className="ux-record-heading">
+        {avatar && <span className="ux-record-avatar" aria-hidden="true">{avatar}</span>}
+        <div className="ux-record-heading-text">
+          <div className="ux-record-title"><h1>{identity.primary}</h1>{status}</div>
+          {identity.alternate && <p className="ux-alternate-identity">{identity.alternate}</p>}
+          {context && <div className="ux-record-context">{context}</div>}
+        </div>
+      </div>
+      {(primaryAction || secondaryActions || moreActions) && <div className="ux-record-actions">
+        {primaryAction}{secondaryActions && <div className="ux-record-secondary">{secondaryActions}</div>}{moreActions}
+      </div>}
+    </header>
+  );
 }

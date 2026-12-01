@@ -1,4 +1,4 @@
-import { Archive, Copy, Download, GitBranch, Sparkles, Pencil, Plus, MessageCircle, Handshake, Lightbulb, History, Settings2, ArrowUpRight, Activity, BookOpen, Building2, CalendarDays, ChartNoAxesColumn, CircleAlert, CircleDollarSign, FileText, GraduationCap, HeartPulse, House, Layers, ListTodo, MapPin, Network, Package, ShieldCheck, Target, Upload, UserRound, Users, Zap } from "lucide-react";
+import { Archive, Copy, Download, GitBranch, Sparkles, Pencil, Plus, MessageCircle, Handshake, Lightbulb, History, Settings2, ArrowUpRight, Activity, Bell, BookOpen, Building2, CalendarDays, ChartNoAxesColumn, CircleAlert, CircleCheck, CircleDollarSign, ClipboardCheck, FileText, GraduationCap, HeartPulse, House, LayoutGrid, Layers, ListTodo, MapPin, Network, Package, ShieldCheck, Target, Upload, UserRound, Users, Zap } from "lucide-react";
 
 /** Shared semantic icon vocabulary for workspace headers, record facts and actions.
  * Use names by meaning, not by SVG shape; keep text labels on actions.
@@ -8,10 +8,10 @@ import { Archive, Copy, Download, GitBranch, Sparkles, Pencil, Plus, MessageCirc
  */
 export const uiIcons = {
   archive: Archive, copy: Copy, export: Download, workflow: GitBranch, automation: Sparkles, edit: Pencil, add: Plus, message: MessageCircle, partnership: Handshake, potential: Lightbulb, history: History, settings: Settings2, open: ArrowUpRight,
-  section: Layers, organization: Building2, person: UserRound, people: Users,
+  section: Layers, dashboard: LayoutGrid, organization: Building2, person: UserRound, people: Users,
   student: GraduationCap, family: House, program: BookOpen, application: FileText,
   target: Target, outcome: GraduationCap, support: HeartPulse, activity: Activity, metric: ChartNoAxesColumn,
-  attention: CircleAlert, finance: CircleDollarSign, governance: ShieldCheck,
+  attention: Bell, caution: CircleAlert, confirmed: CircleCheck, taskComplete: ClipboardCheck, finance: CircleDollarSign, governance: ShieldCheck,
   channel: Network, product: Package, opportunity: Target, queue: ListTodo,
   calendar: CalendarDays, import: Upload, action: Zap, location: MapPin,
 } as const;

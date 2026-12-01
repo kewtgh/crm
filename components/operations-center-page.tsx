@@ -1,5 +1,5 @@
 "use client";
-import {WorkspaceHeading} from "./workspace-heading";
+import { PageHeader } from "./workspace-heading";
 
 
 import { useState } from "react";
@@ -317,10 +317,7 @@ export function OperationsCenterPage({
     : t("operations.neverRun");
 
   return <div className="page-stack operations-center">
-    <section className="page-heading-row">
-      <div><p className="eyebrow">{t("operations.eyebrow")}</p><WorkspaceHeading>{t("operations.title")}</WorkspaceHeading><p>{t("operations.description")}</p></div>
-      <button className="secondary-button" type="button" disabled={loading} onClick={() => void refresh()}><RefreshCw className={loading ? "spin" : ""} size={17}/>{t("operations.refresh")}</button>
-    </section>
+    <PageHeader eyebrow={t("operations.eyebrow")} title={t("operations.title")} description={t("operations.description")} actions={<button className="secondary-button" type="button" disabled={loading} onClick={() => void refresh()}><RefreshCw className={loading ? "spin" : ""} size={17}/>{t("operations.refresh")}</button>}/>
     {error && <InlineMessage type="error">{error}</InlineMessage>}
 
     <nav className="operations-mobile-tabs" aria-label={t("operations.mobile.navigation")}>

@@ -1,6 +1,14 @@
 # ewaya CRM
 
-Current release candidate: **v3.48.5**
+Current release candidate: **v3.48.6**
+
+The [CRM UI design system](docs/CRM_UI_DESIGN_SYSTEM.md) defines the shared workspace components, tokens, and responsive verification.
+
+## v3.48.6 — CRM UI design system
+
+CRM workspaces share the Professional Teal theme, page headers, filters, and data states. The
+dashboard aligns its task and attention cards, Action Center aligns its priority and reset controls,
+and the student directory uses the module icon from navigation.
 
 ## v3.48.5 — Bash deployment and PostgreSQL maintenance
 

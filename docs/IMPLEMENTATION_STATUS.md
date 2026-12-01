@@ -1,4 +1,10 @@
-# Implementation status — v3.48.5 release candidate
+# Implementation status — v3.48.6 release candidate
+
+## v3.48.6 — CRM UI design system
+
+Workspace pages share Professional Teal tokens, page headers, controls, and data states. Record
+details use their own identity header. The dashboard, Action Center, and student directory have
+responsive layouts for narrow screens. See the [CRM UI design system](CRM_UI_DESIGN_SYSTEM.md).
 
 ## v3.48.5 — Bash deployment and PostgreSQL maintenance
 

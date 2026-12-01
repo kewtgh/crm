@@ -3,7 +3,7 @@
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {usePathname,useRouter,useSearchParams} from "next/navigation";
 import {Mail,Plus,RefreshCw,RotateCcw,Send} from "lucide-react";
-import {WorkspaceHeading} from "./workspace-heading";
+import { PageHeader } from "./workspace-heading";
 import {AccessibleDrawer,ConfirmDialog,InlineMessage,Pagination,SearchableSelect,SearchField,StatusBadge} from "./ui";
 import {useI18n} from "./i18n-provider";
 import {useCapability} from "./app-user-context";
@@ -75,7 +75,7 @@ export function CommunicationsInboxPage({initial,initialThread,initialView=commu
  const pages=Math.max(1,Math.ceil(state.inbox.total/view.pageSize)),filtered=Boolean(view.q||view.status!=="all"||view.purpose!=="all"||view.delivery!=="all");
  const retryOriginal=()=>void state.execute().then(applyResult);
  return <div className="page-stack communications-page" data-communication-current={state.inboxCurrent&&state.threadCurrent}>
-  <section className="page-heading-row"><div><p className="eyebrow">{t("communications.eyebrow")}</p><WorkspaceHeading>{t("communications.title")}</WorkspaceHeading><p>{t("communications.help")}</p></div>{canManage&&<button className="primary-button" type="button" disabled={state.locked} onClick={()=>{setFormError("");setOpen(true);}}><Plus size={17}/>{t("communications.new")}</button>}</section>
+  <PageHeader eyebrow={t("communications.eyebrow")} title={t("communications.title")} description={t("communications.help")} actions={canManage&&<button className="primary-button" type="button" disabled={state.locked} onClick={()=>{setFormError("");setOpen(true);}}><Plus size={17}/>{t("communications.new")}</button>}/>
   <InlineMessage type="info">{t(canManage?"communications.governance":"commsRecovery.readOnly")}</InlineMessage>
   {state.error&&!open&&<InlineMessage type={state.uncertain?"warning":"error"}>{state.uncertain?t("commsRecovery.uncertain"):state.error}</InlineMessage>}
   {state.uncertain&&!open&&<button className="primary-button communication-confirm" type="button" disabled={state.pending} onClick={retryOriginal}>{t("commsRecovery.confirmOriginal")}</button>}

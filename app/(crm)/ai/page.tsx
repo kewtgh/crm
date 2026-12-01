@@ -9,5 +9,5 @@ export const generateMetadata = () => localizedPageMetadata("meta.ai");
 export default async function Page() {
   await requireCapability("ai.review");
   const data = await listSuggestions({status:"OPEN"}).catch(() => null);
-  return <div className="page-stack"><AssistanceWorkspaceHeader active="/ai"/>{data ? <SuggestionsWorkspace initial={data}/> : <DataLoadError/>}</div>;
+  return <div className="page-stack"><AssistanceWorkspaceHeader active="/ai"/>{data ? <SuggestionsWorkspace initial={data}/> : <DataLoadError headingLevel={2}/>}</div>;
 }

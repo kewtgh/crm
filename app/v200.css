@@ -60,23 +60,12 @@
   .segmented-control button { flex:1; justify-content:center; }
 }
 
-/* WCAG text and contrast floor: legacy compact rules may not reduce functional text below 12px. */
-:root {
-  --muted:#596964;
-  --muted-2:#5f706a;
-  --green:#20694e;
-  --blue:#315fae;
-  --purple:#6345ae;
-  --amber:#8f5b19;
-  --red:#a83f3a;
-}
-:where(.app-frame,.auth-page) :is(a,button,p,span,small,b,strong,em,time,kbd,label,input,textarea,select,th,td) { font-size:12px; line-height:1.45; }
+/* Legacy presentation for narrow directory and settings layouts. */
 .nav-group > p,.sidebar-insight small,.sidebar-collapse,.sidebar-version,.auth-brand-footer { color:rgba(255,255,255,.76); opacity:1; }
 .nav-children a { color:rgba(255,255,255,.82); }
 .sidebar-collapse small { color:rgba(255,255,255,.82); opacity:1; }
 .profile-copy small,.notifications a small,.notifications time { color:var(--muted); }
 .select-trigger .placeholder { color:var(--muted); }
-.metric-card > div > b { font-size:21px; }
 .product-kpi b,.contract-kpi b { font-size:18px; }
 .consumption-kpi b,.consumption-board-metric b { font-size:19px; }
 .health-donut b { font-size:27px; }
@@ -84,7 +73,6 @@
 .allocation-summary b { font-size:1.1rem; }
 .operations-insight-card strong { font-size:24px; }
 .quick-summary b { font-size:18px; }
-:where(.app-frame,.auth-page) :is(.primary-button,.secondary-button,.danger-button,.ghost-button,.text-button) { min-height:44px; }
 
 /* Final computed-type floor for compact selectors that otherwise outrank the baseline above. */
 :where(.app-frame,.auth-page) :is(
@@ -98,14 +86,9 @@
   .product-list-row b
 ),
 :where(.app-frame,.auth-page) :is(
-  .page-heading-row > div > p:last-child,
-  .welcome-strip > div > p:last-child,
-  .empty-state p,
   .surface-heading > a,
   .surface-heading > button,
   .quick-summary > button,
-  .primary-button,
-  .secondary-button,
   .pagination-summary > span,
   .pagination-summary label,
   .pagination button,

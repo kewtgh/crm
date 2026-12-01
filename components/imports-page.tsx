@@ -1,5 +1,5 @@
 "use client";
-import {WorkspaceHeading} from "./workspace-heading";
+import { PageHeader } from "./workspace-heading";
 
 import {SafeDiagnostics} from "./safe-diagnostics";
 import {DetailTabs} from "./detail-tabs";
@@ -409,13 +409,7 @@ export function ImportsPage({
   const workspaceItems=[{key:"entities",label:"workspace.importRecords"},{key:"relationships",label:"workspace.linkRecords"},{key:"sets",label:"closure.importSets"}];
 
   return <div className="page-stack imports-page">
-    <section className="page-heading-row">
-      <div>
-        <p className="eyebrow">{t(duplicatesOnly ? "duplicates.eyebrow" : "imports.eyebrow")}</p>
-        <WorkspaceHeading>{t(duplicatesOnly ? "duplicates.title" : "imports.title")}</WorkspaceHeading>
-        <p>{t(duplicatesOnly ? "duplicates.description" : "imports.description")}</p>
-      </div>
-    </section>
+    <PageHeader eyebrow={t(duplicatesOnly ? "duplicates.eyebrow" : "imports.eyebrow")} title={t(duplicatesOnly ? "duplicates.title" : "imports.title")} description={t(duplicatesOnly ? "duplicates.description" : "imports.description")}/>
 
     {duplicatesOnly && canMerge && <section className="surface duplicate-merge-panel">
       <div className="surface-heading"><div><p className="eyebrow">{t("duplicates.controlledMerge")}</p><h2>{t("duplicates.mergePreview")}</h2><p>{t("duplicates.mergeHelp")}</p></div><SearchCheck size={21}/></div>

@@ -1,5 +1,5 @@
 "use client";
-import {WorkspaceHeading} from "./workspace-heading";
+import { PageHeader } from "./workspace-heading";
 
 import {UiIcon} from "./ui-icon";
 import {SectionHeader} from "./responsive-detail-layout";
@@ -20,7 +20,7 @@ export function StudentSuccessAnalytics({ initialFilters = {} }: { initialFilter
   const snapshotMetric = (key: "activeCases" | "attentionCases" | "atRiskCases" | "highOpenRisks" | "activeGoals" | "activeInterventions" | "recordedOutcomes"): DisplayMetric => ({ id: key, label: t(`${key.endsWith("Cases") ? "ux.support" : "successAnalytics"}.metric.${key}`), value: data!.snapshot[key], mode: "SNAPSHOT", asOf: data!.snapshot.asOf });
   const periodMetrics = (keys: readonly typeof supportPeriodKeys[number][]): DisplayMetric[] => keys.map(key => ({ id: key, label: t(`successAnalytics.period.${key}`), value: data!.period[key], mode: "PERIOD", asOf: `${data!.period.from}–${data!.period.to}` }));
   return <section className="page-stack ux-management ux-support-analytics" data-testid="success-analytics">
-    <header className="page-heading-row"><div><WorkspaceHeading>{t("successAnalytics.title")}</WorkspaceHeading><p className="field-help">{t("ux.support.purpose")}</p></div><button className="secondary-button" onClick={request.retry} disabled={request.loading}>{t("ux.management.refresh")}</button></header>
+    <PageHeader title={t("successAnalytics.title")} description={t("ux.support.purpose")} actions={<button className="secondary-button" onClick={request.retry} disabled={request.loading}>{t("ux.management.refresh")}</button>}/>
     <ManagementScope support applied={filters} onApply={setFilters} period={data?.period} asOf={data?.snapshot.asOf}/>
     {request.failure && <InlineMessage type="error">{t(request.failure === "restricted" ? "ux.management.restricted" : "success.loadFailed")} <button className="secondary-button" onClick={request.retry}>{t("common.retry")}</button>{data && <p>{t("ux.management.retainedAsOf")} {data.snapshot.asOf}</p>}</InlineMessage>}
     {!data && request.loading && <p role="status">{t("common.loading")}</p>}

@@ -1,5 +1,5 @@
 "use client";
-import {WorkspaceHeading} from "./workspace-heading";
+import { PageHeader } from "./workspace-heading";
 
 import { BilingualNameHint } from "@/components/structured-inputs";
 import { OptionInput, TagsInput, YearInput, DateInput } from "@/components/structured-inputs";
@@ -10,7 +10,6 @@ import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Download, Plus, ScanSearch, SlidersHorizontal } from "lucide-react";
 import type { ModuleConfig } from "@/lib/crm-data";
 import type { CrmMetrics, PersistentResource } from "@/lib/crm-repository";
-import { RecordHeader } from "./record-header";
 import { DataTable } from "@/components/data-table";
 import { AccessibleDrawer, InlineMessage, SearchableSelect, Toast } from "@/components/ui";
 import { useI18n } from "@/components/i18n-provider";
@@ -239,15 +238,11 @@ export function ModulePage({
 
   return <div data-inline-action={createOnly||undefined} className={`page-stack module-page ${resource==="schools"?"ux-organization-page":""}`}>
     {createOnly?<button type="button" className="secondary-button" onClick={()=>setDrawer(true)}><Plus size={16}/>{t(`${prefix}.add`)}</button>:<>
-    {resource==="schools"?<RecordHeader nameZh={t(`${prefix}.title`)} context={<p>{t(`${prefix}.description`)}</p>}
-      secondaryActions={<button className="secondary-button" type="button" onClick={()=>setExportOpen(true)}><Download size={16}/>{t("export.request")}</button>}
-      primaryAction={<button className="primary-button" type="button" onClick={()=>setDrawer(true)}><Plus size={17}/>{t(`${prefix}.add`)}</button>}/>:<><section className="page-heading-row">
-      <div><p className="eyebrow">{t(`${prefix}.eyebrow`)}</p><WorkspaceHeading>{t(`${prefix}.title`)}</WorkspaceHeading><p>{t(`${prefix}.description`)}</p></div>
-      <div className="page-actions">
+    <PageHeader eyebrow={resource==="schools" ? undefined : t(`${prefix}.eyebrow`)}
+      title={t(`${prefix}.title`)} description={t(`${prefix}.description`)} actions={<>
         <button className="secondary-button" type="button" disabled={!resource} onClick={()=>setExportOpen(true)}><Download size={16}/>{t("export.request")}</button>
         <button className="primary-button" type="button" onClick={() => setDrawer(true)} disabled={!resource}><Plus size={17}/>{t(`${prefix}.add`)}</button>
-      </div>
-    </section></>}
+      </>}/>
     <section className="quick-summary directory-summary">
       <span><b>{metrics.total}</b><small>{t("modules.allRecords")}</small></span>
       <span><b>{metrics.needsAttention}</b><small>{t("modules.needsAttention")}</small></span>

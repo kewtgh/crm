@@ -1,5 +1,5 @@
 "use client";
-import {WorkspaceHeading} from "./workspace-heading";
+import { PageHeader } from "./workspace-heading";
 
 
 import { useMemo, useState } from "react";
@@ -69,14 +69,7 @@ export function WorkspaceSettingsPage({ initial }: { initial: WorkspaceSettings 
   };
 
   return <div className="page-stack workspace-settings-page">
-    <section className="page-heading-row">
-      <div>
-        <p className="eyebrow">{t("workspaceSettings.eyebrow")}</p>
-        <WorkspaceHeading>{t("workspaceSettings.title")}</WorkspaceHeading>
-        <p>{t("workspaceSettings.description")}</p>
-      </div>
-      <StatusBadge tone="purple">{t("workspaceSettings.adminOnly")}</StatusBadge>
-    </section>
+    <PageHeader eyebrow={t("workspaceSettings.eyebrow")} title={t("workspaceSettings.title")} description={t("workspaceSettings.description")} status={<StatusBadge tone="purple">{t("workspaceSettings.adminOnly")}</StatusBadge>}/>
     <section className="quick-summary">
       <span><Building2 size={18}/><b>{settings.name}</b><small>{t("workspaceSettings.organization")}</small></span>
       <span><Clock3 size={18}/><b>{businessTimezone}</b><small>{t("workspaceSettings.businessTimezone")}</small></span>

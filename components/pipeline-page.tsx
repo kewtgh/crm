@@ -1,6 +1,6 @@
 "use client";
 import {NextActionInput} from "./next-action-input";
-import {WorkspaceHeading} from "./workspace-heading";
+import { PageHeader } from "./workspace-heading";
 
 import {RecordDeleteAction} from "./record-delete-action";
 import {ReportScopeNotice} from "./report-scope-notice";
@@ -264,18 +264,9 @@ export function PipelinePage({
   return <div data-inline-action={createOnly||undefined} className="page-stack pipeline-page">
     <ReportScopeNotice filter={initialReportFilter}/>
     {createOnly?canManage&&<button className="secondary-button" onClick={()=>setCreateOpen(true)}>{t("pipeline.new")}</button>:<>
-    <section className="page-heading-row">
-      <div>
-        <p className="eyebrow">{t("eyebrow.revenueMomentum")}</p>
-        <WorkspaceHeading>{t("pipeline.title")}</WorkspaceHeading>
-        <p>{t("pipeline.description")}</p>
-      </div>
-      <div className="page-actions">
-        {canManage&&<button className="primary-button" type="button" onClick={() => { setCreateOpen(true); setDrawerError(""); }}>
+    <PageHeader eyebrow={t("eyebrow.revenueMomentum")} title={t("pipeline.title")} description={t("pipeline.description")} actions={canManage&&<button className="primary-button" type="button" onClick={() => { setCreateOpen(true); setDrawerError(""); }}>
           <Plus size={17}/>{t("pipeline.new")}
-        </button>}
-      </div>
-    </section>
+        </button>}/>
     {error && <InlineMessage type="error">{error}</InlineMessage>}
     {initialFocus&&<InlineMessage type="info">{t("audit.opportunityFocus")} <Link href="/opportunities">{t("audit.allOpportunities")}</Link></InlineMessage>}
     {!reportScoped&&<section className="pipeline-summary">

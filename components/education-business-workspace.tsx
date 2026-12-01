@@ -1,6 +1,7 @@
 "use client";
 import {NextActionInput} from "./next-action-input";
-import {WorkspaceHeading} from "./workspace-heading";
+import { PageHeader } from "./workspace-heading";
+import { SectionHeader } from "./responsive-detail-layout";
 
 import { RecordDeleteAction } from "./record-delete-action";
 import {commercialFields} from "@/lib/channel-commercial-input";
@@ -76,8 +77,9 @@ export function EducationBusinessWorkspace({context,initialResource,embedded=fal
     }
     return String(value);
   };
+  const headerActions = <><button className="secondary-button" disabled={loading||pending} onClick={()=>void load(data?.page??1)}>{t("common.refresh")}</button>{canManage&&<button className="primary-button" disabled={pending} onClick={()=>{setError("");setEditor({record:null,token:crypto.randomUUID()});}}>{t(`business.add.${resource}`)}</button>}</>;
   return <div className="page-stack education-business-workspace">
-    <section className="page-heading-row"><div><p className="eyebrow">{t("business.eyebrow")}</p>{embedded?<h2>{t(`business.resource.${resource}`)}</h2>:<WorkspaceHeading>{t("business.title")}</WorkspaceHeading>}<p>{t("business.description")}</p></div><div className="page-actions"><button className="secondary-button" disabled={loading||pending} onClick={()=>void load(data?.page??1)}>{t("common.refresh")}</button>{canManage&&<button className="primary-button" disabled={pending} onClick={()=>{setError("");setEditor({record:null,token:crypto.randomUUID()});}}>{t(`business.add.${resource}`)}</button>}</div></section>
+    {embedded ? <SectionHeader title={t(`business.resource.${resource}`)} help={t("business.description")} action={headerActions}/> : <PageHeader eyebrow={t("business.eyebrow")} title={t("business.title")} description={t("business.description")} actions={headerActions}/> }
     {context&&!embedded&&<InlineMessage type="info"><b>{data?.labels[`${context.type}:${context.id}`]??t("common.loading")}</b> · {t("business.contextHelp")} <Link href="/education-business">{t("business.allRecords")}</Link></InlineMessage>}
     <InlineMessage type="info">{t(`business.help.${resource}`)}</InlineMessage>
     {error&&<InlineMessage type="error">{error}<button className="text-button" disabled={loading} onClick={()=>void load(data?.page??1)}>{t("common.retry")}</button></InlineMessage>}

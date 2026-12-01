@@ -3,7 +3,7 @@ import {useState} from "react";
 import Link from "next/link";
 import {usePathname,useRouter,useSearchParams} from "next/navigation";
 import {CheckCircle2,RefreshCw,ShieldAlert} from "lucide-react";
-import {WorkspaceHeading} from "./workspace-heading";
+import { PageHeader } from "./workspace-heading";
 import {SafeDiagnostics} from "./safe-diagnostics";
 import {useI18n} from "./i18n-provider";
 import {useUserPreferences} from "./user-preferences-context";
@@ -27,7 +27,7 @@ export function DataQualityPage({initialItems,initialTotal,initialTrend,initialR
  const filtered=Object.keys(qualityDefaults).some(key=>filters[key as keyof QualityFilters]!==qualityDefaults[key as keyof QualityFilters]);
  const trendMax=Math.max(1,...trend.map(point=>point.open_low+point.open_medium+point.open_high));
  return <div className="page-stack quality-page">
-  <section className="page-heading-row"><div><p className="eyebrow">{t("quality.eyebrow")}</p><WorkspaceHeading>{t("quality.title")}</WorkspaceHeading><p>{t("qualityTriage.description")}</p></div><div className="page-actions"><button type="button" className="secondary-button" disabled={state.pending||state.uncertain||state.loading} onClick={()=>void state.refresh()}><RefreshCw size={16}/>{t(state.loading?"common.loading":"qualityTriage.refresh")}</button><button type="button" className="primary-button" disabled={state.locked} onClick={()=>void state.send({operation:"run"})}><RefreshCw size={16}/>{t("quality.run")}</button></div></section>
+  <PageHeader eyebrow={t("quality.eyebrow")} title={t("quality.title")} description={t("qualityTriage.description")} actions={<><button type="button" className="secondary-button" disabled={state.pending||state.uncertain||state.loading} onClick={()=>void state.refresh()}><RefreshCw size={16}/>{t(state.loading?"common.loading":"qualityTriage.refresh")}</button><button type="button" className="primary-button" disabled={state.locked} onClick={()=>void state.send({operation:"run"})}><RefreshCw size={16}/>{t("quality.run")}</button></>}/>
   {state.readError&&<InlineMessage type="error">{state.readError}</InlineMessage>}{state.error&&<InlineMessage type="error">{state.error}</InlineMessage>}{state.refreshOnly&&<InlineMessage type="warning">{t("qualityTriage.refreshOnly")}</InlineMessage>}{state.uncertain&&<button type="button" className="secondary-button" disabled={state.pending} onClick={async()=>{if(await state.retry()){setAction(null);setResolution("");}}}>{t("business.retrySame")}</button>}
   {(state.loading||!state.current)&&!state.readError&&!state.uncertain&&<p role="status">{t("qualityTriage.loading")}</p>}
   {unavailable.length>0&&<InlineMessage type="warning">{t("qualityTriage.partial",{sources:unavailable.map(source=>t(`qualityTriage.source.${source}`)).join(" · ")})}</InlineMessage>}

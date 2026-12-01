@@ -10,6 +10,12 @@ module.exports=async({browser,base,output,report,observe})=>{
   await page.route(`${base}/api/**`,route=>{
    const url=new URL(route.request().url()),method=route.request().method(),body=route.request().postDataJSON();requests.push({path:url.pathname,query:Object.fromEntries(url.searchParams),method,body});
    if(method!=='GET'){
+    if(method==='PATCH'&&url.pathname.startsWith('/api/tasks/')){
+     const taskId=url.pathname.split('/').at(-1);
+     assert.equal(body.operation,'complete');assert.ok(body.requestKey);
+     assert.deepEqual(body.tasks,[{id:taskId,expectedRevision:1}]);
+     return route.fulfill({json:{ids:[taskId],affected:1}});
+    }
     if(failure&&!failedOnce&&url.pathname.startsWith('/api/leads')){failedOnce=true;const status=failure==='uncertain'?503:failure==='forbidden'?403:409;expectedFailures.push({url:route.request().url(),status});return route.fulfill({status,json:{error:{code:failure==='uncertain'?'SYNTHETIC_UNAVAILABLE':failure==='claimed'?'LEAD_ALREADY_CLAIMED':failure==='forbidden'?'LEAD_FORBIDDEN':'LEAD_VERSION_CONFLICT'}}});}
     return route.fulfill({json:{item:{id:id(1)}}});
    }

@@ -4,7 +4,7 @@ import Link from "next/link";
 import {useCallback,useState} from "react";
 import {usePathname,useRouter,useSearchParams} from "next/navigation";
 import {ArchiveRestore,Clock3,RefreshCw,Trash2} from "lucide-react";
-import {WorkspaceHeading} from "./workspace-heading";
+import { PageHeader } from "./workspace-heading";
 import {useI18n} from "./i18n-provider";
 import {useUserPreferences} from "./user-preferences-context";
 import {AccessibleDrawer,InlineMessage,Pagination,SearchField,Toast} from "./ui";
@@ -31,7 +31,7 @@ export function RecycleBinPage({initial,initialQuery=recycleDefaults,personal=fa
  const filtered=Boolean(query.q||query.kind!=="all"||query.retention!=="all"),pages=Math.max(1,Math.ceil(state.data.total/query.pageSize));
  const href=restored?restoredRecordHref(restored):null;
  return <div className="page-stack recovery-page">
-  <section className="page-heading-row"><div><p className="eyebrow">{t("recycle.eyebrow")}</p><WorkspaceHeading>{t(personal?"nav.personalRecycle":"recycle.title")}</WorkspaceHeading><p>{t("recovery.description")}</p></div><button type="button" className="secondary-button" disabled={state.loading||state.pending||state.uncertain} onClick={()=>void state.refresh()}><RefreshCw size={16}/>{t("recovery.refresh")}</button></section>
+  <PageHeader eyebrow={t("recycle.eyebrow")} title={t(personal?"nav.personalRecycle":"recycle.title")} description={t("recovery.description")} actions={<button type="button" className="secondary-button" disabled={state.loading||state.pending||state.uncertain} onClick={()=>void state.refresh()}><RefreshCw size={16}/>{t("recovery.refresh")}</button>}/>
   <InlineMessage type="info"><Clock3 size={17}/>{t("recovery.retentionHelp")}</InlineMessage>
   {state.readError&&<InlineMessage type="error">{state.readError}</InlineMessage>}
   {state.error&&!selected&&<InlineMessage type="error">{state.error}</InlineMessage>}

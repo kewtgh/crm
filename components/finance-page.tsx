@@ -1,5 +1,5 @@
 "use client";
-import {WorkspaceHeading} from "./workspace-heading";
+import { PageHeader } from "./workspace-heading";
 
 import {FinanceCollectionChart} from "./finance-collection-chart";
 import {useReceiptMutation} from "@/hooks/use-receipt-mutation";
@@ -167,7 +167,8 @@ export function FinancePage({ initial,initialReportFilter={},initialQuoteId,init
   const usesTradeReceipt = action?.kind==="refund" || action?.kind==="payment";
   return <div className="page-stack finance-page">
     <ReportScopeNotice filter={initialReportFilter}/>{error&&!createOpen&&!action&&<InlineMessage type="error">{error}<button className="secondary-button" type="button" onClick={()=>void reload()}>{locale==="en"?"Refresh only":"仅刷新"}</button></InlineMessage>}
-    <section className="page-heading-row"><div><p className="eyebrow">{t("finance.eyebrow")}</p><WorkspaceHeading>{t("finance.title")}</WorkspaceHeading>{canViewRevenue&&<Link className="secondary-button" href="/finance/revenue">{t("revenue.workspace")}</Link>}<Link className="secondary-button" href="/commissions">{t("commission.workspace")}</Link><p>{t("finance.description")}</p></div>{canManageQuotes&&<button className="primary-button" type="button" onClick={() => setCreateOpen((value) => quoteMutation.uncertain?true:!value)}><Plus size={17} />{t("finance.newQuote")}</button>}</section>
+    <PageHeader eyebrow={t("finance.eyebrow")} title={t("finance.title")} description={t("finance.description")}
+      actions={<>{canViewRevenue&&<Link className="secondary-button" href="/finance/revenue">{t("revenue.workspace")}</Link>}<Link className="secondary-button" href="/commissions">{t("commission.workspace")}</Link>{canManageQuotes&&<button className="primary-button" type="button" onClick={() => setCreateOpen((value) => quoteMutation.uncertain?true:!value)}><Plus size={17} />{t("finance.newQuote")}</button>}</>}/>
     <section className="quick-summary finance-risk-center" aria-label={t("finance.riskCenter")}><span><FileClock size={24}/><b>{data.risk.overdueReceivables}</b><small>{t("finance.overdueReceivables")}</small></span><span><HandCoins size={24}/><b>{data.risk.openReceivables}</b><small>{t("finance.openReceivables")}</small></span><span><RotateCcw size={24}/><b>{data.risk.pendingRefunds}</b><small>{t("finance.pendingRefunds")}</small></span><span><Scale size={24}/><b>{data.risk.reconciliationExceptions}</b><small>{t("finance.reconciliationExceptions")}</small></span></section>
     {canManageQuotes&&createOpen && <form className="surface finance-create" onSubmit={createQuote}><fieldset disabled={pending||quoteMutation.pending||quoteMutation.uncertain} className="follow-up-fields"><SectionTitle eyebrow="finance.quoteEyebrow" title="finance.createQuote" icon={BadgeDollarSign} t={t} />{initialOpportunity ? <InlineMessage type="info">
       <span>{t("finance.quoteOpportunity",{

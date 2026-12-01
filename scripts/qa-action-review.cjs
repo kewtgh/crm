@@ -77,5 +77,17 @@ module.exports = async ({ browser, base, output, report }) => {
     assert.equal(await page.locator('.metric-card[href="/approvals"]').count(), 0);
     assert.equal(await page.locator('a[href="/approvals"]').count(), 1);
     report.pages.push({ label: "dashboard-unknown-approval", status: "PASS", checks: ["unknown approval count is not rendered as zero", "list recovery entry"] });
+    await scenario("dashboard-partial", "ADMIN");
+    await page.locator(".ux-attention-panel .inline-message.warning").waitFor();
+    assert.ok(await page.locator(".ux-attention-panel article").count(), "confirmed alerts stay visible");
+    await scenario("dashboard-partial-empty", "ADMIN");
+    await page.locator(".ux-attention-panel [data-state-tone=warning]").waitFor();
+    assert.equal(await page.locator(".ux-attention-panel [data-state-tone=success]").count(), 0);
+    await shot("dashboard-attention-partial-empty", ["missing sources differ from confirmed empty", "action center reachable"]);
+    assert.ok(await page.locator('.ux-attention-panel a[href="/action-center"]').isVisible());
+    await scenario("dashboard-load-failed", "ADMIN");
+    await page.locator(".data-state[role=alert] h1").waitFor();
+    assert.equal(await page.locator(".task-focus-card,.ux-attention-panel").count(), 0);
+    await shot("dashboard-read-failure", ["read failure differs from empty dashboard", "retry action"]);
   } finally { await context.close(); }
 };

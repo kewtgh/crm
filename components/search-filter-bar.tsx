@@ -4,6 +4,18 @@ import type { ReactNode } from "react";
 import { SearchField } from "./ui";
 import { useI18n } from "./i18n-provider";
 
+export function FilterToolbar({ children, summary, actions, className = "" }: {
+  children: ReactNode;
+  summary?: ReactNode;
+  actions?: ReactNode;
+  className?: string;
+}) {
+  return <div className={`filter-toolbar ${className}`}>
+    {children}
+    {(summary || actions) && <div className="filter-toolbar-actions">{summary}{actions}</div>}
+  </div>;
+}
+
 /** Shared layout only: each owning resource retains its server-side filtering. */
 export function SearchFilterBar({value,onChange,placeholder,children,actions,onSearch,pending=false,onReset,activeCount=0}: {
   value?:string; onChange?:(value:string)=>void; placeholder?:string;

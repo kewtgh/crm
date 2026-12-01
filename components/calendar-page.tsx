@@ -5,7 +5,7 @@ import {BellRing,CalendarDays,Check,ChevronLeft,ChevronRight,Clock3,Pencil,Plus,
 import {CompletedCalendarHistory} from "./completed-calendar-history";
 import {useCapability} from "./app-user-context";
 import {completedPeriods,type CompletedPeriod} from "@/lib/calendar-history";
-import {WorkspaceHeading} from "./workspace-heading";
+import { PageHeader } from "./workspace-heading";
 import {CalendarEditor} from "./calendar-editor";
 import {DateInput} from "./structured-inputs";
 import {ConfirmDialog,InlineMessage,Pagination,Toast} from "./ui";
@@ -84,7 +84,7 @@ export function CalendarPage({initialCalendarEvents=[],initialCalendarTotal,init
  const saved=(item:CalendarRecord)=>{setEvents(current=>upsertCalendarEvent(current,item));setTotal(current=>current+1);selectDay(item.date);setDrawerOpen(false);setToast(t("calendar.saved"));const start=dateKey(month.getFullYear(),month.getMonth(),1),end=dateKey(month.getFullYear(),month.getMonth()+2,1);if(item.date<start||item.date>=end){const [y,m]=item.date.split("-").map(Number);setMonth(new Date(y,m-1,1));}};
  const completeEvent=(id:string)=>void action(events.find(item=>item.id===id),"COMPLETE");
  return <div className="page-stack calendar-page">
-  <section className="page-heading-row"><div><p className="eyebrow">{t("calendar.eyebrow")}</p><WorkspaceHeading>{t("calendar.title")}</WorkspaceHeading><p>{t("calendar.description")}</p></div><div className="page-actions"><button className="secondary-button" type="button" disabled={locked} onClick={()=>{setMonth(new Date(year,currentMonth-1,1));selectDay(today);}}>{t("calendar.today")}</button>{persistent&&<button className="secondary-button" type="button" disabled={locked||refreshing} onClick={()=>void refresh()}><RefreshCw size={16}/>{t(refreshing?"common.loading":"calendarRecovery.refresh")}</button>}{canManage&&<button className="primary-button" type="button" disabled={locked} onClick={openSchedule}><Plus size={17}/>{t("calendar.new")}</button>}</div></section>
+  <PageHeader eyebrow={t("calendar.eyebrow")} title={t("calendar.title")} description={t("calendar.description")} actions={<><button className="secondary-button" type="button" disabled={locked} onClick={()=>{setMonth(new Date(year,currentMonth-1,1));selectDay(today);}}>{t("calendar.today")}</button>{persistent&&<button className="secondary-button" type="button" disabled={locked||refreshing} onClick={()=>void refresh()}><RefreshCw size={16}/>{t(refreshing?"common.loading":"calendarRecovery.refresh")}</button>}{canManage&&<button className="primary-button" type="button" disabled={locked} onClick={openSchedule}><Plus size={17}/>{t("calendar.new")}</button>}</>}/>
   <p className="field-help">{t("calendarRecovery.scope",{from:monthTitle(month,locale),to:monthTitle(nextMonth,locale)})}</p>
   {focusUnavailable&&<InlineMessage type="info">{t("calendarHistory.focusUnavailable")}</InlineMessage>}
   {readError&&<InlineMessage type="error">{readError} {t("calendarRecovery.readStale")}</InlineMessage>}{refreshing&&<p role="status">{t("common.loading")}</p>}

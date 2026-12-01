@@ -10,7 +10,7 @@ import {presentApiError} from "@/lib/api-error-presenter";
 import {useAppUser,useCapability} from "./app-user-context";
 import {useI18n} from "./i18n-provider";
 import {useUserPreferences} from "./user-preferences-context";
-import {WorkspaceHeading} from "./workspace-heading";
+import { PageHeader } from "./workspace-heading";
 import {AccessibleDrawer,InlineMessage,Pagination,SearchableSelect,StatusBadge} from "./ui";
 export function PrivacyRequestsWorkspace({initial,initialView}:{initial:PrivacyPage|null;initialView?:PrivacyView}){
  const {t,locale}=useI18n(),{formatDate}=useUserPreferences(),user=useAppUser(),canManage=useCapability("privacyRequests.manage"),state=usePrivacyWorkspace(initial,initialView),latest=useRemoteSearch();
@@ -32,7 +32,7 @@ export function PrivacyRequestsWorkspace({initial,initialView}:{initial:PrivacyP
  const locked=state.locked||!state.current,secondReviewer=reviewing&&(reviewing.type==='EXPORT'||reviewing.type==='DELETION')&&reviewing.status==='WAITING_APPROVAL'&&reviewing.assignedTo===user.id&&nextStatus==='FULFILLED';
  const error=state.error?presentApiError(state.error,t,'privacyRequests.failed').message:'';
  return <div className="page-stack privacy-workspace">
-  <section className="page-heading-row"><div><p className="eyebrow">{t('privacyRequests.eyebrow')}</p><WorkspaceHeading>{t('privacyRequests.title')}</WorkspaceHeading><p>{t('privacyFlow.scope')}</p></div><button type="button" className="secondary-button" disabled={state.locked||state.loading} onClick={()=>void state.refresh()}><RefreshCw size={16}/>{t('common.refresh')}</button></section>
+  <PageHeader eyebrow={t('privacyRequests.eyebrow')} title={t('privacyRequests.title')} description={t('privacyFlow.scope')} actions={<button type="button" className="secondary-button" disabled={state.locked||state.loading} onClick={()=>void state.refresh()}><RefreshCw size={16}/>{t('common.refresh')}</button>}/>
   <InlineMessage type="info">{t('privacyRequests.identityHelp')}</InlineMessage>
   {state.accepted&&<InlineMessage type="success">{t(state.accepted.status==='EXECUTING'?'privacyFlow.queued':'privacyFlow.accepted')}</InlineMessage>}
   {state.failed&&!state.uncertain&&<InlineMessage type="warning">{t(state.accepted?'privacyFlow.savedRefreshFailed':'privacyFlow.readFailed')}</InlineMessage>}

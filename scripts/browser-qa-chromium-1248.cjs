@@ -425,7 +425,15 @@ async function main(){
     }else if(env.QA_SCOPE==="structured-inputs"){
       await require("./qa-structured-inputs.cjs")({browser,base,output,report,observe});
     }else if(env.QA_SCOPE==="ui-system"){
-      await require("./qa-ui-system.cjs")({browser,base,output,report,observe});
+      const suite=require("./qa-ui-system.cjs");
+      if(env.QA_UI_SYSTEM_REAL){
+        const database=new URL(env.SYSTEM_DATABASE_URL), origin=new URL(base);
+        const loopback=["127.0.0.1","localhost","[::1]"];
+        if(!loopback.includes(origin.hostname)||!loopback.includes(database.hostname)||database.pathname!=="/lumina_crm_ui_qa")throw new Error("UI route QA requires the local app and its disposable loopback database");
+        await suite.routes({browser,base,output,report,observe,mode:env.QA_UI_SYSTEM_REAL,query:qaQuery,workspace:env.CRM_WORKSPACE_ID,identity:async(role,label)=>{
+          const created=await createIdentity(role,label);identities.push(created);return created;
+        }});
+      }else await suite({browser,base,output,report,observe});
     }else if(env.QA_SCOPE==="customer-operations"){
       await require("./qa-customer-operations.cjs")({browser,base,output,report,observe});
     }else if(env.QA_SCOPE==="public"){

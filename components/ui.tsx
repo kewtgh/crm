@@ -26,7 +26,7 @@ function restoreModalFocus(previous:HTMLElement|null){queueMicrotask(()=>{const 
 import { useI18n } from "./i18n-provider";
 
 export function StatusBadge({ tone = "gray", children }: { tone?: string; children: React.ReactNode }) {
-  return <span className={`status-badge ${tone}`}><i />{children}</span>;
+  return <span className={`status-badge ${tone}`}><i aria-hidden="true"/>{children}</span>;
 }
 
 export function ProgressBar({ value, label }: { value: number; label?: string }) {
@@ -44,7 +44,7 @@ export function SearchField({ value, onChange, placeholder, compact = false }: {
   const { t } = useI18n();
   return (
     <label className={`search-field ${compact ? "compact" : ""}`}>
-      <Search size={17} />
+      <Search size={17} aria-hidden="true"/>
       <input value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} aria-label={placeholder} />
       {value && <button type="button" onClick={() => onChange("")} aria-label={t("common.clearSearch")}><X size={15} /></button>}
     </label>
@@ -81,7 +81,7 @@ export function Pagination({
           </select>
         </label>}
       </div>
-      <div className="pagination-pages">
+      {totalPages > 1 && <div className="pagination-pages">
         <button type="button" onClick={() => onPage(page - 1)} disabled={page <= 1} aria-label={t("common.previousPage")}><ChevronLeft size={16} /></button>
         {pages.map((value, index) => (
           <span key={value} className="page-number-wrap">
@@ -90,7 +90,7 @@ export function Pagination({
           </span>
         ))}
         <button type="button" onClick={() => onPage(page + 1)} disabled={page >= totalPages} aria-label={t("common.nextPage")}><ChevronRight size={16} /></button>
-      </div>
+      </div>}
     </nav>
   );
 }
