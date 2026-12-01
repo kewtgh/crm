@@ -21,6 +21,7 @@ const forbiddenSecretKeys = new Set([
   "RESTORE_EXPECTED_CLUSTER",
   "BACKUP_TRANSITION_LOCAL_ONLY",
   "BACKUP_PROTECT_SET",
+  "BACKUP_PROTECTION_REQUEST",
 ]);
 
 async function loadSecretEnvironment() {
@@ -194,6 +195,9 @@ const commands = {
     ], "BACKUP");
     await runModule("./db-backup.mjs");
   },
+  "backup-state": async () => {
+    await runModule("./db-backup-state.mjs");
+  },
   "restore-test": async () => {
     requireDatabaseRole("RESTORE_DATABASE_ADMIN_URL", "postgres");
     rejectPresent([
@@ -209,7 +213,8 @@ const commands = {
 const [command, ...unexpected] = process.argv.slice(2);
 const specificBackup = command === "restore-test" && unexpected.length === 1
   && /^lumina-crm-\d{8}T\d{6}Z\.dump\.enc$/.test(unexpected[0]);
-if (!command || (unexpected.length && !specificBackup) || !Object.hasOwn(commands, command)) {
+const backupState = command === "backup-state" && unexpected.length === 1 && ["check", "reconcile"].includes(unexpected[0]);
+if (!command || (command === "backup-state" ? !backupState : unexpected.length && !specificBackup) || !Object.hasOwn(commands, command)) {
   throw new Error("LUMINA_CONTAINER_COMMAND_NOT_ALLOWED");
 }
 await loadSecretEnvironment();

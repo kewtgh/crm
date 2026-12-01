@@ -142,6 +142,9 @@ postgres_repair() {
       postgres_writes_stopped || die 'Writes or conflicting sessions are still active. Keep the pending request.'
       [[ "$(postgres_snapshot "$id")" == "$(jq -cS '.snapshot' <<<"$journal")" ]] ||
         die 'Database evidence has changed since the pre-repair backup. Keep the pending request.'
+      if [[ "$stage" != restore-after ]]; then
+        postgres_backup_preflight 1 check || die 'Backup capacity cannot finish the pending repair. Keep the request and its protection.'
+      fi
     fi
   else
     report=$(postgres_collation_report "$id") || die 'Collation evidence unavailable. Use postgres-collation-check.'
@@ -154,7 +157,7 @@ postgres_repair() {
       die 'The inventory requires administrator review. Repair has not changed PostgreSQL.'
     running_images_match "$envfile" "$app" "$app_id" || die 'The accepted application is not healthy.'
     postgres_schema_matches || die 'The running database does not match the accepted migration ledger.'
-    postgres_disk_gate || die 'PostgreSQL and backup volume free space could not be verified.'
+    postgres_backup_preflight 2 || die 'Collation repair requires two protected backup slots. No services were stopped.'
     captured=$(postgres_snapshot "$id")
     journal=$(jq -cn --arg request "$(cat /proc/sys/kernel/random/uuid)" --arg head "$head" \
       --arg id "$id" --arg image "${identity%%|*}" --arg volume "$volume" --arg log "$log" --argjson original "$captured" '
@@ -170,8 +173,8 @@ postgres_repair() {
     postgres_backup || die 'Pre-repair encrypted backup failed. Use resume to recover the unchanged service.'
     postgres_original_matches && postgres_writes_stopped && [[ "$(postgres_snapshot "$id")" == "$snapshot" ]] ||
       die 'The database changed during the pre-repair backup.'
-    journal=$(jq -ce --arg before "$backup" --argjson snapshot "$snapshot" '
-      .beforeBackup=$before | .snapshot=$snapshot' <<<"$journal")
+    journal=$(jq -ce --arg before "$backup" --arg set "$backup_set_id" --argjson snapshot "$snapshot" '
+      .beforeBackup=$before | .beforeBackupId=$set | .snapshot=$snapshot' <<<"$journal")
     set_stage template-indexes
     stage=template-indexes
   fi
@@ -205,7 +208,7 @@ postgres_repair() {
       phase 'Creating a new encrypted post-repair backup'
       postgres_backup && [[ "$backup" != "$(jq -r '.beforeBackup' <<<"$journal")" ]] ||
         die 'A distinct encrypted post-repair backup was not verified.'
-      journal=$(jq -ce --arg after "$backup" '.afterBackup=$after' <<<"$journal")
+      journal=$(jq -ce --arg after "$backup" --arg set "$backup_set_id" '.afterBackup=$after | .afterBackupId=$set' <<<"$journal")
       set_stage restore-after ;&
     restore-after)
       backup=$(jq -er '.afterBackup | select(test("^lumina-crm-[0-9]{8}T[0-9]{6}Z\\.dump\\.enc$"))' <<<"$journal")
@@ -219,6 +222,7 @@ postgres_repair() {
       postgres_original_matches && postgres_start_application ||
         die 'Service read-back failed. Inspect the pending request and use resume.'
       postgres_finish SUCCESS
+      backup_control reconcile 0 0 || phase 'Backup protection reconciliation needs review. The completed repair is archived.'
       phase 'Collation repair, both restore tests and accepted application health verified.' ;;
     *) die 'Unrecognized collation repair stage. Keep the request pending for review.' ;;
   esac

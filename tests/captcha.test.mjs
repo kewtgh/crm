@@ -9,7 +9,7 @@ import {
   verifyAltchaPayload,
 } from "../lib/altcha-captcha.ts";
 import { verifyCaptchaProof } from "../lib/captcha.ts";
-import { fallbackFromTurnstile } from "../lib/captcha-types.ts";
+import { fallbackFromTurnstile, TURNSTILE_WAIT_MS } from "../lib/captcha-types.ts";
 import { verifyTurnstileToken } from "../lib/turnstile.ts";
 import { POST as verifyCaptchaRoute } from "../app/api/captcha/verify/route.ts";
 
@@ -120,7 +120,8 @@ test("rejects stale Turnstile proofs when administrators enforce ALTCHA", async 
   });
 });
 
-test("maps Turnstile script failures and seven-second load timeout to ALTCHA", () => {
+test("maps Turnstile script failures and the five-second load timeout to ALTCHA", () => {
+  assert.equal(TURNSTILE_WAIT_MS, 5_000);
   assert.deepEqual(fallbackFromTurnstile("script_error"), {
     provider: "altcha",
     fallbackReason: "script_load_failed",
@@ -129,6 +130,17 @@ test("maps Turnstile script failures and seven-second load timeout to ALTCHA", (
     provider: "altcha",
     fallbackReason: "load_timeout",
   });
+});
+
+test("uses the five-second provider window for Siteverify and fails closed on timeout", async (t) => {
+  const timeout = t.mock.method(AbortSignal, "timeout", () => AbortSignal.abort(new DOMException("Timed out", "TimeoutError")));
+  const result = await verifyCaptchaProof({ provider: "turnstile", token: "turnstile-token" }, request(), "staff_login", {
+    turnstileEnabled: true,
+    turnstileFetch: async (_url, options) => options.signal.throwIfAborted(),
+  });
+  assert.equal(timeout.mock.calls[0].arguments[0], 5_000);
+  assert.equal(result.ok, false);
+  assert.equal(result.fallbackReason, "service_unavailable");
 });
 
 test("accepts and then atomically consumes a self-hosted ALTCHA proof", async () => {

@@ -51,14 +51,67 @@ selects the oldest eligible set, prioritizing expired sets. Age alone never evic
 last three sets. A short-lived staging or retirement directory can remain after interruption.
 Review those hidden directories with the deployment lock held before manually cleaning them.
 
-`PROTECTED` sets count toward the cap. A one-time transition or PostgreSQL maintenance backup
-is protected automatically. If protection fills all three slots, the next backup fails before
-dumping. Under the deployment lock, after the request is terminal and the required restore has
-passed, remove `PROTECTED` from a specific set to make it eligible for rotation, or archive the
-entire set to an approved recovery location when it must remain protected. Never copy over the
-only verified recovery copy. Old flat `.dump.enc` and paired `.objects.tar.enc` files remain
-eligible for restore. Rotation has no completion metadata for those legacy files, so keep them
-on the old volume or inventory and archive them manually. They are outside the three managed slots.
+`PROTECTED` sets count toward the cap. The backup tool associates new maintenance protections
+with the exact request and set ID. The old v3.48.8 marker is recognized only with a unique,
+matching and verified archive. Unrecognized markers and sets with incomplete evidence stay protected.
+
+| Recovery point | When it becomes eligible for rotation |
+| --- | --- |
+| One-time Local-only transition | The release was accepted and archived, and a newer complete backup has full restore evidence for this installation. |
+| Before Collation repair | The repair is archived as successful, and its exact, fully restored post-repair backup is still present. |
+| After Collation repair | A newer complete backup has full restore evidence for the same cluster, database and volume. |
+| Before PostgreSQL upgrade | A complete backup taken after the successful upgrade was fully restored on the current server version by `backup-verify`. Restoring the pre-upgrade backup again does not release it. |
+
+The release, PostgreSQL maintenance and explicit verification commands reconcile protection under
+the existing shared locks. They record the governing request and replacement proof in the backup
+manifest and private logs. Only eligible protection markers are removed. Normal complete-set
+rotation handles any subsequent removal. Failed and pending operations retain protection.
+
+Use `backup-status` for read-only counts, available storage, exact set names and protection reasons.
+It also lists flat `.dump.enc` files that are outside automatic rotation because they lack completion
+metadata. Keep the associated `.objects.tar.enc` files with them. After approved recovery review,
+archive these legacy files as complete pairs and verify decryption and restore at the destination.
+
+After a PostgreSQL upgrade, create a new backup and pass its exact `BACKUP_FILE` to `backup-verify`.
+The routine restore timer still runs full restore tests. The explicit command records the proof
+used to release the pre-upgrade recovery point.
+
+```bash
+crm_release() { sudo -Hu lumina-crm bash /opt/lumina-crm/source/deploy/production.sh "$@"; }
+crm_release backup-status
+sudo systemctl start lumina-crm-backup.service
+read -r -p 'Exact BACKUP_FILE from the completed post-upgrade backup: ' backup_file
+crm_release backup-verify "$backup_file"
+crm_release backup-status
+```
+
+## Updating from v3.48.8 with protected backups
+
+Check `status` and reconcile any pending request using the accepted version. Keep the current
+backup mode, encryption key, volume, and accepted image references. Use the normal pinned update
+after the reviewed candidate is available on `origin/main`.
+
+```bash
+crm_release() { sudo -Hu lumina-crm bash /opt/lumina-crm/source/deploy/production.sh "$@"; }
+crm_release status
+read -r -p 'Reviewed release SHA on origin/main: ' release_sha
+[[ "$release_sha" =~ ^[a-f0-9]{40}$ ]] && crm_release update "$release_sha"
+```
+
+The update verifies candidate Operations and the live schema, reconciles eligible historic markers,
+and rechecks one backup slot before calling the accepted v3.48.8 backup program. The accepted
+image must still complete its regular encrypted backup before migration or service switching. The
+earlier `LUMINA_LOCAL_BACKUP_TRANSITION_SHA` exception is unnecessary for this upgrade.
+
+`BACKUP_RETENTION_SLOTS_PROTECTED` means the release stopped while the current application was
+still serving. Inspect the `BACKUP_CAPACITY` report and the matching private request archives.
+With ambiguous evidence, leave the markers intact. If recovery review identifies an older terminal
+set that can be released, preserve the whole set in a separately authorized archival location,
+verify the copy by checksum and exact full restore, and document the request, exact filename and
+replacement recovery evidence. Only with no pending request, all three existing locks held in
+their normal order, and that review complete may an administrator explicitly release that one
+marker. Keep the latest required pre-upgrade point protected. Retry the same pinned update so that
+the accepted backup gate runs again.
 
 ## First deployment from the upload-required Operations image
 
@@ -99,8 +152,7 @@ normal updates use the newly accepted Operations image. Start the backup timer a
 For a cluster with known collation drift, run `postgres-collation-check` then explicitly authorize
 `postgres-collation-repair` using the [maintenance runbook](PRODUCTION_BASH_RELEASE.md#postgresql-collation-and-187-maintenance).
 The repair still validates both exact encrypted backups by restoring to temporary databases. After
-the maintenance request is terminal, inventory the protected transition/pre-repair/post-repair
-sets and release or archive approved protection to make a slot. Run the full restore-test service
+the maintenance request is terminal, check the protection and capacity report. Run the full restore-test service
 and start the restore timer once it passes. Then follow the reviewed PostgreSQL 18.7 upgrade
 procedure, which requires its own successful exact backup and full restore before replacement.
 

@@ -7,6 +7,7 @@ export const APPLICATION_RUNTIME_ENTRYPOINTS = [
   "scripts/bootstrap-admin.mjs",
   "scripts/container-entrypoint.mjs",
   "scripts/db-backup.mjs",
+  "scripts/db-backup-state.mjs",
   "scripts/db-bootstrap.mjs",
   "scripts/db-migrate.mjs",
   "scripts/deployment-schema-evidence.mjs",

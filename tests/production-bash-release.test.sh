@@ -51,13 +51,22 @@ if [[ ${1:-} == --run ]]; then
     printf 'build\n' >>"$events"
     [[ "$fault" != build ]] || die 'Injected build failure'
   }
+  release_backup_capacity() {
+    grep -Fqx "LUMINA_OPS_IMAGE=lumina-crm-ops:$new" "$1" || return 1
+    if [[ "$fault" == backup-capacity ]]; then
+      printf '%s\n' 'BACKUP_CAPACITY={"status":"BLOCKED","code":"BACKUP_RETENTION_SLOTS_PROTECTED"}'
+      return 1
+    fi
+  }
   one_off() {
     printf '%s\n' "$2" >>"$events"
     [[ "$fault" != "$2" ]] || return 1
     if [[ "$2" == backup && "${backup_transition:-}" == 1 ]]; then
       grep -Fqx "LUMINA_OPS_IMAGE=lumina-crm-ops:$new" "$1" || return 1
       if [[ "$fault" != backup-evidence ]]; then
+        [[ "$backup_request" == "$request_id" ]] || return 1
         printf '%s\n' 'BACKUP_MODE=local' 'BACKUP_TRANSITION_CHECK=authenticated-archives-only' \
+          'BACKUP_SET_ID=11111111-1111-4111-8111-111111111111' \
           'BACKUP_FILE=lumina-crm-20261001T000000Z.dump.enc' >>"$log"
       fi
     elif [[ "$2" == backup ]]; then
@@ -141,6 +150,13 @@ accepted "$old"
 prepare backup
 expect 1 update backup
 events build,migration-verify,backup
+[[ ! -e "$fixture/request.json" ]]
+accepted "$old"
+
+prepare legacy-full-backup-volume
+expect 1 update backup-capacity
+events build,migration-verify
+grep -Fq BACKUP_RETENTION_SLOTS_PROTECTED "$fixture/test-output"
 [[ ! -e "$fixture/request.json" ]]
 accepted "$old"
 

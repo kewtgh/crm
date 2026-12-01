@@ -583,7 +583,7 @@ Docker prune. Neither path changes the authoritative application result when cac
 | `database-bootstrap.env` | PostgreSQL administrator plus five role passwords |
 | `migration.env` | `crm_migrator` only |
 | `bootstrap-admin.env` | `crm_system` plus one-shot CRM admin input |
-| `backup.env` | read-only `crm_backup`, encryption/off-host credentials |
+| `backup.env` | read-only `crm_backup`, encryption key, and upload credentials in remote mode |
 | `restore.env` | restore administrator plus encryption key |
 | Cloudflare Tunnel | tunnel credential file managed by `cloudflared` |
 | Caddy | no shared authentication secret; configured public Host only |
@@ -1011,10 +1011,10 @@ mandatory release condition without treating queue degradation as a transport fa
 
 ## Backup, object storage, reboot, and diagnosis
 
-See `docs/BACKUP_RESTORE.md`. Backup uses `crm_backup`, custom-format pg_dump, and AES-256-GCM before
-local persistence/upload. Local-object mode also encrypts an archive of the external objects
-volume. Runtime and backup S3 bucket/account/prefix authorization must be independent. Remote
-lifecycle is provider-managed. Images/releases never contain or delete object bytes.
+See `docs/BACKUP_RESTORE.md`. Backup uses `crm_backup`, custom-format pg_dump, and AES-256-GCM
+before local persistence. Local-object mode also encrypts an archive of the external objects
+volume. `local-and-s3` adds provider-managed off-host storage with authorization separate from
+runtime storage. Images and releases retain their existing object-storage boundary.
 
 PostgreSQL, Web, and Worker use `restart: unless-stopped`. The linger-enabled rootless Docker user
 service restores them after reboot; Web and Worker wait for PostgreSQL health, and Worker refuses

@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "./i18n-provider";
-import type { CaptchaAction, TurnstileFailureEvent } from "@/lib/captcha-types";
+import { TURNSTILE_WAIT_MS, type CaptchaAction, type TurnstileFailureEvent } from "@/lib/captcha-types";
 
 type TurnstileApi = {
   render: (container: HTMLElement, options: Record<string, unknown>) => string;
@@ -50,7 +50,7 @@ export function TurnstileWidget({
       onToken("");
       onFailure?.(event);
     };
-    const loadTimeout = window.setTimeout(() => fail("load_timeout"), 7_000);
+    const loadTimeout = window.setTimeout(() => fail("load_timeout"), TURNSTILE_WAIT_MS);
     const render = () => {
       if (cancelled || failed || !containerRef.current || !window.turnstile || widgetRef.current) return;
       try {

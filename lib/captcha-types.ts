@@ -1,3 +1,5 @@
+export const TURNSTILE_WAIT_MS = 5_000;
+
 export const captchaActions = ["staff_login", "password_recovery"] as const;
 export type CaptchaAction = (typeof captchaActions)[number];
 

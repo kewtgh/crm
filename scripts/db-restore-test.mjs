@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import pg from "pg";
 import { decryptBackup } from "./lib/backup-crypto.mjs";
-import { matchingEncryptedObjectsPath, resolveBackupFile, verifyBackupStorage } from "./lib/backup-policy.mjs";
+import { completedBackupSet, matchingEncryptedObjectsPath, resolveBackupFile, verifyBackupStorage } from "./lib/backup-policy.mjs";
 
 async function resolveEncryptedPath() {
   const inContainer = path.basename(process.argv[1] ?? "") === "container-entrypoint.mjs";
@@ -21,6 +21,10 @@ async function resolveEncryptedPath() {
 }
 
 const encryptedPath = await resolveEncryptedPath();
+const filename = path.basename(encryptedPath);
+const directory = path.dirname(encryptedPath);
+const managed = path.basename(directory) === filename.slice(0, -".dump.enc".length);
+const backupIdentity = managed ? (await completedBackupSet(directory)).identity : null;
 const adminUrl = process.env.RESTORE_DATABASE_ADMIN_URL?.trim()
   || process.env.DATABASE_ADMIN_URL?.trim();
 if (!adminUrl) throw new Error("RESTORE_DATABASE_ADMIN_URL_OR_DATABASE_ADMIN_URL_REQUIRED");
@@ -110,6 +114,10 @@ try {
   }
   await admin.query(`drop database if exists "${databaseName}"`);
   restoreDatabaseCreated = false;
+  if (backupIdentity) {
+    if ((await completedBackupSet(directory)).identity !== backupIdentity) throw new Error("RESTORE_BACKUP_IDENTITY_CHANGED");
+    process.stdout.write(`BACKUP_RESTORE_RECEIPT=${JSON.stringify({ file: filename, identity: backupIdentity })}\n`);
+  }
   process.stdout.write(
     `[db:restore:test] verified encrypted database backup in ${databaseName}`
     + `${verifyLocalObjects ? " and its matching local-object archive" : ""}.\n`,

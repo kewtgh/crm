@@ -1,4 +1,12 @@
-# Implementation status — v3.48.8 release candidate
+# Implementation status — v3.48.9 release candidate
+
+## v3.48.9 — Backup protection and maintenance preflight
+
+Backup protection is reconciled from completed requests and exact restore evidence while holding
+the shared release locks. The PostgreSQL preflight checks one upgrade or two Collation repair
+slots before quiescing the app. The [backup runbook](BACKUP_RESTORE.md) covers v3.48.8 adoption.
+The noninteractive Turnstile and Siteverify wait is five seconds, with interactive challenges
+continuing under the provider's interaction timeout.
 
 ## v3.48.8 — Local encrypted backups
 

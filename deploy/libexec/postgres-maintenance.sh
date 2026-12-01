@@ -67,22 +67,117 @@ postgres_schema_matches() {
   expected=$(image_schema "$app_id") && actual=$(database_schema "$envfile") && [[ "$actual" == "$expected" ]]
 }
 
+postgres_data_volume() {
+  compose "$envfile" config --format json 2>>"$log" | jq -er '
+    select(.services.postgres.environment.PGDATA == "/var/lib/postgresql/18/docker")
+    | (.services.postgres.volumes[] | select(.type == "volume" and .target == "/var/lib/postgresql") | .source) as $mount
+    | .volumes[$mount] | select(.external == true) | .name | select(test("^[a-zA-Z0-9_.-]+$"))'
+}
+
 postgres_disk_gate() {
-  local backups mount free database_bytes
+  local slots=${1:-1} backups mount free database_bytes
   backups=$(compose "$envfile" --profile ops config --format json 2>>"$log" | jq -er '
     (.services.backup.volumes[] | select(.type=="volume" and .target=="/var/lib/lumina-crm/backups").source) as $backup
     | .volumes[$backup] | select(.external==true).name | select(test("^[a-zA-Z0-9_.-]+$"))') || return 1
   database_bytes=$(postgres_sql "$id" "SELECT sum(pg_database_size(oid))::bigint FROM pg_database
     WHERE datname IN ('lumina_crm','postgres','template0','template1')" lumina_crm ro) || return 1
   [[ "$database_bytes" =~ ^[1-9][0-9]{0,16}$ ]] || return 1
-  for mount in "$volume" "$backups"; do
-    mount=$(docker volume inspect --format '{{.Mountpoint}}' "$mount" 2>>"$log") || return 1
-    [[ "$mount" == /var/lib/lumina-crm/docker/volumes/*/_data && -d "$mount" &&
-      "$(realpath -e -- "$mount")" == "$mount" ]] || return 1
-    free=$(df -B1 --output=avail -- "$mount" 2>>"$log" | awk 'NR==2 {print $1}') || return 1
-    [[ "$free" =~ ^[0-9]{1,17}$ ]] && (( free >= 1073741824 + 4 * database_bytes )) || return 1
-  done
+  mount=$(docker volume inspect --format '{{.Mountpoint}}' "$volume" 2>>"$log") || return 1
+  [[ "$mount" == /var/lib/lumina-crm/docker/volumes/*/_data && -d "$mount" &&
+    "$(realpath -e -- "$mount")" == "$mount" ]] || return 1
+  free=$(df -B1 --output=avail -- "$mount" 2>>"$log" | awk 'NR==2 {print $1}') || return 1
+  [[ "$free" =~ ^[0-9]{1,17}$ ]] && (( free >= 1073741824 + 4 * database_bytes )) || return 1
+  # The Operations check measures the filesystem from inside the mounted backup service.
+  backup_minimum_bytes=$((1073741824 + 4 * database_bytes * slots))
   backup_volume=$backups
+}
+
+postgres_backup_context() {
+  postgres_sql "$id" "SELECT jsonb_build_object('cluster',(pg_control_system()).system_identifier::text,
+    'database',(SELECT oid::text FROM pg_database WHERE datname=current_database()),
+    'serverVersion',current_setting('server_version_num')::integer)" lumina_crm ro |
+    jq -ceS --arg volume "$volume" 'select(.cluster and .database and .serverVersion) | .volume=$volume'
+}
+
+backup_evidence_records() {
+  local file name terminal summary
+  for file in "$state"/request-*.json "$state"/backup-restore-*.json; do
+    name=${file##*/}
+    [[ "$name" =~ ^request-([0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}|[a-f0-9-]{36})\.json$ ||
+       "$name" =~ ^backup-restore-[a-f0-9-]{36}\.json$ ]] || continue
+    [[ -e "$file" || -L "$file" ]] || continue
+    if [[ ! -f "$file" || -L "$file" || ! -O "$file" ]]; then printf '%s\n' '{"unavailable":true}'; continue; fi
+    if [[ "$name" == backup-restore-* ]]; then
+      jq -ce --arg name "$name" '{name:$name,restore:{protocol,verificationId,result,file,identity,cluster,database,volume,serverVersion,verifiedAt}}' "$file" 2>>"$log" ||
+        printf '%s\n' '{"unavailable":true}'
+      continue
+    fi
+    terminal=null
+    if [[ "$name" =~ ^request-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}\.json$ ]]; then
+      summary="$state/${name#request-}"
+      if [[ -f "$summary" && ! -L "$summary" && -O "$summary" ]]; then
+        terminal=$(jq -ce '{mode,stage,result,applicationAccepted,finalizationComplete,requestArchived,
+          deploymentId,requestId,targetCommit,targetOpsId,finishedAt}' "$summary" 2>>"$log") || terminal=null
+      fi
+    fi
+    jq -ce --arg name "$name" --argjson terminal "$terminal" '{name:$name, terminal:$terminal,
+      request: ({entrypoint,mode,stage,result,requestId,deploymentId,completedAt,volume,targetCommit,acceptedCommit,targetOpsId,
+        beforeBackup,beforeBackupId,afterBackup,afterBackupId,backup,backupId,preReleaseBackup,
+        original:(.original|{cluster,database}),snapshot:(.snapshot|{cluster,database})})}' "$file" 2>>"$log" ||
+      printf '%s\n' '{"unavailable":true}'
+  done
+}
+
+backup_control() (
+  local operation=$1 slots=$2 minimum=$3 context evidence pending_request=false offset output report rc=0
+  context=$(postgres_backup_context) || {
+    printf '%s\n' 'BACKUP_CAPACITY={"status":"BLOCKED","code":"BACKUP_MAINTENANCE_CONTEXT_UNVERIFIED"}'
+    return 1
+  }
+  [[ ! -e "$pending" && ! -L "$pending" ]] || pending_request=true
+  evidence=$(mktemp "$state/.backup-evidence.XXXXXX") || return 1
+  trap 'rm -f -- "$evidence"' EXIT
+  backup_evidence_records | jq -cs --argjson context "$context" --argjson slots "$slots" --arg minimum "$minimum" \
+    --argjson pending "$pending_request" '{context:$context,requiredSlots:$slots,minimumBytes:$minimum,
+      pending:$pending,evidenceUnavailable:any(.[]; .unavailable),
+      archives:map(select(.request)),restores:map(select(.restore))}' >"$evidence" || return 1
+  chmod 0444 "$evidence" || return 1
+  offset=$(stat -c %s -- "$log") || return 1
+  backup_evidence=$evidence one_off "$envfile" backup 60s backup-state "$operation" || rc=$?
+  output=$(tail -c "+$((offset + 1))" -- "$log") || return 1
+  report=$(sed -n 's/^BACKUP_CAPACITY=//p' <<<"$output" |
+    jq -ces 'select(length==1) | .[0] | select(.status=="READY" or .status=="BLOCKED")') || {
+    printf '%s\n' 'BACKUP_CAPACITY={"status":"BLOCKED","code":"BACKUP_STORAGE_NOT_READY"}'
+    return 1
+  }
+  sed -n '/^BACKUP_PROTECTION_RELEASED=/p' <<<"$output"
+  printf 'BACKUP_CAPACITY=%s\n' "$report"
+  [[ "$rc" == 0 && "$(jq -r .status <<<"$report")" == READY ]]
+)
+
+postgres_backup_preflight() {
+  local slots=$1 mode=${2:-prepare}
+  if ! postgres_disk_gate "$slots"; then
+    printf '%s\n' 'BACKUP_CAPACITY={"status":"BLOCKED","code":"BACKUP_STORAGE_OR_DATABASE_SPACE_UNVERIFIED"}'
+    return 1
+  fi
+  if [[ "$mode" == prepare ]]; then backup_control reconcile "$slots" "$backup_minimum_bytes" || return 1; fi
+  backup_control check "$slots" "$backup_minimum_bytes"
+}
+
+postgres_record_restore() {
+  local file=$1 before after offset evidence verification
+  before=$(postgres_backup_context) || return 1
+  offset=$(stat -c %s -- "$log") || return 1
+  postgres_restore_backup "$file" || return 1
+  after=$(postgres_backup_context) && [[ "$before" == "$after" ]] || return 1
+  evidence=$(tail -c "+$((offset + 1))" -- "$log" | sed -n 's/^BACKUP_RESTORE_RECEIPT=//p' |
+    jq -ces --arg file "$file" 'select(length == 1) | .[0] | select(.file==$file and (.identity | test("^[a-f0-9]{64}$")))') || return 1
+  verification=$(cat /proc/sys/kernel/random/uuid) || return 1
+  evidence=$(jq -ce --argjson context "$before" --arg id "$verification" --arg at "$(date -u +%FT%TZ)" '
+    . + $context + {protocol:1,verificationId:$id,result:"FULL_RESTORE_VERIFIED",verifiedAt:$at}' <<<"$evidence") || return 1
+  durable_write "$state/backup-restore-$verification.json" "$evidence"
+  printf 'BACKUP_RESTORE_VERIFIED=%s\n' "$evidence"
 }
 
 postgres_existing_backup() {
@@ -101,12 +196,15 @@ postgres_existing_backup() {
 }
 
 postgres_backup() {
-  local offset
+  local offset request output
+  request=$(jq -er '.requestId | select(test("^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$"))' <<<"$journal") || return 1
   offset=$(stat -c %s -- "$log") || return 1
-  backup_protected=1 one_off "$envfile" backup 3600s || return 1
-  backup=$(tail -c "+$((offset + 1))" -- "$log" |
-    sed -n 's/^BACKUP_FILE=\(lumina-crm-[0-9]\{8\}T[0-9]\{6\}Z\.dump\.enc\)$/\1/p') || return 1
-  [[ "$backup" =~ ^lumina-crm-[0-9]{8}T[0-9]{6}Z\.dump\.enc$ ]]
+  backup_protected=1 backup_request=$request one_off "$envfile" backup 3600s || return 1
+  output=$(tail -c "+$((offset + 1))" -- "$log") || return 1
+  backup=$(sed -n 's/^BACKUP_FILE=\(lumina-crm-[0-9]\{8\}T[0-9]\{6\}Z\.dump\.enc\)$/\1/p' <<<"$output") || return 1
+  backup_set_id=$(sed -n 's/^BACKUP_SET_ID=\([a-f0-9-]\{36\}\)$/\1/p' <<<"$output") || return 1
+  [[ "$backup" =~ ^lumina-crm-[0-9]{8}T[0-9]{6}Z\.dump\.enc$ &&
+    "$backup_set_id" =~ ^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$ ]]
 }
 
 postgres_restore_backup() {
@@ -189,6 +287,8 @@ postgres_upgrade_quiesce() {
   phase 'Creating and restoring the exact encrypted pre-upgrade backup'
   upgrade_failure=backup
   postgres_backup || return 1
+  journal=$(jq -ce --arg file "$backup" --arg set "$backup_set_id" '.backup=$file | .backupId=$set' <<<"$journal") || return 1
+  durable_write "$pending" "$journal" || return 1
   upgrade_failure=restore
   postgres_restore_backup "$backup" || return 1
   upgrade_failure=identity
@@ -206,7 +306,7 @@ postgres_maintenance() {
   local envfile="$state/compose.env" accepted="$state/last-success.json"
   local log id identity volume old_id new_id version previous app app_id ops commit backup snapshot captured reference progress journal
   local original upgrade_failure live_locale candidate_locale mode
-  local backup_volume
+  local backup_volume backup_set_id backup_minimum_bytes
   exec 5>&2
   if [[ "$action" == postgres-collation-check ]]; then
     local report
@@ -235,17 +335,24 @@ postgres_maintenance() {
     die 'The accepted Compose environment changed.'
   id=$(postgres_container "$envfile") || die 'The existing CRM PostgreSQL service was not found.'
   identity=$(postgres_identity "$id")
-  volume=$(compose "$envfile" config --format json 2>>"$log" | jq -er '
-    select(.services.postgres.environment.PGDATA == "/var/lib/postgresql/18/docker")
-    | (.services.postgres.volumes[] | select(.type == "volume" and .target == "/var/lib/postgresql") | .source) as $mount
-    | .volumes[$mount] | select(.external == true) | .name | select(test("^[a-zA-Z0-9_.-]+$"))')
+  volume=$(postgres_data_volume)
   [[ "$identity" == *"|running|healthy|volume:$volume" ]] || die 'The existing PostgreSQL service or its volume needs administrator recovery.'
   version=$(postgres_sql "$id" 'SHOW server_version_num')
   [[ "$version" =~ ^18[0-9]{4}$ ]] || die 'The live CRM database must be on PostgreSQL major version 18.'
   phase "Live PostgreSQL server_version_num $version"
   postgres_conflicts_clear || die 'Database maintenance, backup, restore, or a temporary database needs reconciliation.'
-  if [[ "$action" != resume ]]; then
+  if [[ "$action" != resume && "$action" != backup-status ]]; then
     [[ ! -e "$pending" && ! -L "$pending" ]] || die 'A request is pending. Inspect status before continuing.'
+  fi
+  if [[ "$action" == backup-status ]]; then
+    backup_control check 0 0 || die 'Could not inspect backup capacity and protection.'
+    return
+  fi
+  if [[ "$action" == backup-verify ]]; then
+    running_images_match "$envfile" "$app" "$app_id" && postgres_schema_matches || die 'The accepted application or migration ledger is unavailable.'
+    postgres_record_restore "$pin" || die 'Exact full restore evidence was not recorded. Protection remains in place.'
+    backup_control reconcile 0 0 || die 'Restore proof was recorded. Backup protection still needs review.'
+    return
   fi
   mode=postgres-upgrade
   if [[ "$action" == resume ]]; then mode=$(jq -er '.mode' "$pending")
@@ -284,7 +391,7 @@ postgres_maintenance() {
     [[ "$pin" =~ ^sha256:[0-9a-f]{64}$ ]] || die 'Supply the reviewed Docker Official postgres:18.7-trixie digest.'
     running_images_match "$envfile" "$app" "$app_id" || die 'The accepted application is not healthy.'
     postgres_schema_matches || die 'The running database does not match the accepted migration ledger.'
-    postgres_disk_gate || die 'PostgreSQL and backup volume free space could not be verified.'
+    postgres_backup_preflight 1 || die 'PostgreSQL upgrade backup capacity failed. No services were stopped.'
     postgres_existing_backup || die 'Create an encrypted backup with the existing backup unit before scheduling the upgrade.'
     postgres_template_probe "$id" || die 'template1 could not be cloned and cleaned up. No services were stopped.'
     old_id=${identity%%|*}
@@ -313,6 +420,7 @@ postgres_maintenance() {
        acceptedCommit:$commit,oldContainer:$id,oldImage:$old,newImage:$new,volume:$volume,logPath:$log,original:$original}')
     postgres_original_matches && running_images_match "$envfile" "$app" "$app_id" ||
       die 'The original database or accepted application changed during preflight. No services were stopped.'
+    postgres_backup_preflight 1 check || die 'PostgreSQL upgrade backup capacity changed. No services were stopped.'
     durable_write "$pending" "$journal"
     phase 'Stopping Web and Worker writes before the encrypted backup'
     if ! postgres_upgrade_quiesce; then

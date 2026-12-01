@@ -68,6 +68,7 @@ COPY --chown=lumina:lumina \
     scripts/bootstrap-admin.mjs \
     scripts/container-entrypoint.mjs \
     scripts/db-backup.mjs \
+    scripts/db-backup-state.mjs \
     scripts/db-bootstrap.mjs \
     scripts/db-migrate.mjs \
     scripts/deployment-schema-evidence.mjs \
@@ -90,6 +91,7 @@ COPY --chown=lumina:lumina \
 COPY --chown=lumina:lumina \
     scripts/lib/backup-crypto.mjs \
     scripts/lib/backup-policy.mjs \
+    scripts/lib/backup-protection.mjs \
     scripts/lib/bounded-concurrency.mjs \
     scripts/lib/delivery-webhook.mjs \
     scripts/lib/deployment-runtime.mjs \

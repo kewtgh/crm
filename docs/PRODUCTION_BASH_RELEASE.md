@@ -108,7 +108,10 @@ sudo -Hu lumina-crm bash /opt/lumina-crm/source/deploy/production.sh status
 
 For an upload-required accepted Operations image, follow the
 [one-time local backup transition](BACKUP_RESTORE.md#first-deployment-from-the-upload-required-operations-image)
-before starting database maintenance. Exact encrypted recovery tests still apply in local mode.
+before starting database maintenance. For an already accepted v3.48.8 installation with protected
+sets, follow the [v3.48.8 update and recovery procedure](BACKUP_RESTORE.md#updating-from-v3488-with-protected-backups).
+Local mode requires a full persisted encrypted set. `local-and-s3` also requires successful remote
+upload. Maintenance verifies a full temporary-database restore in either mode.
 
 Install these commands through a normal application release before scheduling database maintenance.
 Use a clean, accepted checkout. If `status` shows an earlier request, reconcile it using the
@@ -137,8 +140,8 @@ line with protocol version 1. Exit 0 means `HEALTHY`. Exit 2 means an inventory 
 failure. A normally nonconnectable `template0` with a NULL recorded version is expected.
 
 After reviewing the inventory, explicitly approve a window for a report of `REPAIRABLE`. Confirm
-object-store upload is available and no external clients or jobs will write to the cluster during
-the window. For `REVIEW_REQUIRED` or `UNKNOWN`, stop and review the catalog evidence with the database
+that no external clients or jobs will write to the cluster during the window. For `REVIEW_REQUIRED`
+or `UNKNOWN`, stop and review the catalog evidence with the database
 administrator. Partitions, materialized views, collatable stored expressions, abnormal indexes and
 non-index dependents of stale explicit collations can require object-specific work.
 
@@ -148,13 +151,17 @@ crm_release postgres-collation-check
 crm_release status
 ```
 
-Repair stops Web and Worker, uploads an encrypted backup, rebuilds indexes and checks constraints
+Before stopping Web and Worker, repair checks two protected backup slots and measures available
+space at the mounted backup filesystem. Upgrade requires one slot. Approval and the final capacity
+check occur under the existing deployment locks. A blocked check emits `BACKUP_CAPACITY` with a
+stable error code before service downtime. `backup-status` is read-only.
+
+Repair stops Web and Worker, persists an encrypted backup, rebuilds indexes and checks constraints
 before updating collation metadata in each eligible database. It repairs and test-clones
 `template1` first, then repairs `postgres` and restores the exact pre-repair backup on the
 reviewed cluster before rebuilding in `lumina_crm`. It compares database identity, migration
-ledger, selected role privileges and key table counts, then uploads and restores a distinct
-post-repair backup. Review both filenames in the archived maintenance receipt and confirm that
-both off-host artifacts meet retention requirements. Local readiness and public HTTPS must pass
+ledger, selected role privileges and key table counts, then persists and restores a distinct
+post-repair backup. The archived receipt records both exact sets. Local readiness and public HTTPS must pass
 after service restarts. Repeating repair with a healthy report performs no rebuild.
 
 If repair stops, inspect `status`, the private maintenance log and the latest report. A `quiesce`
@@ -185,7 +192,8 @@ recorded separately. A provider, ICU or locale-data difference needs a separatel
 on an isolated clone. Upgrade also restores the exact new encrypted backup before any container
 replacement, verifies the original data directory and retains the old image for recovery. The
 target must report 18.7 with the original volume, cluster, database OID, migration ledger, role
-and row evidence, then pass a fresh collation and application-health check.
+and row evidence, then pass a fresh collation and application-health check. Keep the pre-upgrade
+backup protected until a later, post-upgrade backup passes `backup-verify` on the current database.
 
 A handled pre-replacement failure with independently verified recovery archives
 `FAILED_SERVICE_RESTORED` and exits nonzero. If the original container, image, volume, SQL identity,

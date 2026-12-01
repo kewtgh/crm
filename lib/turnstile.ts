@@ -1,4 +1,4 @@
-import type { CaptchaAction } from "./captcha-types";
+import { TURNSTILE_WAIT_MS, type CaptchaAction } from "./captcha-types";
 import { emitObservabilityEvent } from "./observability";
 
 type TurnstileResult = {
@@ -45,7 +45,7 @@ export async function verifyTurnstileToken(
       method: "POST",
       body,
       cache: "no-store",
-      signal: AbortSignal.timeout(dependencies.timeoutMs ?? 8_000),
+      signal: AbortSignal.timeout(dependencies.timeoutMs ?? TURNSTILE_WAIT_MS),
     });
     if (!response.ok) {
       return response.status >= 500

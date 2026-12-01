@@ -20,12 +20,15 @@ case "$action" in
   update) [[ $# -le 2 ]] || die 'Usage: production.sh update [reviewed-sha]' ;;
   adopt) [[ $# == 2 && -n "$pin" ]] || die 'Usage: production.sh adopt reviewed-sha' ;;
   postgres-upgrade) [[ $# -le 2 ]] || die 'Usage: production.sh postgres-upgrade [sha256:digest]' ;;
+  backup-verify) [[ $# == 2 ]] || die 'Usage: production.sh backup-verify BACKUP_FILE' ;;
   postgres-collation-check|postgres-collation-repair) [[ $# == 1 ]] || die "Usage: production.sh $action" ;;
-  resume|rollback|status|cleanup) [[ $# == 1 ]] || die "Usage: production.sh $action" ;;
-  *) die 'Usage: production.sh update|adopt|status|resume|rollback|postgres-upgrade|postgres-collation-check|postgres-collation-repair|cleanup' ;;
+  resume|rollback|status|cleanup|backup-status) [[ $# == 1 ]] || die "Usage: production.sh $action" ;;
+  *) die 'Usage: production.sh update|adopt|status|resume|rollback|postgres-upgrade|postgres-collation-check|postgres-collation-repair|backup-status|backup-verify|cleanup' ;;
 esac
 if [[ "$action" == postgres-upgrade ]]; then
   [[ -z "$pin" || "$pin" =~ ^sha256:[0-9a-f]{64}$ ]] || die 'Expected an official PostgreSQL image digest.'
+elif [[ "$action" == backup-verify ]]; then
+  [[ "$pin" =~ ^lumina-crm-[0-9]{8}T[0-9]{6}Z\.dump\.enc$ ]] || die 'Supply the exact managed BACKUP_FILE basename.'
 else
   [[ -z "$pin" || "$pin" =~ ^[0-9a-f]{40}$ ]] || die 'A full Git SHA is required.'
 fi
@@ -202,7 +205,8 @@ fi
 source "$source_dir/deploy/libexec/production-release.sh"
 if [[ "$action" == cleanup ]]; then
   run_release_cleanup
-elif [[ "$action" == postgres-upgrade || "$action" == postgres-collation-check || "$action" == postgres-collation-repair ]] ||
+elif [[ "$action" == postgres-upgrade || "$action" == postgres-collation-check || "$action" == postgres-collation-repair ||
+        "$action" == backup-status || "$action" == backup-verify ]] ||
    { [[ "$action" == resume ]] && jq -e '.mode | IN("postgres-upgrade","postgres-collation-repair")' "$pending" >/dev/null; }; then
   source "$source_dir/deploy/libexec/postgres-maintenance.sh"
   source "$source_dir/deploy/libexec/postgres-collation.sh"

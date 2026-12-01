@@ -68,7 +68,7 @@ function runFallbackScenarios(options) {
       status: 200,
       contentType: "application/javascript",
       body: "/* intentionally no window.turnstile: timeout regression */",
-    }), { minimumMs: 6_500, maximumMs: 9_000 }, "load_timeout"),
+    }), { minimumMs: 4_800, maximumMs: 6_500 }, "load_timeout"),
   ]);
 }
 

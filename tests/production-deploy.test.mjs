@@ -47,6 +47,7 @@ import {
   resolveBackupFile,
   verifyBackupStorage,
 } from "../scripts/lib/backup-policy.mjs";
+import { backupProtectionPlan, readBackupProtection } from "../scripts/lib/backup-protection.mjs";
 import {
   assertAllowedDockerArguments,
   buildkitPruneArguments,
@@ -1083,6 +1084,72 @@ test("caps managed snapshots at three without evicting protected or legacy backu
     await rm(path.join(root, names[2], "BACKUP_COMPLETE"));
     await assert.rejects(resolveBackupFile(root, `${names[2]}.dump.enc`), /BACKUP_SET_INCOMPLETE/);
   } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("uses v3.48.8 terminal receipts to release only superseded protected backups", async () => {
+  const context = { cluster: "10001", database: "20001", volume: "fixture-volume", serverVersion: 180007 };
+  const ids = [1, 2, 3, 4].map(index => `00000000-0000-4000-8000-00000000000${index}`);
+  const files = ["100000", "110000", "110500", "120000", "130000"]
+    .map(stamp => `lumina-crm-20261201T${stamp}Z.dump.enc`);
+  const [transition, before, after, upgrade, fresh] = files.map((database, index) => ({ database,
+    protected: index < 4, protection: { kind: "legacy" }, manifest: {}, identity: String(index).repeat(64) }));
+  const commit = "1".repeat(40);
+  const ops = `sha256:${"a".repeat(64)}`;
+  const deployId = "20261201T100200Z-00000000";
+  const state = { entrypoint: "bash", requestId: ids[0], deploymentId: deployId, stage: "accept", mode: "deploy",
+    targetCommit: commit, targetOpsId: ops, preReleaseBackup: { mode: "local", result: "COMPLETE",
+      validation: "authenticated-archives-only", file: files[0], operationsCommit: commit, operationsImageId: ops } };
+  const deploy = { name: `request-${deployId}.json`, request: state,
+    terminal: { ...state, stage: "finished", result: "SUCCESS", applicationAccepted: true,
+      requestArchived: true, finalizationComplete: true, finishedAt: "2026-12-01T10:02:00Z" } };
+  const maintenance = { entrypoint: "bash", stage: "verified", result: "SUCCESS", volume: context.volume,
+    acceptedCommit: commit, targetCommit: commit, original: { ...context, database: 20001 }, snapshot: context };
+  const repair = { name: `request-${ids[1]}.json`, request: { ...maintenance, mode: "postgres-collation-repair", requestId: ids[1],
+    beforeBackup: files[1], beforeBackupId: null, afterBackup: files[2], afterBackupId: null, completedAt: "2026-12-01T11:10:00Z" } };
+  const patch = { name: `request-${ids[2]}.json`, request: { ...maintenance, mode: "postgres-upgrade", requestId: ids[2],
+    backup: files[3], backupId: null, completedAt: "2026-12-01T12:15:00Z" } };
+  const proof = { name: `backup-restore-${ids[3]}.json`, restore: { ...context, protocol: 1, verificationId: ids[3],
+    result: "FULL_RESTORE_VERIFIED", file: files[4], verifiedAt: "2026-12-01T13:05:00Z", identity: fresh.identity } };
+  const evidence = { context, archives: [deploy, repair], restores: [], pending: false };
+  const selected = (sets, data = evidence) => backupProtectionPlan(sets, data).map(entry => entry.file).sort();
+  assert.deepEqual(selected([transition, before, after]), [files[0], files[1]]);
+  assert.deepEqual(selected([transition, before, after], { ...evidence, pending: true }), []);
+  assert.deepEqual(selected([transition, before, after], { ...evidence, evidenceUnavailable: true }), []);
+  assert.deepEqual(selected([transition, before, after], { ...evidence, archives: [deploy,
+    { ...repair, request: { ...repair.request, result: "FAILED_SERVICE_RESTORED" } }] }), []);
+  assert.deepEqual(selected([transition, before, after], { ...evidence, archives: [deploy, repair, repair] }), []);
+  assert.deepEqual(selected([transition, before, after], { ...evidence, context: { ...context, volume: "other-volume" } }), []);
+  assert.deepEqual(selected([transition, before, { ...after, protection: { kind: "unrecognized" } }]), []);
+
+  const withUpgrade = { ...evidence, archives: [deploy, repair, patch] };
+  // Historical repair and transition can free slots before the old Operations writer runs.
+  assert.deepEqual(selected([transition, after, upgrade], withUpgrade), [files[0], files[2]]);
+  assert.deepEqual(selected([upgrade, fresh], { ...withUpgrade, restores: [proof] }), [files[3]]);
+  for (const invalid of [{ ...proof.restore, serverVersion: 180006 }, { ...proof.restore, identity: "0".repeat(64) },
+    { ...proof.restore, file: files[3], identity: upgrade.identity }]) {
+    assert.deepEqual(selected([upgrade, fresh], { ...withUpgrade, restores: [{ ...proof, restore: invalid }] }), []);
+  }
+  const stillHeld = { ...upgrade, manifest: { backupSetId: ids[0] }, protection: { kind: "request", requestId: ids[2] } };
+  assert.deepEqual(selected([stillHeld, fresh], { ...withUpgrade, restores: [proof] }), []);
+  const boundPatch = { ...patch, request: { ...patch.request, backupId: ids[0] } };
+  assert.deepEqual(selected([stillHeld, fresh], { ...withUpgrade, archives: [boundPatch], restores: [proof] }), [files[3]]);
+  assert.deepEqual(selected([{ ...stillHeld, protected: false }, fresh], { ...withUpgrade, archives: [boundPatch], restores: [proof] }), []);
+});
+
+test("recognizes the old protection marker and a request-bound marker without admitting unknown pins", async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "lumina-marker-"));
+  const file = path.join(directory, "PROTECTED");
+  const requestId = "00000000-0000-4000-8000-000000000001";
+  const backupSetId = "00000000-0000-4000-8000-000000000002";
+  try {
+    const set = { directory, protected: true, manifest: {} };
+    await writeFile(file, "Keep until maintenance and recovery validation are complete.\n");
+    assert.deepEqual(await readBackupProtection(set), { kind: "legacy" });
+    await writeFile(file, JSON.stringify({ version: 1, requestId, backupSetId }));
+    assert.deepEqual(await readBackupProtection(set), { kind: "unrecognized" });
+    set.manifest.backupSetId = backupSetId;
+    assert.deepEqual(await readBackupProtection(set), { kind: "request", requestId });
+  } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
 test("selects only old, unused, unprotected, exactly labeled Lumina images", () => {

@@ -9,6 +9,7 @@ new_container=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 
 if [[ "${1:-}" == --run ]]; then
   state=$2 fault=$3 action=${4:-postgres-upgrade}
+  if [[ "$action" == backup-verify ]]; then pin=lumina-crm-20261001T000001Z.dump.enc; fi
   source_dir=$PWD pending="$state/request.json" log_root="$state/logs" events="$state/events"
   clean_env=() docker_env=()
   source deploy/libexec/production-release.sh
@@ -19,7 +20,16 @@ if [[ "${1:-}" == --run ]]; then
   postgres_conflicts_clear() { return 0; }
   postgres_writes_stopped() { return 0; }
   postgres_schema_matches() { return 0; }
-  postgres_disk_gate() { return 0; }
+  postgres_disk_gate() { backup_minimum_bytes=100; }
+  postgres_backup_context() { printf '%s\n' '{"cluster":"10001","database":"100","volume":"fixture-volume","serverVersion":180007}'; }
+  backup_control() {
+    printf '%s:%s\n' "$1" "$2" >>"$state/capacity"
+    if [[ "$fault" == full-capacity || ( "$fault" == two-slots && "$2" == 2 ) ||
+      ( "$fault" == capacity-drift && "$1" == check && -s "$events" ) ]]; then
+      printf '%s\n' 'BACKUP_CAPACITY={"status":"BLOCKED","code":"BACKUP_RETENTION_SLOTS_PROTECTED"}'
+      return 1
+    fi
+  }
   postgres_existing_backup() { return 0; }
   postgres_template_probe() { printf 'probe\n' >>"$events"; }
   postgres_locale_runtime() {
@@ -87,11 +97,13 @@ if [[ "${1:-}" == --run ]]; then
       [[ "$fault" != backup ]] || return 1
       local attempt
       attempt=$(grep -c '^backup$' "$events")
-      printf 'BACKUP_FILE=lumina-crm-20261001T00000%sZ.dump.enc\n' "$attempt" >>"$log"
+      [[ "$backup_protected" == 1 && "$backup_request" == "$(jq -r .requestId <<<"$journal")" ]] || return 1
+      printf 'BACKUP_FILE=lumina-crm-20261001T00000%sZ.dump.enc\nBACKUP_SET_ID=11111111-1111-4111-8111-%012d\n' "$attempt" "$attempt" >>"$log"
     elif [[ "$2" == restore-test ]]; then
       [[ "$restore_expected_cluster" == 10001 ]] || return 1
       if [[ "$fault" == identity ]]; then touch "$state/different-cluster"; fi
-      [[ "$fault" != restore && "$fault" != identity ]]
+      [[ "$fault" != restore && "$fault" != identity ]] || return 1
+      printf 'BACKUP_RESTORE_RECEIPT={"identity":"%064d","file":"%s"}\n' 1 "$4" >>"$log"
     else return 98
     fi
   }
@@ -141,6 +153,35 @@ expect 1 locale-drift
 events_are probe,pull
 [[ ! -e "$fixture/request.json" ]]
 
+setup no-upgrade-slot
+expect 1 full-capacity
+events_are ''
+grep -Fq BACKUP_RETENTION_SLOTS_PROTECTED "$fixture/output"
+[[ ! -e "$fixture/request.json" ]]
+
+setup no-two-collation-slots REPAIRABLE
+expect 1 two-slots postgres-collation-repair
+events_are ''
+grep -Fxq 'reconcile:2' "$fixture/capacity"
+[[ ! -e "$fixture/request.json" ]]
+
+setup capacity-changed
+expect 1 capacity-drift
+events_are probe,pull
+[[ ! -e "$fixture/request.json" ]]
+
+setup verify
+expect 0 none backup-verify
+events_are restore-test
+jq -e '.protocol==1 and .result=="FULL_RESTORE_VERIFIED" and .cluster=="10001" and .serverVersion==180007
+  and .file=="lumina-crm-20261001T000001Z.dump.enc"' "$fixture"/backup-restore-*.json >/dev/null
+grep -Fxq 'reconcile:0' "$fixture/capacity"
+
+setup verify-failed
+expect 1 restore backup-verify
+events_are restore-test
+[[ ! -e "$fixture/capacity" ]]
+
 for failure in backup restore; do
   setup "$failure"
   expect 1 "$failure"
@@ -184,4 +225,17 @@ events_are stop,backup,rebuild-template1,probe,rebuild-postgres,restore-test,res
 [[ "$(result)" == SUCCESS ]]
 expect 0 none postgres-collation-repair
 events_are stop,backup,rebuild-template1,probe,rebuild-postgres,restore-test,restore-test,rebuild-lumina_crm,backup,restore-test,start
-printf 'PASS PostgreSQL preflight, pre-replace recovery and nonzero result, replace guard, repair phases and legacy resume\n'
+
+# Both installed batch jobs acquire the same deploy lock as maintenance.
+for unit in backup restore-test; do
+  grep -Eq '^ExecStart=.*flock -n /var/lib/lumina-crm/deploy.lock ' "deploy/systemd/lumina-crm-$unit.service"
+done
+grep -Fxq 'exec 8<>/var/lib/lumina-crm/deploy.lock' deploy/production.sh
+(
+  exec 8<>"$fixtures/deploy.lock"
+  flock -n 8
+  if flock -n -E 73 "$fixtures/deploy.lock" touch "$fixtures/bypassed"; then exit 1; else [[ "$?" == 73 ]]; fi
+  [[ ! -e "$fixtures/bypassed" ]]
+)
+flock -n "$fixtures/deploy.lock" true
+printf 'PASS PostgreSQL capacity preflight, shared locks, pre-replace recovery, replace guard, repair phases and legacy resume\n'

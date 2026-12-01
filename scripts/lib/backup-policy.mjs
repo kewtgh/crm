@@ -1,8 +1,11 @@
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { lstat, readFile, readdir } from "node:fs/promises";
 
 const setPattern = /^lumina-crm-\d{8}T\d{6}Z$/;
 export const encryptedDatabasePattern = /^lumina-crm-\d{8}T\d{6}Z\.dump\.enc$/;
+export const backupIdPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+export const managedBackupLimit = 3;
 
 export function backupMode(environment = process.env) {
   const mode = environment.BACKUP_MODE?.trim() ?? "local-and-s3";
@@ -45,8 +48,8 @@ export function backupRetentionPolicy(environment = process.env) {
   };
 }
 
-async function entryAt(file) {
-  return lstat(file).catch(error => {
+async function entryAt(file, options) {
+  return lstat(file, options).catch(error => {
     if (error.code === "ENOENT") return null;
     throw error;
   });
@@ -69,14 +72,17 @@ export async function completedBackupSet(directory) {
   const objects = matchingEncryptedObjectsPath(database);
   const allowed = ["BACKUP_COMPLETE", "PROTECTED", path.basename(database), path.basename(objects)];
   if ((await readdir(directory)).some(entry => !allowed.includes(entry))) throw new Error("BACKUP_SET_UNRECOGNIZED_FILES");
-  const db = await entryAt(database);
-  const archive = await entryAt(objects);
-  if (manifest.name !== name || manifest.version !== 1 || !db?.isFile() || db.size !== manifest.databaseBytes
+  const db = await entryAt(database, { bigint: true });
+  const archive = await entryAt(objects, { bigint: true });
+  if (manifest.name !== name || manifest.version !== 1 || !db?.isFile() || Number(db.size) !== manifest.databaseBytes
     || !(db.size > 0) || (manifest.objectsBytes === null ? archive !== null
-      : (!archive?.isFile() || !(archive.size > 0) || archive.size !== manifest.objectsBytes))) {
+      : (!archive?.isFile() || !(archive.size > 0) || Number(archive.size) !== manifest.objectsBytes))
+    || (manifest.backupSetId !== undefined && !backupIdPattern.test(manifest.backupSetId))) {
     throw new Error("BACKUP_SET_INCOMPLETE");
   }
-  return { name, directory, database, protected: Boolean(await entryAt(path.join(directory, "PROTECTED"))) };
+  const stamp = (entry) => entry ? [entry.dev, entry.ino, entry.size, entry.mtimeNs, entry.ctimeNs].join(":") : "-";
+  const identity = createHash("sha256").update([name, manifest.backupSetId ?? "-", stamp(db), stamp(archive)].join("|")).digest("hex");
+  return { name, directory, database, manifest, identity, protected: Boolean(await entryAt(path.join(directory, "PROTECTED"))) };
 }
 
 export async function managedBackupSets(root) {
@@ -86,7 +92,7 @@ export async function managedBackupSets(root) {
 }
 
 export function backupSetsToRetire(sets, localRetentionHours, now = Date.now()) {
-  const excess = sets.length + 1 - 3;
+  const excess = sets.length + 1 - managedBackupLimit;
   if (excess <= 0) return [];
   const oldest = sets.filter(set => !set.protected).sort((a, b) => a.name.localeCompare(b.name));
   if (oldest.length < excess) throw new Error("BACKUP_RETENTION_SLOTS_PROTECTED");

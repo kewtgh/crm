@@ -1,4 +1,5 @@
 import { createReadStream } from "node:fs";
+import { randomUUID } from "node:crypto";
 import {
   mkdir,
   mkdtemp,
@@ -14,13 +15,18 @@ import os from "node:os";
 import path from "node:path";
 import { backupEncryptionKey, decryptBackup, encryptBackup } from "./lib/backup-crypto.mjs";
 import {
-  backupMode, backupRetentionPolicy, backupSetsToRetire, managedBackupSets, verifyBackupStorage,
+  backupIdPattern, backupMode, backupRetentionPolicy, backupSetsToRetire, managedBackupSets, verifyBackupStorage,
 } from "./lib/backup-policy.mjs";
 
 const mode = backupMode();
 const transition = process.env.BACKUP_TRANSITION_LOCAL_ONLY === "1";
 if (transition && mode !== "local") throw new Error("BACKUP_TRANSITION_REQUIRES_EXPLICIT_LOCAL_MODE");
 const protect = transition || process.env.BACKUP_PROTECT_SET === "1";
+const protectionRequest = process.env.BACKUP_PROTECTION_REQUEST;
+if (protectionRequest !== undefined && (!protect || !backupIdPattern.test(protectionRequest))) {
+  throw new Error("BACKUP_PROTECTION_REQUEST_INVALID");
+}
+const backupSetId = protectionRequest === undefined ? undefined : randomUUID();
 const required = ["BACKUP_DATABASE_URL", "BACKUP_LOCAL_ROOT", "BACKUP_ENCRYPTION_KEY"];
 if (mode === "local-and-s3") required.push(
   "BACKUP_S3_ENDPOINT",
@@ -162,11 +168,13 @@ try {
   }
 
   const marker = path.join(staged, "BACKUP_COMPLETE");
-  await writeFile(marker, JSON.stringify({ version: 1, name: setName, databaseBytes: encrypted.size, objectsBytes }), { flag: "wx", mode: 0o600 });
+  await writeFile(marker, JSON.stringify({ version: 1, name: setName, databaseBytes: encrypted.size, objectsBytes, backupSetId }), { flag: "wx", mode: 0o600 });
   await syncPath(marker);
   if (protect) {
     const protection = path.join(staged, "PROTECTED");
-    await writeFile(protection, "Keep until maintenance and recovery validation are complete.\n", { flag: "wx", mode: 0o600 });
+    const contents = backupSetId ? JSON.stringify({ version: 1, requestId: protectionRequest, backupSetId })
+      : "Keep until maintenance and recovery validation are complete.\n";
+    await writeFile(protection, contents, { flag: "wx", mode: 0o600 });
     await syncPath(protection);
   }
   await syncPath(staged);
@@ -207,6 +215,7 @@ try {
     `[db:backup] persisted encrypted ${mode} backup${objectsBytes !== null ? " with local objects" : ""} (${encrypted.size} database bytes).\n`,
   );
   process.stdout.write(`BACKUP_MODE=${mode}\n`);
+  if (backupSetId) process.stdout.write(`BACKUP_SET_ID=${backupSetId}\n`);
   process.stdout.write(`BACKUP_FILE=${finalName}\n`);
 } catch (error) {
   await notify("FAILED", {

@@ -1,8 +1,14 @@
 # ewaya CRM
 
-Current release candidate: **v3.48.8**
+Current release candidate: **v3.48.9**
 
 The [CRM UI design system](docs/CRM_UI_DESIGN_SYSTEM.md) defines the shared workspace components, tokens, and responsive verification.
+
+## v3.48.9 — Backup recovery points and verification fallback
+
+Maintenance checks the full backup capacity before stopping services. Retention can rotate
+protected backups after the archived request and a verified recovery point establish that they
+are superseded. Turnstile falls back to self-hosted ALTCHA after five seconds of provider wait.
 
 ## v3.48.8 — Local encrypted backups
 
