@@ -1,8 +1,12 @@
 # ewaya CRM
 
-Current release candidate: **v3.48.12**
+Current release candidate: **v3.48.13**
 
 The [CRM UI design system](docs/CRM_UI_DESIGN_SYSTEM.md) defines the shared workspace components, tokens, and responsive verification.
+
+## v3.48.13 — Email Worker dependency security
+
+The email delivery Worker's Wrangler toolchain pins `ws` to `8.23.1` to resolve CVE-2026-140009 in Miniflare's dependency tree.
 
 ## v3.48.12 — Contact and student lifecycle
 

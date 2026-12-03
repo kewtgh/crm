@@ -1,4 +1,8 @@
-# Implementation status — v3.48.12 release candidate
+# Implementation status — v3.48.13 release candidate
+
+## v3.48.13 — Email Worker dependency security
+
+The email delivery Worker resolves Miniflare's `ws` dependency to `8.23.1` for CVE-2026-140009. The dependency contract verifies the scoped override and the installed version in the lockfile.
 
 ## v3.48.12 — Student identity and recycle lifecycle
 

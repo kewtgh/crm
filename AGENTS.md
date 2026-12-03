@@ -5,6 +5,12 @@
 - Use the Node.js LTS version pinned in `.nvmrc` for development and verification.
   Keep package engines, Docker images and CI aligned with that LTS version.
 
+## Change closeout
+
+- Update the CRM release version and synchronize its metadata for each completed change. Create a
+  local Git commit after the required verification passes. Push and deployment require separate
+  authorization.
+
 ## Production candidate verification
 
 - Targeted feature QA is not production-candidate acceptance. Before committing or handing off a
