@@ -6,11 +6,16 @@ const labels = {
   en: { unknown: "Unknown status", missing: "Not recorded", notSet: "Not set", restricted: "Restricted", unavailable: "Unavailable" },
 };
 export function localeIdentity(locale: Locale, nameZh?: string | null, nameEn?: string | null) {
-  const zh = nameZh?.trim(), en = nameEn?.trim();
+  const zh = businessIdentityName(nameZh), en = businessIdentityName(nameEn);
   const primary = (locale === "zh-CN" ? zh || en : en || zh) || labels[locale].missing;
   const alternate = locale === "zh-CN" ? en : zh;
   const normalized = (value: string) => value.normalize("NFKC").replace(/\s+/g, " ");
   return { primary, alternate: alternate && normalized(alternate) !== normalized(primary) ? alternate : undefined };
+}
+
+export function businessIdentityName(value?: string | null) {
+  const label = value?.trim() ?? "";
+  return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(label) ? "" : label;
 }
 export function presentMissing(locale: Locale, value: string | number | null | undefined, state: "missing" | "notSet" | "restricted" | "unavailable" = "missing") {
   if (state === "restricted" || state === "unavailable") return labels[locale][state];

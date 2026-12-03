@@ -1,4 +1,8 @@
-# Implementation status — v3.48.11 release candidate
+# Implementation status — v3.48.12 release candidate
+
+## v3.48.12 — Student identity and recycle lifecycle
+
+Migration 147 applies the Student and Contact lifecycle checks before normal reads and progression writes. Recovery resolves authorized names, preserves prior student placement status and requires a live Contact before restoring a Student. The academic correction and record action menus use verified identifiers and support direct keyboard navigation. [Operator procedure](STUDENT_IDENTITY_LIFECYCLE.md)
 
 ## v3.48.11 — Backup admission
 

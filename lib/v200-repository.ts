@@ -130,7 +130,7 @@ type StudentDetailRow = StudentRow & {
 export async function getStudentDetail(id: string): Promise<StudentDetail | null> {
   const rows = await databaseJson<StudentDetailRow[]>(`/db/table/students?select=id,person_id,student_number,birth_date,household_id,current_grade,current_class,academic_year,status,personality_markdown,learning_expectations_markdown,strengths_markdown,support_needs_markdown,interests,preferred_learning_style,updated_at,contacts:contacts!students_person_id_fkey(name_zh,name_en),households:households!students_household_id_fkey(name_zh,name_en),student_academic_records:student_academic_records!student_academic_records_student_id_fkey(id,curriculum,grade,academic_year,valid_from,valid_to,status,organizations:organizations!student_academic_records_school_id_fkey(name_zh,name_en)),student_guardian_relationships:student_guardian_relationships!student_guardian_relationships_student_id_fkey(id,guardian_contact_id,relationship_type,primary_guardian,emergency_contact,legal_authority,contacts:contacts!student_guardian_relationships_guardian_contact_id_fkey(name_zh,name_en))&id=eq.${encodeURIComponent(id)}&limit=1`);
   const row = rows[0];
-  if (!row) return null;
+  if (!row?.contacts) return null;
   return {
     id: row.id, personId: row.person_id, nameZh: row.contacts?.name_zh ?? "", nameEn: row.contacts?.name_en ?? "",
     householdZh: row.households?.name_zh ?? "", householdEn: row.households?.name_en ?? "",
@@ -273,23 +273,22 @@ export function removeStudentGuardian(id: string) {
 
 export type ProgressionBatchRecord = {
   id: string; fromYear: string; toYear: string; status: string; selected: number; applied: number; createdAt: string;
+  invalid: number; failed: number;
 };
 type ProgressionRow = {
   id: string; from_academic_year: string; to_academic_year: string; status: string; created_at: string;
-  progression_batch_items?: Array<{ selected: boolean; status: string }>;
 };
 
 export async function listProgressionBatches(options: PageOptions = {}): Promise<PageResult<ProgressionBatchRecord>> {
-  const result = await exactPage<ProgressionRow>(
-    "/db/table/progression_batches?select=id,from_academic_year,to_academic_year,status,created_at,progression_batch_items:progression_batch_items!progression_batch_items_batch_id_fkey(selected,status)&order=created_at.desc",
-    options,
-  );
+  const {page,pageSize}=pageValues(options);
+  const result = await databaseJson<{total:number;items:Array<ProgressionRow & {selected:number;applied:number;invalid:number;failed:number}>}>("/db/rpc/progression_batch_page", {
+    method:"POST",body:JSON.stringify({page_number:page,page_size:pageSize}),
+  });
   return {
-    ...result,
+    total:result.total,page,pageSize,
     items: result.items.map((row) => ({
       id: row.id, fromYear: row.from_academic_year, toYear: row.to_academic_year, status: row.status,
-      selected: (row.progression_batch_items ?? []).filter((item) => item.selected).length,
-      applied: (row.progression_batch_items ?? []).filter((item) => item.status === "APPLIED").length,
+      selected:row.selected,applied:row.applied,invalid:row.invalid,failed:row.failed,
       createdAt: row.created_at,
     })),
   };
@@ -308,38 +307,61 @@ export function applyProgression(id: string, requestKey: string) {
 }
 
 export type ProgressionItemRecord = {
-  id: string; studentId: string; nameZh: string; nameEn: string;
+  id: string; studentId: string | null; nameZh: string; nameEn: string;
+  availability: "LIVE" | "DELETED" | "REVOKED" | "RESTRICTED" | "UNAVAILABLE";
+  eligible: boolean;
   fromGrade: string; toGrade: string; action: string; selected: boolean;
   status: string; errorCode: string; reason: string;
 };
 
 type ProgressionItemRow = {
-  id: string; student_id: string; from_grade: string; to_grade: string; action: string;
+  id: string; student_id: string | null; from_grade: string; to_grade: string; action: string;
   selected: boolean; status: string; error_code: string | null; reason: string;
-  students: { contacts: { name_zh: string; name_en: string } | null } | null;
+  name_zh: string; name_en: string; availability: ProgressionItemRecord["availability"]; eligible: boolean;
 };
 
 export async function getProgressionBatchDetail(id: string) {
-  const batches = await databaseJson<ProgressionRow[]>(`/db/table/progression_batches?select=id,from_academic_year,to_academic_year,status,created_at,progression_batch_items:progression_batch_items!progression_batch_items_batch_id_fkey(selected,status)&id=eq.${encodeURIComponent(id)}&limit=1`);
+  const batches = await databaseJson<ProgressionRow[]>(`/db/table/progression_batches?select=id,from_academic_year,to_academic_year,status,created_at&id=eq.${encodeURIComponent(id)}&limit=1`);
   const batch = batches[0];
   if (!batch) return null;
-  const rows = await databaseJson<ProgressionItemRow[]>(`/db/table/progression_batch_items?select=id,student_id,from_grade,to_grade,action,selected,status,error_code,reason,students:students!progression_batch_items_student_id_fkey(contacts:contacts!students_person_id_fkey(name_zh,name_en))&batch_id=eq.${encodeURIComponent(id)}&order=status.asc,from_grade.asc`);
+  const rows = await databaseJson<ProgressionItemRow[]>("/db/rpc/read_progression_batch_items", {
+    method: "POST", body: JSON.stringify({ target_batch: id }),
+  });
   return {
     batch: {
       id: batch.id, fromYear: batch.from_academic_year, toYear: batch.to_academic_year,
       status: batch.status,
-      selected: (batch.progression_batch_items ?? []).filter((item) => item.selected).length,
-      applied: (batch.progression_batch_items ?? []).filter((item) => item.status === "APPLIED").length,
+      selected: rows.filter((item) => item.selected && (batch.status !== "PREVIEWED" || item.eligible)).length,
+      applied: rows.filter((item) => item.status === "APPLIED").length,
+      invalid: rows.filter(item=>item.availability!=="LIVE"||batch.status==="PREVIEWED"&&!item.eligible).length,
+      failed: rows.filter(item=>item.status==="FAILED").length,
       createdAt: batch.created_at,
     } satisfies ProgressionBatchRecord,
     items: rows.map((row): ProgressionItemRecord => ({
       id: row.id, studentId: row.student_id,
-      nameZh: row.students?.contacts?.name_zh ?? "",
-      nameEn: row.students?.contacts?.name_en ?? "",
+      nameZh: row.name_zh, nameEn: row.name_en,
+      availability: row.availability, eligible: row.eligible,
       fromGrade: row.from_grade, toGrade: row.to_grade, action: row.action,
       selected: row.selected, status: row.status, errorCode: row.error_code ?? "", reason: row.reason,
     })),
   };
+}
+
+export function inspectStudentIdentity(contactId: string | null, studentId: string | null) {
+  return databaseJson("/db/rpc/inspect_student_identity", {
+    method: "POST", body: JSON.stringify({ target_contact: contactId, target_student: studentId }),
+  });
+}
+
+export function reviewStudentIdentity(input: {
+  studentId: string; expectedUpdatedAt: string; disposition: "REVOKE" | "REINSTATE"; reviewReference: string;
+}) {
+  return databaseJson("/db/rpc/review_student_identity", {
+    method: "POST", body: JSON.stringify({
+      target_student: input.studentId, expected_updated_at: input.expectedUpdatedAt,
+      disposition: input.disposition, review_reference: input.reviewReference,
+    }),
+  });
 }
 
 export function updateProgressionItem(input: {

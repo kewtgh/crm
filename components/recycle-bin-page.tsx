@@ -11,9 +11,14 @@ import {AccessibleDrawer,InlineMessage,Pagination,SearchField,Toast} from "./ui"
 import {deletionResources} from "@/lib/record-deletion-contract";
 import {readRecycleQuery,writeRecycleQuery,recycleDefaults,restoredRecordHref,type RecyclePage,type RecycleQuery,type RecycleBinItem,type RecycleRestored} from "@/lib/recycle-contract";
 import {useRecycleWorkspace} from "@/hooks/use-recycle-workspace";
+import {businessIdentityName} from "@/lib/ux-presentation";
 
 export function RecycleBinPage({initial,initialQuery=recycleDefaults,personal=false}:{initial:RecyclePage|null;initialQuery?:RecycleQuery;personal?:boolean}){
  const {locale,t}=useI18n(),{formatDate}=useUserPreferences();
+ const label=(item:RecycleBinItem)=>{
+  const names=locale==="zh-CN"?[item.labelZh,item.labelEn]:[item.labelEn,item.labelZh];
+  return names.map(businessIdentityName).find(Boolean)||t(item.kind==="STUDENT"?"education.deletedStudent":item.kind==="CONTACT"?"education.deletedContact":"recycle.unnamedRecord");
+ };
  const router=useRouter(),pathname=usePathname(),params=useSearchParams();
  const query=readRecycleQuery(new URLSearchParams(params.toString()));
  const correctQuery=useCallback((next:RecycleQuery)=>{
@@ -36,7 +41,7 @@ export function RecycleBinPage({initial,initialQuery=recycleDefaults,personal=fa
   {state.readError&&<InlineMessage type="error">{state.readError}</InlineMessage>}
   {state.error&&!selected&&<InlineMessage type="error">{state.error}</InlineMessage>}
   {state.refreshOnly&&<InlineMessage type="warning">{t("recovery.refreshOnly")}</InlineMessage>}
-  {href&&<Link className="secondary-button recovery-record-link" href={href}>{t("recovery.openRecord")}</Link>}
+  {href&&<Link className="secondary-button recovery-record-link" href={href} prefetch={false}>{t("recovery.openRecord")}</Link>}
   <section className="surface recycle-bin" aria-busy={state.loading||state.pending} data-recovery-current={state.current}>
    <div className="surface-heading"><div><p className="eyebrow">{t("recycle.itemsEyebrow")}</p><h2>{state.current?t("recovery.matches",{count:state.data.total}):t("recovery.unavailable")}</h2></div><Trash2 size={21}/></div>
    <fieldset className="recovery-filters" disabled={state.pending||state.uncertain}>
@@ -47,13 +52,13 @@ export function RecycleBinPage({initial,initialQuery=recycleDefaults,personal=fa
    </fieldset>
    {(state.loading||!state.current)&&!state.readError&&<p role="status">{t("recovery.reading")}</p>}
    <div className="recycle-list">{state.data.items.map(item=><article key={item.kind+":"+item.id} data-recycle-id={item.id}>
-    <div><b>{locale==="zh-CN"?item.labelZh:item.labelEn}</b><small>{t(deletionResources.find(resource=>resource.kind===item.kind)!.label)} · {t("recycle.removedAt",{date:formatDate(item.deletedAt,{includeTime:true})})}</small><small>{item.purgeEligibleAt?t("recovery.eligibleAt",{date:formatDate(item.purgeEligibleAt,{includeTime:true})}):t("recovery.retained")}</small></div>
+    <div><b>{label(item)}</b><small>{t(deletionResources.find(resource=>resource.kind===item.kind)!.label)} · {t("recycle.removedAt",{date:formatDate(item.deletedAt,{includeTime:true})})}</small><small>{item.purgeEligibleAt?t("recovery.eligibleAt",{date:formatDate(item.purgeEligibleAt,{includeTime:true})}):t("recovery.retained")}</small></div>
     <button type="button" className="secondary-button" disabled={state.locked} onClick={()=>{state.setToast("");setRestored(null);setSelected({...item});}}><ArchiveRestore size={16}/>{t("recycle.restore")}</button>
    </article>)}</div>
    {!state.data.items.length&&state.current&&!state.loading&&!state.readError&&<div className="empty-state"><ArchiveRestore size={25}/><span>{t(filtered?"recovery.emptyFiltered":"recycle.empty")}</span></div>}
    {state.current&&<Pagination page={Math.min(state.data.page,pages)} totalPages={pages} total={state.data.total} pageSize={query.pageSize} onPage={page=>{if(!state.loading&&!state.pending&&!state.uncertain)change({page});}} onPageSize={pageSize=>change({pageSize,page:1})}/>}
   </section>
-  {selected&&<AccessibleDrawer pending={state.pending||state.uncertain} title={t("recycle.restoreTitle")} description={t("recycle.restoreConfirm",{name:locale==="zh-CN"?selected.labelZh:selected.labelEn})} onClose={()=>setSelected(null)}>
+  {selected&&<AccessibleDrawer pending={state.pending||state.uncertain} title={t("recycle.restoreTitle")} description={t("recycle.restoreConfirm",{name:label(selected)})} onClose={()=>setSelected(null)}>
    <p>{t("recycle.removedAt",{date:formatDate(selected.deletedAt,{includeTime:true})})}</p>
    {state.error&&<InlineMessage type="error">{state.error}</InlineMessage>}
    <div className="drawer-actions"><button className="secondary-button" type="button" disabled={state.pending||state.uncertain} onClick={()=>setSelected(null)}>{t("common.cancel")}</button><button className="primary-button" type="button" disabled={state.uncertain?state.pending:state.locked} onClick={()=>void restore(state.uncertain)}><ArchiveRestore size={16}/>{t(state.uncertain?"business.retrySame":"recycle.restore")}</button></div>

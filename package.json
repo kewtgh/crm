@@ -1,6 +1,6 @@
 {
   "name": "lumina-crm",
-  "version": "3.48.11",
+  "version": "3.48.12",
   "private": true,
   "packageManager": "npm@12.2.3",
   "engines": {

@@ -36,6 +36,7 @@ export const recycleRestoredSchema=z.object({id:z.uuid(),kind:z.enum(recycleKind
 export type RecycleRestored=z.infer<typeof recycleRestoredSchema>;
 export function restoredRecordHref(item:Pick<RecycleBinItem,"kind"|"id">){
   if(!z.uuid().safeParse(item.id).success)return null;
+  if(item.kind==="STUDENT")return `/students?focus=${item.id}`;
   const paths:Partial<Record<RecycleBinItem["kind"],string>>={ORGANIZATION:"/schools/",CONTACT:"/people/",TASK:"/tasks/"};
   const path=paths[item.kind];return path?path+item.id:null;
 }

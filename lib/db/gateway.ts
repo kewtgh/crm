@@ -502,9 +502,14 @@ async function executeRequest(
   } catch (error) {
     if (error instanceof DatabaseRequestError) throw error;
     const detail = error as { code?: string; message?: string };
+    const code = normalizeDatabaseErrorCode(detail.code, detail.message);
+    const status = detail.code === "57014" ? 504 : detail.code === "42501" ? 403
+      : ["CONTACT_NOT_FOUND", "STUDENT_NOT_FOUND"].includes(code) ? 404
+      : ["RESTORE_CONTACT_FIRST", "STUDENT_IDENTITY_REVOKED", "STUDENT_IDENTITY_REVIEW_REQUIRED", "STUDENT_VERSION_CONFLICT"].includes(code) ? 409
+      : code === "RELATED_RECORD_UNAVAILABLE" ? 422 : 400;
     throw new DatabaseRequestError(
-      detail.code === "57014" ? 504 : detail.code === "42501" ? 403 : 400,
-      normalizeDatabaseErrorCode(detail.code, detail.message),
+      status,
+      code,
       detail.message ?? "Database request failed",
     );
   }

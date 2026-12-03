@@ -30,11 +30,12 @@ import { DateInput, OptionInput, AcademicYearInput, TagsInput, MoneyInput, Curre
 import { GRADE_OPTIONS, CURRICULUM_OPTIONS, LANGUAGE_OPTIONS } from "@/lib/structured-inputs";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BrainCircuit, CheckCircle2, GraduationCap, History, Home, Plus, RefreshCw, Save, Sparkles, Target, Trash2, XCircle } from "lucide-react";
+import { BrainCircuit, CheckCircle2, GraduationCap, History, Home, Pencil, Plus, RefreshCw, Save, Settings2, Sparkles, Target, Trash2, XCircle } from "lucide-react";
 import { useCapability } from "./app-user-context";
 import { useI18n } from "./i18n-provider";
 import { AccessibleDrawer, ConfirmDialog, InlineMessage, Pagination, SearchableSelect, SearchField, StatusBadge, Toast } from "./ui";
-import { apiFetch } from "@/lib/api-client";
+import { ApiClientError, apiFetch } from "@/lib/api-client";
+import { businessIdentityName } from "@/lib/ux-presentation";
 import { presentApiError } from "@/lib/api-error-presenter";
 import type {
   HouseholdRecord,
@@ -114,7 +115,12 @@ export function StudentsWorkspace({ initial, initialDetail = null }: { initial: 
       if(navigate){window.history.pushState({},"",recordFocusHref(window.location.pathname,item.id,window.location.search));}
       if (result.item.householdId) setHouseholds([{ value: result.item.householdId, label: locale === "zh-CN" ? result.item.householdZh : result.item.householdEn }]);
     return true;
-    } catch (caught) { setError(presentApiError(caught, t, "education.loadFailed").message); return false; } finally { setPending(false); }
+    } catch (caught) {
+      if(caught instanceof ApiClientError && caught.status===404){
+        setDetail(null);setEditing(false);setError(t("education.studentUnavailable"));
+      } else setError(presentApiError(caught,t,"education.loadFailed").message);
+      return false;
+    } finally {setPending(false);}
   },[locale,t]);
   useEffect(()=>{const timer=window.setTimeout(()=>{if(!recordFocus){setDetail(null);setEditing(false);}else if(recordFocus!==detail?.id)void openDetail({id:recordFocus} as StudentRecord,false);},0);return()=>window.clearTimeout(timer);},[recordFocus,detail?.id,openDetail]);
   const studentMutation=useReceiptMutation("/api/education");
@@ -214,7 +220,7 @@ export function StudentsWorkspace({ initial, initialDetail = null }: { initial: 
       context={<><span className="ux-icon-label"><UiIcon name="student" size={16}/>{t("education.grade")}: {detail.grade}</span><span className="ux-icon-label"><UiIcon name="calendar" size={16}/>{t("education.academicYear")}: {detail.academicYear}</span></>} status={<StatusBadge tone={statusTone(detail.status)}>{enumLabel(`education.status.${detail.status.toLowerCase()}`).label}</StatusBadge>}
       primaryAction={<button className="primary-button" onClick={()=>setDetailTab("journey")}>{t("workspace.studentJourney")}</button>}
       secondaryActions={canManage&&<button className="secondary-button" onClick={()=>setEditing(true)}>{t("crm.edit")}</button>}
-      moreActions={<MoreActions label={t("ui.moreActionsFor",{name:detail.nameZh||detail.nameEn})}>{canManage&&<button role="menuitem" className="ux-mobile-actions" onClick={()=>setEditing(true)}>{t("crm.edit")}</button>}<Link role="menuitem" href={`/education-business?subject=STUDENT&subjectId=${detail.id}`}>{t("ux.record.moreOperations")}</Link>{canManage&&<RecordDeleteAction menuItem kind="STUDENT" id={detail.id} label={detail.nameZh||detail.nameEn} onDeleted={returnToDirectory}/>}</MoreActions>}/>
+      moreActions={<MoreActions label={t("ui.moreActionsFor",{name:detail.nameZh||detail.nameEn})}>{canManage&&<button role="menuitem" className="ux-mobile-actions" onClick={()=>setEditing(true)}><Pencil size={16}/>{t("crm.edit")}</button>}<Link role="menuitem" href={`/education-business?subject=STUDENT&subjectId=${detail.id}`}><Settings2 size={16}/>{t("ux.record.moreOperations")}</Link>{canManage&&<RecordDeleteAction menuItem kind="STUDENT" id={detail.id} label={detail.nameZh||detail.nameEn} onDeleted={returnToDirectory}/>}</MoreActions>}/>
       {error&&<InlineMessage type="error">{error}<button className="text-button" onClick={()=>void openDetail(detail,false)}>{t("common.retry")}</button></InlineMessage>}
       <DetailTabs items={studentWorkspaceTabs} active={detailTab} onChange={setDetailTab} disabled={pending} label={t("education.students")}>
         <ResponsiveDetailLayout context={detailTab==="profile"?<div className="workspace-rail"><StudentFamilySummary student={detail}/><section className="detail-section"><SectionHeader icon={<UiIcon name="metric"/>} title={t("workspace.keyFacts")} help={t("workspace.visibleRecords")}/><dl className="workspace-facts">{([["enrollments.title","enrollments","program"],["ux.nav.applications","applications","application"],["workspace.supportCases","support","support"]] as const).map(([label,key,icon])=><div key={key}><dt className="ux-icon-label"><UiIcon name={icon} size={16}/>{t(label)}</dt><dd>{journeyFacts?.studentId===detail.id?typeof journeyFacts[key]==="number"?journeyFacts[key]:t(`workspace.${journeyFacts[key]}`):t("workspace.loading")}</dd></div>)}</dl></section><section className="detail-section" data-surface-tone="context"><SectionHeader title={t("workspace.attention")}/><MarkdownContent value={detail.supportNeedsMarkdown} empty={t("ux.record.notRecorded")}/></section><section className="detail-section"><SectionHeader title={t("workspace.quickActions")}/><div className="workspace-quick-links"><button className="text-button" onClick={()=>setDetailTab("family")}>{t("workspace.familyContacts")} →</button><button className="text-button" onClick={()=>setDetailTab("support")}>{t("success.title")} →</button><button className="text-button" onClick={()=>setDetailTab("academic")}>{t("ux.record.academic")} →</button></div></section></div>:undefined}>
@@ -347,8 +353,55 @@ export function HouseholdsWorkspace({ initial, initialDetail = null }: { initial
   </div>;
 }
 
+const progressionAvailability = {
+  DELETED: "education.deletedStudent",
+  REVOKED: "education.revokedStudent",
+  RESTRICTED: "education.restrictedStudent",
+  UNAVAILABLE: "education.unavailableStudent",
+} as const;
+
+function ProgressionItem({item, editable, pending, onSave}: {
+  item: ProgressionItemRecord;
+  editable: boolean;
+  pending: boolean;
+  onSave: (event: React.FormEvent<HTMLFormElement>,item: ProgressionItemRecord) => Promise<void>;
+}) {
+  const {t} = useI18n();
+  const nameZh=businessIdentityName(item.nameZh), nameEn=businessIdentityName(item.nameEn);
+  const unavailable=item.availability==="LIVE"?null:t(progressionAvailability[item.availability]);
+  const heading=<div className="progression-item-heading">
+    <div>
+      {item.availability==="LIVE" && item.studentId
+        ? <Link href={recordFocusHref("/students",item.studentId)} prefetch={false}><RecordIdentity nameZh={nameZh} nameEn={nameEn}/></Link>
+        : (nameZh||nameEn) ? <><RecordIdentity nameZh={nameZh} nameEn={nameEn}/><small>{unavailable}</small></> : <b>{unavailable}</b>}
+      <small>{item.fromGrade} → {item.toGrade}</small>
+    </div>
+    <StatusBadge tone={statusTone(item.status)}>{t(`progression.itemStatus.${item.status.toLowerCase()}`)}</StatusBadge>
+  </div>;
+  const message=item.errorCode==="STUDENT_UNAVAILABLE"?unavailable||t("education.studentUnavailable")
+    : item.errorCode==="STUDENT_VERSION_CONFLICT"?t("progression.placementChanged"):item.errorCode;
+  if (!editable) return <article className="progression-item">
+    {heading}
+    <p>{t(`progression.action.${item.action.toLowerCase()}`)}{item.reason ? ` · ${item.reason}` : ""}</p>
+    {message && message!==unavailable && <InlineMessage type="warning">{message}</InlineMessage>}
+  </article>;
+  return <form className="progression-item" onSubmit={event=>void onSave(event,item)}>
+    {heading}
+    <fieldset disabled={pending}>
+      <div className="form-grid two-column">
+        <label className="field"><span>{t("progression.toGrade")}</span><OptionInput name="toGrade" defaultValue={item.toGrade} required options={GRADE_OPTIONS}/></label>
+        <label className="field"><span>{t("progression.action")}</span><select name="action" defaultValue={item.action} required>{["ADVANCE","GRADUATE","HOLD"].map(action=><option key={action} value={action}>{t(`progression.action.${action.toLowerCase()}`)}</option>)}</select></label>
+      </div>
+      <label className="field"><span>{t("progression.reason")}</span><input name="reason" defaultValue={item.reason}/></label>
+      <label className="checkbox-row"><input name="selected" type="checkbox" defaultChecked={item.selected}/><span>{t("progression.includeStudent")}</span></label>
+      {message&&<InlineMessage type="warning">{message}</InlineMessage>}
+      <button className="secondary-button"><Save size={15}/>{t("progression.saveItem")}</button>
+    </fieldset>
+  </form>;
+}
+
 export function ProgressionWorkspace({ initial }: { initial: PageResult<ProgressionBatchRecord> }) {
-  const { locale,t } = useI18n();
+  const { t } = useI18n();
   const [data, setData] = useState(initial);
   const [batchSearch,setBatchSearch]=useState("");
   const [fromYear, setFromYear] = useState("");
@@ -376,15 +429,20 @@ export function ProgressionWorkspace({ initial }: { initial: PageResult<Progress
   };
   const apply = async (item: ProgressionBatchRecord) => {
     setPending(true); setError("");
-    try { await apiFetch("/api/education", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ operation: "applyProgression", id: item.id, requestKey: crypto.randomUUID() }) }); setDetail(null);await reload(); setToast(t("progression.applied")); }
+    try { const result=await apiFetch<{item:{status:string}}>("/api/education", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ operation: "applyProgression", id: item.id, requestKey: crypto.randomUUID() }) }); setDetail(null);await reload(); setToast(t(result.item.status==="PARTIAL_FAILED"?"progression.partialApplied":"progression.applied")); }
     catch (caught) { setError(presentApiError(caught, t, "progression.failed").message); } finally { setPending(false); }
   };
   const saveItem=async(event:React.FormEvent<HTMLFormElement>,item:ProgressionItemRecord)=>{
-    event.preventDefault();if(!detail)return;const form=new FormData(event.currentTarget);setPending(true);setError("");
+    event.preventDefault();if(!detail||detail.batch.status!=="PREVIEWED"||!item.eligible||pending)return;const form=new FormData(event.currentTarget);setPending(true);setError("");
     try{
       await apiFetch("/api/education",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({operation:"updateProgressionItem",id:item.id,selected:form.get("selected")==="on",toGrade:form.get("toGrade"),action:form.get("action"),reason:form.get("reason")})});
       await openBatch(detail.batch);setToast(t("progression.itemSaved"));
-    }catch(caught){setError(presentApiError(caught,t,"progression.failed").message);}finally{setPending(false);}
+    }catch(caught){
+      if(caught instanceof ApiClientError && ["STUDENT_NOT_FOUND","STUDENT_VERSION_CONFLICT"].includes(caught.code)) {
+        await openBatch(detail.batch);
+        setError(t(caught.code==="STUDENT_NOT_FOUND"?"education.studentUnavailable":"progression.placementChanged"));
+      } else setError(presentApiError(caught,t,"progression.failed").message);
+    }finally{setPending(false);}
   };
   const cancel=async(item:ProgressionBatchRecord)=>{
     setPending(true);setError("");
@@ -405,8 +463,21 @@ export function ProgressionWorkspace({ initial }: { initial: PageResult<Progress
   };
   return <div className="page-stack v200-workspace"><PageHeader eyebrow={t("progression.eyebrow")} title={t("progression.title")} description={t("experience.progressionHelp")} actions={<button className="secondary-button" disabled={pending} onClick={()=>void loadRules()}><Save size={16}/>{t("progression.rules")}</button>}/>{error && <InlineMessage type="error">{error}</InlineMessage>}<details className="surface"><summary>{t("experience.manualProgression")}</summary><form className="v200-action-form" onSubmit={preview}><div className="form-grid two-column"><label className="field"><span>{t("progression.fromYear")}</span><AcademicYearInput value={fromYear} onChange={(event) => setFromYear(event.target.value)} placeholder="2025-2026" required/></label><label className="field"><span>{t("progression.toYear")}</span><AcademicYearInput value={toYear} onChange={(event) => setToYear(event.target.value)} placeholder="2026-2027" required/></label></div><InlineMessage type="warning">{t("progression.confirmHelp")}</InlineMessage><button className="primary-button" disabled={pending}><RefreshCw size={16}/>{t("progression.preview")}</button></form></details>
   {rules&&<section className="surface progression-rules"><div className="surface-heading"><div><p className="eyebrow">{t("progression.rulesEyebrow")}</p><h2>{t("progression.rules")}</h2><p>{t("progression.rulesHelp")}</p></div><button className="primary-button" type="button" onClick={()=>setRuleDraft({id:"",fromGrade:"",toGrade:"",action:"ADVANCE",active:true,updatedAt:""})}><Plus size={16}/>{t("progression.newRule")}</button></div>{ruleDraft&&<form className="form-grid progression-rule-form" onSubmit={saveRule}><label className="field"><span>{t("progression.fromGrade")}</span><OptionInput name="fromGrade" defaultValue={ruleDraft.fromGrade} required options={GRADE_OPTIONS}/></label><label className="field"><span>{t("progression.toGrade")}</span><OptionInput name="toGrade" defaultValue={ruleDraft.toGrade} required options={GRADE_OPTIONS}/></label><label className="field"><span>{t("progression.action")}</span><select name="action" defaultValue={ruleDraft.action} required><option value="ADVANCE">{t("progression.action.advance")}</option><option value="GRADUATE">{t("progression.action.graduate")}</option></select></label><label className="checkbox-row"><input name="active" type="checkbox" defaultChecked={ruleDraft.active}/><span>{t("progression.ruleActive")}</span></label><div className="drawer-actions"><button type="button" className="secondary-button" onClick={()=>setRuleDraft(null)}>{t("common.cancel")}</button><button className="primary-button" disabled={pending}><Save size={16}/>{t("common.save")}</button></div></form>}<div className="v200-list">{rules.map(rule=><article key={rule.id}><div><b>{rule.fromGrade} → {rule.toGrade}</b><small>{t(`progression.action.${rule.action.toLowerCase()}`)}</small></div><StatusBadge tone={rule.active?"green":"gray"}>{t(rule.active?"progression.ruleActive":"progression.ruleInactive")}</StatusBadge><button className="secondary-button" type="button" onClick={()=>setRuleDraft(rule)}>{t("common.edit")}</button></article>)}</div></section>}
-  <AcademicCorrection/><section className="surface"><div className="v200-list">{data.items.map((item) => <article key={item.id}><span className="product-icon"><GraduationCap size={18}/></span><div><b>{item.fromYear} → {item.toYear}</b><small>{t("progression.selected", { count: item.selected })} · {t("progression.appliedCount", { count: item.applied })}</small></div><StatusBadge tone={statusTone(item.status)}>{t(`progression.status.${item.status.toLowerCase()}`)}</StatusBadge><button className="secondary-button" disabled={pending} onClick={() => void openBatch(item)}>{t("progression.review")}</button></article>)}</div>{!data.items.length && <div className="empty-state"><span>{t("progression.empty")}</span></div>}<Pagination page={data.page} totalPages={Math.max(1,Math.ceil(data.total/data.pageSize))} total={data.total} pageSize={data.pageSize} onPage={(page)=>void reload(page)} onPageSize={(pageSize)=>void reload(1,pageSize)}/></section>
-  {detail&&<AccessibleDrawer pending={pending} title={`${detail.batch.fromYear} → ${detail.batch.toYear}`} description={t("progression.reviewHelp")} onClose={()=>setDetail(null)}><SearchField value={batchSearch} onChange={setBatchSearch} placeholder={t("repair.batchSearch")}/><div className="progression-items">{detail.items.filter(item=>!batchSearch.trim()||`${item.nameZh} ${item.nameEn}`.toLowerCase().includes(batchSearch.trim().toLowerCase())).map(item=><form className="progression-item" key={item.id} onSubmit={event=>void saveItem(event,item)}><div className="progression-item-heading"><div><b>{locale==="zh-CN"?item.nameZh:item.nameEn}</b><small>{item.fromGrade} → {item.toGrade}</small></div><StatusBadge tone={statusTone(item.status)}>{t(`progression.itemStatus.${item.status.toLowerCase()}`)}</StatusBadge></div><div className="form-grid two-column"><label className="field"><span>{t("progression.toGrade")}</span><OptionInput name="toGrade" defaultValue={item.toGrade} required options={GRADE_OPTIONS}/></label><label className="field"><span>{t("progression.action")}</span><select name="action" defaultValue={item.action} required>{["ADVANCE","GRADUATE","HOLD"].map(action=><option key={action} value={action}>{t(`progression.action.${action.toLowerCase()}`)}</option>)}</select></label></div><label className="field"><span>{t("progression.reason")}</span><input name="reason" defaultValue={item.reason}/></label><label className="checkbox-row"><input name="selected" type="checkbox" defaultChecked={item.selected}/><span>{t("progression.includeStudent")}</span></label>{item.errorCode&&<InlineMessage type="warning">{item.errorCode}</InlineMessage>}{detail.batch.status==="PREVIEWED"&&<button className="secondary-button" disabled={pending}><Save size={15}/>{t("progression.saveItem")}</button>}</form>)}</div>{!detail.items.length&&<p className="select-empty">{t("progression.noItems")}</p>}{detail.batch.status==="PREVIEWED"&&<div className="drawer-actions"><button className="danger-button" type="button" disabled={pending} onClick={()=>setCancelConfirmation(detail.batch)}><XCircle size={16}/>{t("progression.cancelBatch")}</button><button className="primary-button" type="button" disabled={pending||!detail.items.some(item=>item.selected&&item.action!=="HOLD")} onClick={()=>void apply(detail.batch)}><CheckCircle2 size={16}/>{t("progression.apply")}</button></div>}</AccessibleDrawer>}{cancelConfirmation&&<ConfirmDialog title={t("common.confirmAction")} description={t("progression.cancelConfirm")} confirmLabel={t("progression.cancelBatch")} pending={pending} onClose={()=>setCancelConfirmation(null)} onConfirm={()=>void cancel(cancelConfirmation)}/>} {toast && <Toast message={toast} onClose={() => setToast("")}/>}</div>;
+  <AcademicCorrection/><section className="surface"><div className="v200-list">{data.items.map((item) => <article key={item.id}><span className="product-icon"><GraduationCap size={18}/></span><div><b>{item.fromYear} → {item.toYear}</b><small>{t("progression.selected", { count: item.selected })} · {t("progression.appliedCount", { count: item.applied })}{item.invalid>0&&` · ${t("progression.invalidCount",{count:item.invalid})}`}{item.failed>0&&` · ${t("progression.failedCount",{count:item.failed})}`}</small></div><StatusBadge tone={statusTone(item.status)}>{t(`progression.status.${item.status.toLowerCase()}`)}</StatusBadge><button className="secondary-button" disabled={pending} onClick={() => void openBatch(item)}>{t("progression.review")}</button></article>)}</div>{!data.items.length && <div className="empty-state"><span>{t("progression.empty")}</span></div>}<Pagination page={data.page} totalPages={Math.max(1,Math.ceil(data.total/data.pageSize))} total={data.total} pageSize={data.pageSize} onPage={(page)=>void reload(page)} onPageSize={(pageSize)=>void reload(1,pageSize)}/></section>
+  {detail&&<AccessibleDrawer pending={pending} title={`${detail.batch.fromYear} → ${detail.batch.toYear}`} description={t("progression.reviewHelp")} onClose={()=>setDetail(null)}>
+    <SearchField value={batchSearch} onChange={setBatchSearch} placeholder={t("repair.batchSearch")}/>
+    {error&&<InlineMessage type="error">{error}</InlineMessage>}
+    <p className="field-help">{t("progression.selected",{count:detail.batch.selected})} · {t("progression.appliedCount",{count:detail.batch.applied})} · {t("progression.invalidCount",{count:detail.batch.invalid})} · {t("progression.failedCount",{count:detail.batch.failed})}</p>
+    <div className="progression-items">
+      {detail.items.filter(item=>!batchSearch.trim()||`${item.nameZh} ${item.nameEn}`.toLowerCase().includes(batchSearch.trim().toLowerCase())).map(item=><ProgressionItem
+        key={item.id} item={item} editable={detail.batch.status==="PREVIEWED"&&item.eligible} pending={pending} onSave={saveItem}/>)}
+    </div>
+    {!detail.items.length&&<p className="select-empty">{t("progression.noItems")}</p>}
+    {detail.batch.status==="PREVIEWED"&&<div className="drawer-actions">
+      <button className="danger-button" type="button" disabled={pending} onClick={()=>setCancelConfirmation(detail.batch)}><XCircle size={16}/>{t("progression.cancelBatch")}</button>
+      <button className="primary-button" type="button" disabled={pending||!detail.items.some(item=>item.selected&&item.eligible&&item.action!=="HOLD")} onClick={()=>void apply(detail.batch)}><CheckCircle2 size={16}/>{t("progression.apply")}</button>
+    </div>}
+  </AccessibleDrawer>}{cancelConfirmation&&<ConfirmDialog title={t("common.confirmAction")} description={t("progression.cancelConfirm")} confirmLabel={t("progression.cancelBatch")} pending={pending} onClose={()=>setCancelConfirmation(null)} onConfirm={()=>void cancel(cancelConfirmation)}/>} {toast && <Toast message={toast} onClose={() => setToast("")}/>}</div>;
 }
 
 export function LeadsWorkspace({ initial, focusedLead = null }: { initial: PageResult<LeadRecord>; focusedLead?: LeadRecord | null }) {

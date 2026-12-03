@@ -97,7 +97,7 @@ export function Pagination({
 
 export type SelectOption = { value: string; label: string; detail?: string };
 
-export function SearchableSelect({ label, options, value, onChange, placeholder, onSearch, loading = false, required = false }: { label: string; options: SelectOption[]; value?: string; onChange: (value: string) => void; placeholder?: string; onSearch?: (query: string) => void; loading?: boolean; required?: boolean }) {
+export function SearchableSelect({ label, options, value, valueLabel, onChange, placeholder, onSearch, loading = false, required = false }: { label: string; options: SelectOption[]; value?: string; valueLabel?: string; onChange: (value: string) => void; placeholder?: string; onSearch?: (query: string) => void; loading?: boolean; required?: boolean }) {
   const { t } = useI18n();
   const resolvedPlaceholder = placeholder ?? t("common.select");
   const [open, setOpen] = useState(false);
@@ -109,7 +109,8 @@ export function SearchableSelect({ label, options, value, onChange, placeholder,
   const searchRef=useRef<HTMLInputElement>(null);
   const optionRefs=useRef<Array<HTMLButtonElement|null>>([]);
   const listboxId = useId();
-  const selected = options.find((option) => option.value === value) ?? (selectedOption?.value===value?selectedOption:undefined);
+  const selected = value && valueLabel !== undefined ? {value,label:valueLabel}
+    : options.find((option) => option.value === value) ?? (selectedOption?.value===value?selectedOption:undefined);
   const filtered = useMemo(() => onSearch ? options : options.filter((option) => `${option.label} ${option.detail ?? ""}`.toLowerCase().includes(search.toLowerCase())), [options, search, onSearch]);
   const searchCallback = useRef(onSearch);
   useEffect(()=>{searchCallback.current=onSearch;},[onSearch]);

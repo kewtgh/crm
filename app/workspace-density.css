@@ -124,13 +124,13 @@
 @media(max-width:540px) { .account-product-list>li { gap:12px; } .account-product-identity strong { font-size:16px; } }
 
 /* Analytics keeps semantic colors for chart series. */
-.academic-correction .academic-correction-controls { display:grid; grid-template-columns:minmax(240px,520px) auto; gap:var(--space-16); align-items:start; justify-content:start; }
-.academic-correction-actions { display:flex; align-items:center; gap:var(--space-8); padding-top:25px; }
+.academic-correction .academic-correction-controls { display:grid; grid-template-columns:minmax(0,520px) auto; gap:var(--space-16); align-items:end; justify-content:start; }
+.academic-correction-actions { display:flex; align-items:center; gap:var(--space-8); }
 .academic-correction .surface-heading { display:block; margin-bottom:var(--space-16); }
 .academic-correction .workspace-placement-preview { background:var(--surface-soft); border:1px solid var(--line); border-radius:var(--radius); }
 @media(max-width:640px) {
   .academic-correction .academic-correction-controls { grid-template-columns:minmax(0,1fr); width:100%; }
-  .academic-correction-actions { padding-top:0; flex-wrap:wrap; }
+  .academic-correction-actions { flex-wrap:wrap; }
 }
 .ux-secondary-summary { background:var(--surface); border:1px solid var(--line); border-radius:12px; }
 .support-chart-grid { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); gap:16px; }

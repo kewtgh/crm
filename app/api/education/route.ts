@@ -1,7 +1,7 @@
 import { bilingualSchema } from "@/lib/bilingual-names";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { ApiError, apiRoute, parsePagination, parseUuid, requireApiCapability } from "@/lib/api";
+import { ApiError, apiRoute, parsePagination, parseUuid, requireApiAal2, requireApiCapability, requireApiRole } from "@/lib/api";
 import { mutationIsTrusted } from "@/lib/request-security";
 import {
   applyProgression,
@@ -12,6 +12,7 @@ import {
   getHouseholdDetail,
   getProgressionBatchDetail,
   getStudentDetail,
+  inspectStudentIdentity,
   listHouseholds,
   listProgressionBatches,
   listProgressionRules,
@@ -19,6 +20,7 @@ import {
   previewProgression,
   removeHouseholdMember,
   removeStudentGuardian,
+  reviewStudentIdentity,
   saveHouseholdMember,
   saveProgressionRule,
   saveStudentGuardian,
@@ -28,6 +30,7 @@ import {
 } from "@/lib/v200-repository";
 
 const schema = z.discriminatedUnion("operation", [
+  z.object({ operation: z.literal("reviewStudentIdentity"), studentId: z.uuid(), expectedUpdatedAt: z.iso.datetime({ offset: true }), disposition: z.enum(["REVOKE", "REINSTATE"]), reviewReference: z.string().trim().min(8).max(160) }),
   z.object({ operation: z.literal("createHousehold"), nameZh: z.string().trim().max(120).default(""), nameEn: z.string().trim().max(160).default(""), address: z.string().trim().max(1000).default(""),primaryParentOccupation:z.string().trim().max(160).default(""),secondaryParentOccupation:z.string().trim().max(160).default(""),annualIncomeAmount:z.number().nonnegative().nullable().optional(),incomeCurrency:z.string().regex(/^[A-Z]{3}$/).default("CNY"),preferredContactMethod:z.enum(["EMAIL","PHONE","SMS","WECHAT","WHATSAPP","IN_PERSON"]).default("EMAIL"),preferredLanguage:z.string().trim().max(80).default(""),educationExpectationsMarkdown:z.string().max(10000).default(""),familyBackgroundMarkdown:z.string().max(10000).default("") }),
   z.object({ operation: z.literal("createStudent"), personId: z.uuid().optional(), nameZh:z.string().trim().max(120).optional(),nameEn:z.string().trim().max(160).optional(),requestKey:z.string().min(8).max(160).optional(), householdId: z.uuid().nullable().optional(), studentNumber: z.string().trim().max(60).optional(),birthDate:z.iso.date().nullable().optional(), grade: z.string().trim().min(1).max(40),currentClass:z.string().trim().max(80).default(""), academicYear: z.string().trim().min(4).max(20),personalityMarkdown:z.string().max(10000).default(""),learningExpectationsMarkdown:z.string().max(10000).default(""),strengthsMarkdown:z.string().max(10000).default(""),supportNeedsMarkdown:z.string().max(10000).default(""),interests:z.array(z.string().trim().min(1).max(80)).max(30).default([]),preferredLearningStyle:z.enum(["UNSPECIFIED","VISUAL","AUDITORY","READ_WRITE","KINESTHETIC","MIXED"]).default("UNSPECIFIED") }),
   z.object({ operation: z.literal("updateStudent"), id: z.uuid(), expectedUpdatedAt: z.iso.datetime({offset:true}), householdId: z.uuid().nullable().optional(),studentNumber:z.string().trim().max(60).default(""),birthDate:z.iso.date().nullable().optional(), grade: z.string().trim().min(1).max(40),currentClass:z.string().trim().max(80).default(""), academicYear: z.string().trim().min(4).max(20), status: z.enum(["ACTIVE","ON_LEAVE","ALUMNI","WITHDRAWN","ARCHIVED"]),personalityMarkdown:z.string().max(10000).default(""),learningExpectationsMarkdown:z.string().max(10000).default(""),strengthsMarkdown:z.string().max(10000).default(""),supportNeedsMarkdown:z.string().max(10000).default(""),interests:z.array(z.string().trim().min(1).max(80)).max(30).default([]),preferredLearningStyle:z.enum(["UNSPECIFIED","VISUAL","AUDITORY","READ_WRITE","KINESTHETIC","MIXED"]).default("UNSPECIFIED") }),
@@ -49,6 +52,14 @@ async function get(request: Request) {
   const url = new URL(request.url);
   const resource = url.searchParams.get("resource") ?? "students";
   const id = url.searchParams.get("id");
+  if (resource === "studentIdentityReview") {
+    await requireApiRole("SUPER_ADMIN");
+    await requireApiAal2();
+    const contactId = url.searchParams.get("contactId");
+    if (Boolean(contactId) === Boolean(id)) throw new ApiError("INVALID_INPUT", 400);
+    const item = await inspectStudentIdentity(contactId ? parseUuid(contactId, "contactId") : null, id ? parseUuid(id, "id") : null);
+    return NextResponse.json({ item });
+  }
   if (resource === "studentDetail") {
     const item = await getStudentDetail(parseUuid(id ?? "", "id"));
     if (!item) throw new ApiError("STUDENT_NOT_FOUND", 404);
@@ -88,6 +99,11 @@ async function post(request: Request) {
   if (!mutationIsTrusted(request)) throw new ApiError("UNTRUSTED_ORIGIN", 403);
   const parsed = bilingualSchema(schema).safeParse(await request.json().catch(() => ({})));
   if (!parsed.success) throw new ApiError("INVALID_EDUCATION_INPUT", 400, "INVALID_EDUCATION_INPUT", { field: String(parsed.error.issues[0]?.path[0] ?? "form") });
+  if (parsed.data.operation === "reviewStudentIdentity") {
+    await requireApiRole("SUPER_ADMIN");
+    await requireApiAal2();
+    return NextResponse.json({ item: await reviewStudentIdentity(parsed.data) });
+  }
   if (parsed.data.operation === "createHousehold") {
     await requireApiCapability("education.manage");
     return NextResponse.json({ item: await createHousehold(parsed.data) }, { status: 201 });

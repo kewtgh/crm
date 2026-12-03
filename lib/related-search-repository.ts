@@ -1,6 +1,28 @@
 import { databaseJson } from "./db/gateway";
+import { businessIdentityName } from "./ux-presentation";
 
 export type RelatedSearchRecord = { value: string; labelZh: string; labelEn: string; type: "ORGANIZATION" | "CONTACT" | "USER" | "OPPORTUNITY" | "TASK" | "CONTRACT" | "QUOTE" | "PRODUCT" | "STUDENT" | "HOUSEHOLD" | "LEAD" };
+
+type PersonName = {name_zh:string;name_en:string};
+function personOption(type:"CONTACT"|"STUDENT", id:string, name:PersonName, grade?:string, number?:string|null): RelatedSearchRecord {
+  const zh=businessIdentityName(name.name_zh), en=businessIdentityName(name.name_en), fallback=businessIdentityName(number);
+  return {
+    type, value:`${type}:${id}`,
+    labelZh:[zh||en||fallback, grade].filter(Boolean).join(" · ") || (type==="STUDENT"?"学生档案":"联系人"),
+    labelEn:[en||zh||fallback, grade].filter(Boolean).join(" · ") || (type==="STUDENT"?"Student record":"Contact"),
+  };
+}
+
+export async function findRelatedPerson(type:"CONTACT"|"STUDENT", id:string, organizationId?:string): Promise<RelatedSearchRecord[]> {
+  const identity=encodeURIComponent(id);
+  if (type==="CONTACT") {
+    const [row]=await databaseJson<PersonName[]>(`/db/table/contacts?select=name_zh,name_en&archived_at=is.null&id=eq.${identity}${organizationId?`&organization_id=eq.${encodeURIComponent(organizationId)}`:""}&limit=1`);
+    return row?[personOption(type,id,row)]:[];
+  }
+  const [row]=await databaseJson<Array<{current_grade:string;student_number:string|null;contacts:PersonName|null}>>(
+    `/db/table/students?select=current_grade,student_number,contacts:contacts!students_person_id_fkey(name_zh,name_en)&id=eq.${identity}&limit=1`);
+  return row?.contacts?[personOption(type,id,row.contacts,row.current_grade,row.student_number)]:[];
+}
 
 export async function searchRelatedRecords(query: string, types?: string[], organizationId?:string, request=databaseJson): Promise<RelatedSearchRecord[]> {
   const clean = query.trim().replace(/[,*()]/g, "").slice(0, 80);
@@ -26,14 +48,14 @@ export async function searchRelatedRecords(query: string, types?: string[], orga
   ]);
   return [
     ...organizations.map((item) => ({ value:`ORGANIZATION:${item.id}`,labelZh:item.short_name?`${item.name_zh} · ${item.short_name}`:item.name_zh,labelEn:item.short_name?`${item.name_en} · ${item.short_name}`:item.name_en,type:"ORGANIZATION" as const })),
-    ...contacts.map((item) => ({ value:`CONTACT:${item.id}`,labelZh:`${item.name_zh} / ${item.name_en}`,labelEn:`${item.name_zh} / ${item.name_en}`,type:"CONTACT" as const })),
+    ...contacts.map(item => personOption("CONTACT",item.id,item)),
     ...users.map((item) => ({ value:`USER:${item.user_id}`,labelZh:item.display_name_zh,labelEn:item.display_name_en,type:"USER" as const })),
     ...opportunities.map(item=>({value:`OPPORTUNITY:${item.id}`,labelZh:item.title_zh,labelEn:item.title_en,type:"OPPORTUNITY" as const})),
     ...tasks.map(item=>({value:`TASK:${item.id}`,labelZh:item.title_zh,labelEn:item.title_en,type:"TASK" as const})),
     ...contracts.map(item=>({value:`CONTRACT:${item.id}`,labelZh:item.contract_number,labelEn:item.contract_number,type:"CONTRACT" as const})),
     ...quotes.map(item=>({value:`QUOTE:${item.id}`,labelZh:item.quote_number,labelEn:item.quote_number,type:"QUOTE" as const})),
     ...products.map(item=>({value:`PRODUCT:${item.id}`,labelZh:`${item.name_zh} · ${item.code}`,labelEn:`${item.name_en} · ${item.code}`,type:"PRODUCT" as const})),
-    ...students.map(item=>({value:`STUDENT:${item.id}`,labelZh:`${item.name_zh} · ${item.current_grade}`,labelEn:`${item.name_en} · ${item.current_grade}`,type:"STUDENT" as const})),
+    ...students.map(item=>personOption("STUDENT",item.id,item,item.current_grade,item.student_number)),
     ...households.map(item=>({value:`HOUSEHOLD:${item.id}`,labelZh:item.name_zh,labelEn:item.name_en,type:"HOUSEHOLD" as const})),
     ...leads.map(item=>({value:`LEAD:${item.id}`,labelZh:item.subject_name_zh,labelEn:item.subject_name_en,type:"LEAD" as const})),
   ];

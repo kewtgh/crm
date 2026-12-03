@@ -1,8 +1,12 @@
 # ewaya CRM
 
-Current release candidate: **v3.48.11**
+Current release candidate: **v3.48.12**
 
 The [CRM UI design system](docs/CRM_UI_DESIGN_SYSTEM.md) defines the shared workspace components, tokens, and responsive verification.
+
+## v3.48.12 — Contact and student lifecycle
+
+Student directories, searches and progression use the Student profile and its live Contact identity. The recycle bin keeps recognizable names within authorized recovery scope. Progression history preserves its original facts and offers detail links only for available students. See [student identity review and recovery](docs/STUDENT_IDENTITY_LIFECYCLE.md).
 
 ## v3.48.11 — Backup admission
 

@@ -34,6 +34,8 @@ const codeKeys: Record<string, string> = {
   RECYCLE_REQUEST_CONFLICT: "recovery.requestConflict",
   RECYCLE_ACCESS_DENIED: "recovery.reload",
   RECYCLE_INPUT_INVALID: "recovery.reload",
+  RESTORE_CONTACT_FIRST: "education.restoreContactFirst",
+  STUDENT_IDENTITY_REVOKED: "education.restoreRevokedStudent",
   APPOINTMENT_STATE_CHANGED: "calendarRecovery.conflict",
   APPOINTMENT_REQUEST_CONFLICT: "calendarRecovery.requestConflict",
   APPOINTMENT_FORBIDDEN: "calendarRecovery.forbidden",
