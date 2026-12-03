@@ -100,11 +100,11 @@ export function AcademicCorrection() {
   return <section className="surface academic-correction">
     <div className="surface-heading"><h2>{t("repair.correctStudent")}</h2><p className="field-help">{t("progression.automationHelp")}</p></div>
     <div className="academic-correction-controls">
-      <EnrollmentRelation key={selectorRevision} type="STUDENT" disabled={pending} label={t("education.academicStudent")} value={student} clearAction="external" onChange={select}/>
-      <div className="academic-correction-actions">
-        <button type="button" className="secondary-button" disabled={!preview || pending} onClick={() => void open()}>{t("common.edit")}</button>
-        <button type="button" className="secondary-button" disabled={!student || pending} onClick={() => select("")}>{t("education.clearStudent")}</button>
-      </div>
+      <EnrollmentRelation key={selectorRevision} type="STUDENT" disabled={pending} label={t("education.academicStudent")} value={student} clearAction="external" onChange={select}
+        actions={<div className="academic-correction-actions">
+          <button type="button" className="secondary-button" disabled={!preview || pending} onClick={() => void open()}>{t("common.edit")}</button>
+          <button type="button" className="secondary-button" disabled={!student || pending} onClick={() => select("")}>{t("education.clearStudent")}</button>
+        </div>}/>
     </div>
     <p className="field-help">{t("workspace.selectStudentHelp")}</p>
     {loading && <p role="status">{t("common.loading")}</p>}

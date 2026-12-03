@@ -6,7 +6,7 @@ import {studentRecord} from './fixtures/record-workspaces.ts';
 import {recordWorkspaceZh,recordWorkspaceEn} from '../lib/i18n/locales/record-workspaces.ts';
 const source=p=>readFile(new URL('../'+p,import.meta.url),'utf8');
 test('Student and Account have bounded same-record navigation, independent from global routes',()=>{
- assert.deepEqual(studentWorkspaceTabs.map(t=>t.key),['profile','family','journey','support','activity','academic']);
+ assert.deepEqual(studentWorkspaceTabs.map(t=>t.key),['profile','family','journey','tracking','support','activity','academic']);
  assert.deepEqual(accountWorkspaceTabs.map(t=>t.key),['overview','people','opportunities','business','commercial','activity']);
  assert.equal(new Set(accountWorkspaceTabs.map(t=>t.key)).size,6);
 });

@@ -11,6 +11,16 @@
   local Git commit after the required verification passes. Push and deployment require separate
   authorization.
 
+## Business facts and lifecycle
+
+- Give each business fact one authoritative owner. Derive displays and reminders from that source.
+  Work completion, an inferred outcome and a confirmed business result are distinct facts.
+- Account for creation, revision, transitions, cancellation, recovery, historical data and access
+  when changing a business workflow. Use the same eligibility and lifecycle rules for normal reads,
+  writes, searches, selectors and workers. Recheck authority and relevant state where writes commit.
+- Exercise changed boundaries with the actual participants, such as API and PostgreSQL, worker and
+  database, or Compose and the container entrypoint. Unit tests and fixtures cover narrower cases.
+
 ## Production candidate verification
 
 - Targeted feature QA is not production-candidate acceptance. Before committing or handing off a
@@ -44,15 +54,15 @@
   regression campaign unless the user explicitly asks for one.
 - Work in short, visible steps. Run one bounded check at a time and report its result before starting
   the next category of work.
-- Prefer the smallest relevant verification set: targeted tests, typecheck, lint, and only the
-  browser phase directly affected by the change.
+- Keep extra QA targeted to the affected behavior and applicable browser phases. These limits apply
+  to optional expansion. Required integration and production-candidate gates still run.
 - Do not run the complete ten-phase Chromium matrix, the complete database suite, or repeated full
   builds for a scoped change without explicit user approval.
 - Any single optional audit or QA command expected to take more than 60 seconds requires advance
   user approval. A normal required build may use its existing repository timeout, but must not be
   repeated unless source affecting the build changed.
-- Once the requested behavior and its targeted regression tests pass, stop expanding the audit.
-  Summarize remaining optional checks instead of executing them.
+- Stop expanding the audit once the requested behavior and its required checks are covered.
+  Summarize any remaining optional checks.
 - If a tool call is interrupted or ambiguous, first inspect whether it already completed. Do not
   immediately rerun or broaden it.
 - On Windows, never start the persistent QA server with `Start-Process npm.cmd`: descendant
@@ -67,6 +77,8 @@
   with an explicit `PLAYWRIGHT_CHROMIUM_1248_PATH` override; both builds must use revision 1248.
 - For this repository's browser, responsive, accessibility, authentication, and release QA, use
   `npm run qa:chromium-1248` and the existing `scripts/browser-qa-chromium-1248.cjs` workflow.
+- Verify the rendered control and its interaction. Check actual geometry, overflow, visibility
+  and focus where the change affects them.
 - The absence of an in-app Browser session is **not** a blocker and must not be reported as proof
   that browser QA is unavailable.
 - Do not download or install another browser and do not silently substitute a different Chromium

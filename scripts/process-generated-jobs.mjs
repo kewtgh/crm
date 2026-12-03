@@ -9,7 +9,7 @@ import {contractEnrollmentPrivacyRecords} from "./lib/contract-enrollment-privac
 import { enrollmentPrivacyRecords } from "./lib/enrollment-privacy-export.mjs";
 import { applicationPrivacyRecords } from "./lib/application-privacy-export.mjs";
 import {workflowPrivacyRecords} from "./lib/workflow-privacy-export.mjs";
-import { milestonePrivacyRecords } from "./lib/milestone-privacy-export.mjs";
+import { milestonePrivacyRecords, studentProgressPrivacyRecords } from "./lib/milestone-privacy-export.mjs";
 import { workerObjectStore } from "./lib/worker-object-store.mjs";
 import { createHash } from "node:crypto";
 import {processContractExtraction} from "./lib/contract-extraction-worker.mjs";
@@ -256,6 +256,9 @@ async function privacyExport(job){
   const milestones=await milestonePrivacyRecords(requestAll,job.workspace_id,enrollmentRecords.enrollments.map(item=>item.id));
   appendPrivacyRecords(rows,"admission_milestone",milestones.milestones);
   appendPrivacyRecords(rows,"admission_milestone_status_history",milestones.history);
+  const progress=await studentProgressPrivacyRecords(requestAll,job.workspace_id,enrollmentRecords.enrollments.map(item=>item.id));
+  appendPrivacyRecords(rows,"student_progress",progress.records);
+  appendPrivacyRecords(rows,"student_progress_history",progress.history);
   const workflows=await workflowPrivacyRecords(requestAll,job.workspace_id,enrollmentRecords.enrollments.map(item=>item.id));
   appendPrivacyRecords(rows,"workflow_instance",workflows.instances);
   appendPrivacyRecords(rows,"workflow_step_instance",workflows.steps);

@@ -124,13 +124,25 @@
 @media(max-width:540px) { .account-product-list>li { gap:12px; } .account-product-identity strong { font-size:16px; } }
 
 /* Analytics keeps semantic colors for chart series. */
-.academic-correction .academic-correction-controls { display:grid; grid-template-columns:minmax(0,520px) auto; gap:var(--space-16); align-items:end; justify-content:start; }
-.academic-correction-actions { display:flex; align-items:center; gap:var(--space-8); }
+.academic-correction-controls { max-width:720px; }
+.academic-correction-controls .select-field { margin-bottom:0; }
+.academic-correction-controls .select-control-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:var(--space-8); }
+.academic-correction-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-8); }
+.academic-correction-controls .select-trigger > span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.academic-correction-controls :is(.select-trigger,.secondary-button) { height:var(--control-height); }
 .academic-correction .surface-heading { display:block; margin-bottom:var(--space-16); }
 .academic-correction .workspace-placement-preview { background:var(--surface-soft); border:1px solid var(--line); border-radius:var(--radius); }
+.student-progress-actions { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-8); }
+.student-progress-kind { max-width:400px; margin-block:var(--space-12); }
+.student-progress-records>article>div { min-width:0; width:100%; overflow-wrap:anywhere; }
+.student-progress-identity { display:grid; gap:var(--space-4); }
+.student-progress-records .workspace-info-grid { margin-block:var(--space-8); }
+.student-progress-filters { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); align-items:start; gap:var(--space-12); }
+.student-progress-filters .select-field,.student-progress-filters .field { margin-bottom:0; }
+.student-progress-filters>button { align-self:end; }
+.track-offsets { margin:0; padding:var(--space-12); min-width:0; border:1px solid var(--line); border-radius:var(--radius); }
 @media(max-width:640px) {
-  .academic-correction .academic-correction-controls { grid-template-columns:minmax(0,1fr); width:100%; }
-  .academic-correction-actions { flex-wrap:wrap; }
+  .academic-correction-controls .select-control-row { grid-template-columns:minmax(0,1fr); }
 }
 .ux-secondary-summary { background:var(--surface); border:1px solid var(--line); border-radius:12px; }
 .support-chart-grid { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); gap:16px; }

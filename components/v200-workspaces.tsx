@@ -17,6 +17,7 @@ import { RecordHeader, RecordIdentity } from "./record-header";
 import { UiIcon } from "./ui-icon";
 import { ResponsiveDetailLayout, SectionHeader } from "./responsive-detail-layout";
 import { StudentFamilySummary, StudentJourney, StudentActivitySummary, type StudentJourneyFacts } from "./student-record-context";
+import { StudentProgress } from "./student-progress";
 import { EducationBusinessWorkspace } from "./education-business-workspace";
 import { HouseholdContext } from "./household-record-context";
 import { MarkdownContent } from "./markdown-content";
@@ -69,7 +70,7 @@ export function StudentsWorkspace({ initial, initialDetail = null }: { initial: 
   const [studentGrade,setStudentGrade]=useState(""),[studentYear,setStudentYear]=useState("");
   const recordParams=useSearchParams(),recordFocus=recordParams.get("focus");
   const recordReturn=safeRecordReturn(recordParams.get("returnTo"));
-  const [detailTab,setDetailTab]=useState("profile");
+  const [detailTab,setDetailTab]=useState(recordParams.get("view")==="tracking"?"tracking":"profile");
   const [editing,setEditing]=useState(false);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -194,7 +195,10 @@ export function StudentsWorkspace({ initial, initialDetail = null }: { initial: 
     }catch(caught){setError(presentApiError(caught,t,"education.saveFailed").message);}finally{setPending(false);setConfirmation(null);}
   };
   return <div className="page-stack v200-workspace">
-    {!detail&&<><PageHeader title={t("ux.nav.students")} description={t("education.studentsHelp")} actions={canManage&&<button className="primary-button" onClick={()=>setOpen(true)}><Plus size={17}/>{t("education.newStudent")}</button>}/>
+    {!detail&&<><PageHeader title={t("ux.nav.students")} description={t("education.studentsHelp")} actions={<>
+      <Link className="secondary-button" href="/students?view=tracking">{t("tracking.title")}</Link>
+      {canManage&&<button className="primary-button" onClick={()=>setOpen(true)}><Plus size={17}/>{t("education.newStudent")}</button>}
+    </>}/>
     {/* Directory controls retain their owning query implementation. */}
 
     {error && <InlineMessage type="error">{error}</InlineMessage>}
@@ -229,6 +233,7 @@ export function StudentsWorkspace({ initial, initialDetail = null }: { initial: 
         {detailTab==="family"&&<div className="page-stack"><StudentFamilySummary student={detail}/><section className="settings-subform"><h3>{t("education.guardians")}</h3><div className="v200-list">{detail.guardians.map((item) => <article key={item.id}><div><Link href={`/people/${item.contactId}`}>{locale === "zh-CN" ? item.nameZh : item.nameEn}</Link><CrmRecordEditor resource="people" id={item.contactId}/><small>{t(`education.guardian.${item.relationship.toLowerCase()}`)}{item.primary ? ` · ${t("education.primaryGuardian")}` : ""}{item.emergency?` · ${t("education.emergencyContact")}`:""}{item.legalAuthority?` · ${t("education.legalAuthority")}`:""}</small></div>{canManage&&<button className="icon-button danger" type="button" disabled={pending} aria-label={t("education.removeGuardian")} onClick={()=>setConfirmation({kind:"guardian",id:item.id})}><Trash2 size={16}/></button>}</article>)}</div>{!detail.guardians.length && <p className="select-empty">{t("education.noGuardians")}</p>}{canManage&&<form onSubmit={saveGuardian} className="relationship-form"><SearchableSelect label={t("education.guardianContact")} required value={guardianContact} options={people} onChange={setGuardianContact} onSearch={searchPeople}/><label className="field"><span>{t("education.guardianRelationship")}</span><select name="relationship" required>{["MOTHER","FATHER","GUARDIAN","RELATIVE","OTHER"].map(value=><option key={value} value={value}>{t(`education.guardian.${value.toLowerCase()}`)}</option>)}</select></label><div className="relationship-checks"><label className="checkbox-row"><input name="primary" type="checkbox"/><span>{t("education.primaryGuardian")}</span></label><label className="checkbox-row"><input name="emergency" type="checkbox"/><span>{t("education.emergencyContact")}</span></label><label className="checkbox-row"><input name="legalAuthority" type="checkbox"/><span>{t("education.legalAuthority")}</span></label></div><button className="secondary-button" disabled={pending||!guardianContact}><Plus size={16}/>{t("education.saveGuardian")}</button></form>}</section>
       </div>}
         {detailTab==="journey"&&<StudentJourney student={detail}/>}
+        {detailTab==="tracking"&&<StudentProgress key={detail.id} student={detail} recordId={recordParams.get("trackingId")??undefined} reviewEnrollmentId={recordParams.get("reviewEnrollment")??undefined}/>}
         {detailTab==="support"&&<StudentJourney student={detail} mode="support"/>}
         {detailTab==="activity"&&<CustomerOperationsPanel subject="CONTACT" id={detail.personId} contentTab="followUp"/>}
         {detailTab==="academic"&&<section className="settings-subform"><h3>{t("education.academicTimeline")}</h3><div className="v200-list">{detail.academicRecords.map((item) => <article key={item.id}><div><b>{item.academicYear} · {item.grade}</b><small>{item.curriculum}{item.schoolZh ? ` · ${locale === "zh-CN" ? item.schoolZh : item.schoolEn}` : ""} · {item.validFrom}{item.validTo ? ` → ${item.validTo}` : ""}</small></div><StatusBadge tone={item.status === "CURRENT" ? "green" : "amber"}>{t(`education.academic.${item.status.toLowerCase()}`)}</StatusBadge>{canManage&&<RecordDeleteAction kind="ACADEMIC_RECORD" id={item.id} onDeleted={async()=>{await openDetail(detail);}}/>}</article>)}</div>{!detail.academicRecords.length && <p className="select-empty">{t("education.noAcademicRecords")}</p>}{canManage && <form onSubmit={addAcademic}><SearchableSelect label={t("education.schoolOptional")} value={school} options={schools} onChange={setSchool} onSearch={searchSchools}/><div className="form-grid two-column"><label className="field"><span>{t("education.curriculum")}</span><OptionInput name="curriculum" required options={CURRICULUM_OPTIONS}/></label><label className="field"><span>{t("education.grade")}</span><OptionInput name="grade" required options={GRADE_OPTIONS}/></label></div><div className="form-grid two-column"><label className="field"><span>{t("education.academicYear")}</span><AcademicYearInput name="academicYear" required/></label><label className="field"><span>{t("common.status")}</span><select name="status" required><option value="CURRENT">{t("education.academic.current")}</option><option value="COMPLETED">{t("education.academic.completed")}</option><option value="PLANNED">{t("education.academic.planned")}</option></select></label></div><div className="form-grid two-column"><label className="field"><span>{t("education.validFrom")}</span><DateInput name="validFrom" type="date" required/></label><label className="field"><span>{t("education.validTo")}</span><DateInput name="validTo" type="date"/></label></div><button className="secondary-button" disabled={pending}>{t("education.addAcademic")}</button></form>}</section>}

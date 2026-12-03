@@ -1,8 +1,12 @@
 # ewaya CRM
 
-Current release candidate: **v3.48.13**
+Current release candidate: **v3.49.0**
 
 The [CRM UI design system](docs/CRM_UI_DESIGN_SYSTEM.md) defines the shared workspace components, tokens, and responsive verification.
+
+## v3.49.0 — Student progress tracking
+
+Student records and the student directory provide progress tracking for visa attempts, actual school entry and transfers. Product and cohort policies govern default transfer follow-up. [Student progress tracking](docs/STUDENT_PROGRESS_TRACKING.md)
 
 ## v3.48.13 — Email Worker dependency security
 

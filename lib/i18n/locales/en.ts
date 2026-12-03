@@ -1,4 +1,5 @@
 import {privacyCalendarEn} from "./privacy-calendar";
+import {studentProgressEn} from "./student-progress";
 import {personalSettingsEn} from "./personal-settings";
 import {communicationsRecoveryEn} from "./communications-recovery";
 import {approvalReviewEn} from "./approval-review";
@@ -555,4 +556,5 @@ export const en: Messages = {
   ...personalSettingsEn,
   ...globalDiscoveryEn,
   ...privacyCalendarEn,
+  ...studentProgressEn,
 };

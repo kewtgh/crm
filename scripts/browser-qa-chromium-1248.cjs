@@ -26,6 +26,7 @@ if(process.env.CI==="true"&&gitState!=="clean")throw new Error(`CI browser evide
 
 function envFile(){
   const values={};
+  if(process.env.QA_SCOPE==="student-progress")return values;
   if(["privacy-calendar","personal-settings","global-discovery","approval-review","communications-recovery","recycle-recovery","student-lifecycle","task-completion","notification-integrity","quality-triage","calendar-exports","action-review","staff-lifecycle","personal-governance"].includes(process.env.QA_SCOPE))return values;
   const filename=path.resolve(".env.local");
   if(!fs.existsSync(filename))return values;
@@ -460,6 +461,7 @@ async function main(){
     else if(env.QA_SCOPE==="communications-recovery"){await require("./qa-communications-recovery.cjs")({browser,base,output,report});}
     else if(env.QA_SCOPE==="recycle-recovery"){await require("./qa-recycle-recovery.cjs")({browser,base,output,report});}
     else if(env.QA_SCOPE==="student-lifecycle"){await require("./qa-student-lifecycle.cjs")({browser,base,output,report,createIdentity});}
+    else if(env.QA_SCOPE==="student-progress"){await require("./qa-student-progress.cjs")({browser,base,output,report,createIdentity});}
     else if(["task-completion","notification-integrity"].includes(env.QA_SCOPE)){await require("./qa-daily-work.cjs")({browser,base,output,report});}
     else if(env.QA_SCOPE==="quality-triage"){await require("./qa-quality-triage.cjs")({browser,base,output,report});}
     else if(env.QA_SCOPE==="calendar-exports"){await require("./qa-calendar-exports.cjs")({browser,base,output,report});}

@@ -8,8 +8,8 @@ import { SearchableSelect, InlineMessage } from "./ui";
 
 export type EnrollmentRelationType = "PRODUCT" | "STUDENT" | "COHORT" | "HOUSEHOLD" | "USER" | "OPPORTUNITY" | "ORGANIZATION" | "CONTACT" | "EVENT" | "CAMPAIGN" | "REFERRAL";
 type RemoteOption = {value:string;labelZh:string;labelEn:string};
-export function EnrollmentRelation({type, label, value, initialLabel, required = false, disabled = false, clearAction = "inline", onChange, onSelection,organizationId}: {
-  organizationId?:string;type: EnrollmentRelationType; label: string; value: string; initialLabel?: string; required?: boolean; disabled?: boolean; clearAction?: "inline" | "external"; onChange: (value: string) => void; onSelection?: (value: string, label: string) => void;
+export function EnrollmentRelation({type, label, value, initialLabel, required = false, disabled = false, clearAction = "inline", onChange, onSelection,organizationId, actions}: {
+  organizationId?:string;type: EnrollmentRelationType; label: string; value: string; initialLabel?: string; required?: boolean; disabled?: boolean; clearAction?: "inline" | "external"; onChange: (value: string) => void; onSelection?: (value: string, label: string) => void; actions?: React.ReactNode;
 }) {
   const {t, locale} = useI18n(), latest = useRemoteSearch();
   const [options, setOptions] = useState<Array<{value: string; label: string}>>([]), [error, setError] = useState("");
@@ -49,5 +49,5 @@ export function EnrollmentRelation({type, label, value, initialLabel, required =
     const name=currentOptions.find(item=>item.value===next)?.label??selected.find(item=>item.value===next)?.label??"";
     setSelection(next?{value:next,label:name}:null);onChange(next);onSelection?.(next,name);
   };
-  return <fieldset className="follow-up-fields" disabled={disabled}><SearchableSelect label={label} required={required} value={value} valueLabel={identity ? selectedLabel : undefined} options={[...selected, ...currentOptions]} loading={pending} onSearch={search} onChange={select}/>{clearAction === "inline" && !required && value && <button className="text-button" type="button" onClick={() => select("")}>{t("business.clear")}</button>}{error && <InlineMessage type="error">{error}</InlineMessage>}</fieldset>;
+  return <fieldset className="follow-up-fields" disabled={disabled}><SearchableSelect label={label} required={required} value={value} valueLabel={identity ? selectedLabel : undefined} options={[...selected, ...currentOptions]} loading={pending} onSearch={search} onChange={select} actions={actions}/>{clearAction === "inline" && !required && value && <button className="text-button" type="button" onClick={() => select("")}>{t("business.clear")}</button>}{error && <InlineMessage type="error">{error}</InlineMessage>}</fieldset>;
 }

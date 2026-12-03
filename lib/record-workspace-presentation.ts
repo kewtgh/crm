@@ -5,6 +5,7 @@ export const studentWorkspaceTabs = [
   { key: "profile", label: "workspace.studentOverview" },
   { key: "family", label: "workspace.familyContacts" },
   { key: "journey", label: "workspace.enrollmentsApplications" },
+  { key: "tracking", label: "tracking.title" },
   { key: "support", label: "workspace.supportStage" },
   { key: "activity", label: "ux.record.activity" },
   { key: "academic", label: "ux.record.academic" },

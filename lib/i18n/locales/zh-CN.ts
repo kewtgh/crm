@@ -1,4 +1,5 @@
 import {privacyCalendarZh} from "./privacy-calendar";
+import {studentProgressZh} from "./student-progress";
 import {personalSettingsZh} from "./personal-settings";
 import {communicationsRecoveryZh} from "./communications-recovery";
 import {approvalReviewZh} from "./approval-review";
@@ -553,5 +554,6 @@ export const zhCN: Messages = {
   ...personalSettingsZh,
   ...globalDiscoveryZh,
   ...privacyCalendarZh,
+  ...studentProgressZh,
 };
 import {operationsRepairZh} from "./operations-repair";

@@ -97,7 +97,7 @@ export function Pagination({
 
 export type SelectOption = { value: string; label: string; detail?: string };
 
-export function SearchableSelect({ label, options, value, valueLabel, onChange, placeholder, onSearch, loading = false, required = false }: { label: string; options: SelectOption[]; value?: string; valueLabel?: string; onChange: (value: string) => void; placeholder?: string; onSearch?: (query: string) => void; loading?: boolean; required?: boolean }) {
+export function SearchableSelect({ label, options, value, valueLabel, onChange, placeholder, onSearch, loading = false, required = false, actions }: { label: string; options: SelectOption[]; value?: string; valueLabel?: string; onChange: (value: string) => void; placeholder?: string; onSearch?: (query: string) => void; loading?: boolean; required?: boolean; actions?: React.ReactNode }) {
   const { t } = useI18n();
   const resolvedPlaceholder = placeholder ?? t("common.select");
   const [open, setOpen] = useState(false);
@@ -142,6 +142,7 @@ export function SearchableSelect({ label, options, value, valueLabel, onChange, 
     return () => window.clearTimeout(timer);
   }, [open, search]);
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.target instanceof Element && event.target.closest(".select-adjacent-actions")) return;
     if (event.key === "Escape" && open) {
       event.preventDefault();
       event.stopPropagation();
@@ -165,12 +166,13 @@ export function SearchableSelect({ label, options, value, valueLabel, onChange, 
       choose(filtered[activeIndex].value);
     }
   };
+  const trigger = <button ref={triggerRef} type="button" aria-label={label} className="select-trigger" onClick={() => { if (!open) setActiveIndex(0); setOpen((current) => !current); }} aria-expanded={open} aria-haspopup="listbox" aria-controls={listboxId}>
+    <span className={selected ? "" : "placeholder"}>{selected?.label ?? resolvedPlaceholder}</span><ChevronDown size={17}/>
+  </button>;
   return (
     <div className="select-field" ref={ref} onKeyDown={handleKeyDown} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null)){setOpen(false);setSearch("");}}}>
       <span className="select-label">{label}{required&&<span className="required-indicator" aria-label={t("input.required")}> *</span>}</span>
-      <button ref={triggerRef} type="button" aria-label={label} className="select-trigger" onClick={() => { if (!open) setActiveIndex(0); setOpen((current) => !current); }} aria-expanded={open} aria-haspopup="listbox" aria-controls={listboxId}>
-        <span className={selected ? "" : "placeholder"}>{selected?.label ?? resolvedPlaceholder}</span><ChevronDown size={17} />
-      </button>
+      {actions ? <div className="select-control-row">{trigger}<div className="select-adjacent-actions" onFocus={()=>setOpen(false)}>{actions}</div></div> : trigger}
       {open && (
         <div className="select-popover">
           <label className="search-field compact">

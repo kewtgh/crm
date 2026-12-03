@@ -1,0 +1,64 @@
+# Student progress tracking
+
+Open **Students → Progress tracking** for the follow-up queue and transfer policies. On an individual
+Student, open **Progress tracking** to add or review a visa attempt, school entry or transfer. Each
+record links to its Enrollment and any selected school Application. The queue links to the exact
+record and can filter by phase, school, product, cohort, owner and follow-up dates.
+
+## Business records
+
+- A visa attempt groups existing Admissions submission, appointment and result milestones from the
+  same Enrollment and optional Application. Record those nodes in the Enrollment's Admissions tab
+  and link them to the corresponding attempt. A completed result node requires a structured result
+  to show a decision. Visa issuance and validity are separately recorded. The reviewer confirms
+  the linked result with a short internal reference. Editing its evidence calls for reconfirmation.
+  Another application or renewal receives its own attempt.
+- Actual school entry records the school, program, planned date, owner and follow-up. The linked
+  Application retains its own admissions decision. Flight, arrival and orientation milestones
+  appear as supporting facts. **Confirm actual entry** records the attendance date, reviewer and
+  confirmation reference. An offer, completed payment or CRM Enrollment does not confirm attendance.
+- A transfer links a starting attendance episode to its target Application and, when available,
+  the confirmed destination attendance. Applications supply application progress and offer facts.
+  The destination's confirmed attendance supplies transfer completion. Dates and completion of
+  CRM tasks leave each school's attendance history intact. The legacy Student Pathway describes
+  educational intent and remains available from Enrollment and Applications on the Student.
+  It has no source or destination attendance and does not establish a transfer.
+
+## Transfer and follow-up
+
+Administrators can enable tracking for a Product or override it for a Cohort. An explicit Cohort
+policy takes precedence, including when disabled. A policy starts at **24 calendar months** and
+reminder checkpoints of **180, 90, 30 and 0 days** before the expected date. The signed-in user
+confirms actual entry and can accept the default to open a transfer. An individual plan can set
+different months and checkpoints or an explicit expected date. A calculated plan based only on
+planned entry is marked tentative and waits for confirmed dates before dispatching the standard
+checkpoints. An explicit follow-up remains available.
+
+The existing reminder worker schedules CRM tasks at 09:00 in the workspace timezone. Visa
+appointment and expiry lead time is configurable per attempt. Use the next follow-up date for
+outstanding material, visa review, and entry confirmations. Transfer checkpoints have stable task
+identities. Date and owner changes reconcile unfinished tasks. Completed tasks retain their
+original values. Deferred or cancelled transfers suspend automatic checkpoints. Archiving a
+Student, Contact or Enrollment suspends unfinished reminders. A restore reevaluates current
+dates, authorization and assignments before work resumes.
+
+## Existing records and privacy
+
+Migration 148 changes no historical data and generates no tasks by itself. Use **Eligible
+enrollments to review** to inspect existing enrollments for configured programs. Confirm the
+applicable attendance details before starting tracking. Records remain subject to the existing
+Student identity, Enrollment, Application and owner access boundaries. Privacy export includes
+tracking and history for the scoped Student. Enrollment privacy deletion cascades to tracking and
+generated reminder tasks. Enter a brief internal reference and keep personal documents in
+authorized storage.
+
+## Verification
+
+Use the production-candidate checklist. For the targeted PostgreSQL suite, provision an isolated
+PostgreSQL 18.7 development instance and a database named `lumina_student_progress_qa`. Apply
+`db:bootstrap` and `db:migrate` with the standard test roles. Set the isolated administrator,
+application and worker URLs as `DATABASE_ADMIN_URL`, `DATABASE_URL` and `WORKER_DATABASE_URL`, then
+run `npm run test:student-progress:postgres`. It exercises the actual database commands and
+reminder script. Use `QA_PHASE=student-progress` with `npm run qa:chromium-1248` against the
+validated local build and the isolated database. The browser phase covers geometry in both
+languages and performs real API saves, reloads and record-link navigation.

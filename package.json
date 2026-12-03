@@ -1,6 +1,6 @@
 {
   "name": "lumina-crm",
-  "version": "3.48.13",
+  "version": "3.49.0",
   "private": true,
   "packageManager": "npm@12.2.3",
   "engines": {
@@ -139,6 +139,7 @@
     "test:admissions-release:postgres": "node scripts/run-bounded.mjs --label admissions-release-postgres --timeout-seconds 55 --idle-seconds 25 -- node scripts/test-admissions-release-postgres.mjs",
     "test:admission-milestones": "node --import tsx --test --test-isolation=none --test-concurrency=1 tests/admission-milestones.test.mjs",
     "test:admission-milestones:postgres": "node scripts/run-bounded.mjs --label milestone-postgres --timeout-seconds 55 --idle-seconds 25 -- node scripts/test-admission-milestones-postgres.mjs",
+    "test:student-progress:postgres": "node scripts/run-bounded.mjs --label student-progress-postgres --timeout-seconds 55 --idle-seconds 25 -- node scripts/test-student-progress-postgres.mjs",
     "test:channel-intelligence": "node --import tsx --test --test-isolation=none --test-concurrency=1 tests/channel-intelligence.test.mjs",
     "test:channel-intelligence:postgres": "node scripts/run-bounded.mjs --label channel-postgres --timeout-seconds 55 --idle-seconds 25 -- node scripts/test-channel-intelligence-postgres.mjs",
     "test:student-success:operations": "node --import tsx --test --test-isolation=none --test-concurrency=1 tests/student-success-operations.test.mjs",

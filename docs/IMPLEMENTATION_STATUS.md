@@ -1,4 +1,8 @@
-# Implementation status — v3.48.13 release candidate
+# Implementation status — v3.49.0 release candidate
+
+## v3.49.0 — Student progress tracking
+
+Migration 148 adds scoped tracking for visa attempts, confirmed school entry and transfers between attendance episodes. The reminder worker creates CRM tasks from configured dates and retains completed task history. The academic correction actions share the student selector control row. [Business and verification contract](STUDENT_PROGRESS_TRACKING.md)
 
 ## v3.48.13 — Email Worker dependency security
 
