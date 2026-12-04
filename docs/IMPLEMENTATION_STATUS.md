@@ -1,4 +1,8 @@
-# Implementation status — v3.50.0 release candidate
+# Implementation status — v3.50.1 release candidate
+
+## v3.50.1 — PostgreSQL smoke test
+
+The smoke test verifies appointment readback through the calendar view, denial of direct request-key reads by the application role, and a single stored appointment after replay and payload conflict.
 
 ## v3.50.0 — Multiple appointment relations and enrollment linking
 

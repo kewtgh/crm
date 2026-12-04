@@ -198,17 +198,17 @@ try {
       creation_request_key: string;
       creation_request_fingerprint: string;
     }>(appointmentSql, appointmentArguments)).rows[0];
+    assert.ok(first?.id);
     const replay = (await client.query<{ id: string }>(
       appointmentSql,
       appointmentArguments,
     )).rows[0];
-    assert.equal(replay?.id, first?.id);
-    const count = await client.query<{ count: string }>(
-      `select count(*)::text from public.appointments
-       where created_by=app_auth.current_user_id() and creation_request_key=$1`,
-      [appointmentRequestKey],
+    assert.equal(replay?.id, first.id);
+    const visible = await client.query<{ id: string; event_version: number }>(
+      "select id, event_version from public.calendar_appointment_records where id=$1",
+      [first.id],
     );
-    assert.equal(Number(count.rows[0]?.count), 1);
+    assert.deepEqual(visible.rows, [{ id: first.id, event_version: 1 }]);
     const inbox = (await client.query<{
       snapshot: { items: unknown[]; total: number; page: number; pageSize: number };
     }>(
@@ -345,6 +345,21 @@ try {
     ])),
     /appointment_idempotency_conflict/,
   );
+  await assert.rejects(
+    withDatabaseContext(userContext, (client) => client.query(
+      "select creation_request_key from public.appointments where id=$1",
+      [appointment.id],
+    )),
+    { code: "42501" },
+  );
+  // Check the persisted request key with the existing system role after both replay attempts.
+  const persisted = await poolQuery<{ id: string }>(
+    "system",
+    `select id from public.appointments
+     where workspace_id=$1 and created_by=$2 and creation_request_key=$3`,
+    [identity.workspaceId, identity.id, appointmentRequestKey],
+  );
+  assert.deepEqual(persisted.rows, [{ id: appointment.id }]);
 
   const changedPassword = `Changed!${randomBytes(24).toString("base64url")}`;
   await updateAccountPassword(identity.id, changedPassword, {

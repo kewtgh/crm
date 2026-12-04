@@ -1,8 +1,12 @@
 # ewaya CRM
 
-Current release candidate: **v3.50.0**
+Current release candidate: **v3.50.1**
 
 The [CRM UI design system](docs/CRM_UI_DESIGN_SYSTEM.md) defines the shared workspace components, tokens, and responsive verification.
+
+## v3.50.1 — PostgreSQL smoke test
+
+The smoke test reads appointments through the RLS-protected calendar view and uses the system role to verify that each replayed creation request persisted exactly one appointment.
 
 ## v3.50.0 — Multiple appointment relations
 
