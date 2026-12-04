@@ -729,3 +729,62 @@ select:not([multiple]) { appearance:none; background-image:url("data:image/svg+x
   .quick-summary.directory-summary > span { min-width: 0; padding: 0 8px; }
   .quick-summary.directory-summary > button { display: flex; grid-column: 1 / -1; justify-self: end; min-height: 40px; font-size: 13px; padding: 4px 8px; }
 }
+.crm-date-panel {
+  position:fixed; inset:auto; margin:0; box-sizing:border-box;
+  width:min(332px,calc(100vw - 16px)); max-height:calc(100dvh - 16px); overflow:auto;
+  padding:var(--space-12); border:1px solid var(--control-border); border-radius:var(--radius);
+  background:var(--surface); color:var(--ink); box-shadow:var(--shadow-md);
+}
+.crm-date-panel-wide { width:min(648px,calc(100vw - 16px)); }
+.crm-date-panel button:not(.primary-button) {
+  min-height:32px; padding:4px 8px; border:1px solid transparent; border-radius:var(--radius-control);
+  background:transparent; color:inherit; font:inherit; cursor:pointer;
+}
+.crm-date-panel button:not(.primary-button):not([aria-pressed=true]):hover:not(:disabled) { background:var(--brand-soft); }
+.crm-date-panel button:disabled { color:var(--muted); opacity:.58; cursor:default; }
+.crm-date-panel :is(button,input):focus-visible { outline:2px solid var(--brand); outline-offset:1px; }
+.crm-date-nav { display:grid; grid-template-columns:auto 1fr auto; gap:var(--space-4); align-items:center; }
+.crm-date-jump,.crm-date-endpoints,.crm-date-actions { display:flex; flex-wrap:wrap; gap:var(--space-4); }
+.crm-date-jump { justify-content:center; font-weight:650; }
+.crm-date-panel :is(.crm-date-jump,.crm-date-endpoints)>button { border-color:var(--line); }
+.crm-date-panel button[aria-pressed=true]:not(.primary-button) { background:var(--brand-soft); color:var(--brand); }
+.crm-date-grid button[aria-pressed=true]:not(.primary-button) { background:var(--brand); color:var(--surface); font-weight:700; }
+.crm-date-grid button[aria-current=date]:not([aria-pressed=true]) { border-color:var(--brand); font-weight:700; }
+.crm-date-grid button[data-range=inside]:not([aria-pressed=true]) { background:var(--brand-soft); }
+.crm-date-grid { display:grid; gap:2px; }
+.crm-date-days,.crm-date-week { grid-template-columns:repeat(7,minmax(0,1fr)); }
+.crm-date-week { display:grid; text-align:center; color:var(--muted); font-size:.78rem; margin-block:4px; }
+.crm-date-months { display:grid; gap:var(--space-12); align-items:start; margin-block-start:var(--space-4); }
+.crm-date-dual { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.crm-date-month-title { text-align:center; font-weight:650; }
+.crm-date-periods { grid-template-columns:repeat(4,minmax(0,1fr)); margin-block-start:var(--space-8); }
+.crm-date-periods button { overflow-wrap:anywhere; }
+.crm-date-endpoints { margin-block-end:var(--space-8); }
+.crm-date-actions { justify-content:flex-end; margin-block-start:var(--space-8); border-top:1px solid var(--line); padding-block-start:var(--space-8); }
+.crm-date-clock,.crm-date-year-direct { display:flex; align-items:center; gap:var(--space-8); margin-block-start:var(--space-8); }
+.crm-date-clock :is(input,select),.crm-date-year-direct input {
+  width:7rem; min-width:0; min-height:var(--control-height); padding:4px 8px;
+  border:1px solid var(--control-border); border-radius:var(--radius-control); background:var(--surface); color:inherit;
+}
+.crm-date-ongoing { display:flex; gap:var(--space-8); align-items:center; margin-block-start:var(--space-8); }
+.crm-date-range { min-width:0; }
+.crm-date-range-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) auto; gap:var(--space-8); align-items:end; }
+.crm-date-range-fields .field { margin:0; min-width:0; }
+.crm-date-range-fields input { width:100%; min-width:0; }
+.crm-date-range-trigger { width:var(--control-height); padding:0; justify-content:center; }
+.crm-date-full-row { grid-column:1/-1; min-width:0; }
+.student-progress-filters>.crm-date-range { grid-column:1/-1; }
+.crm-month-jump>button {
+  display:flex; gap:var(--space-4); align-items:center; min-height:var(--control-height);
+  padding:0 var(--space-8); color:var(--brand); background:var(--surface);
+  border:1px solid var(--line); border-radius:var(--radius-control); font:inherit; white-space:nowrap;
+}
+.calendar-toolbar:has(.crm-month-jump)>div:first-child { flex-wrap:wrap; }
+@media(max-width:650px) {
+  .crm-date-panel-wide { width:min(350px,calc(100vw - 16px)); }
+  .crm-date-dual { grid-template-columns:minmax(0,1fr); }
+  .crm-date-second,.crm-date-month-title { display:none; }
+  .crm-date-panel button:not(.primary-button) { min-height:40px; }
+  .calendar-toolbar:has(.crm-month-jump) { grid-template-columns:1fr; }
+  .calendar-toolbar:has(.crm-month-jump) h2 { text-align:left; }
+}

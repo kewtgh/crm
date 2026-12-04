@@ -5,7 +5,7 @@ const path=require("node:path");
 const {build}=require("esbuild");
 
 module.exports=async function runStructuredInputQa({browser,base,output,report,observe}){
-  const context=await browser.newContext({locale:"zh-CN",bypassCSP:true});
+  const context=await browser.newContext({locale:"zh-CN",timezoneId:"America/Los_Angeles",bypassCSP:true});
   try{
     const page=await context.newPage();observe(page);page.setDefaultTimeout(5_000);
     const health=await page.goto(`${base}/api/health`,{waitUntil:"domcontentloaded"});
@@ -49,9 +49,12 @@ module.exports=async function runStructuredInputQa({browser,base,output,report,o
       assert.equal(await date.getAttribute("type"),"text");
       assert.equal(await date.getAttribute("data-date-type"),"date");
       const control=date.locator("..");
-      assert.equal(await control.locator('input[type="date"]').count(),1,"one native date picker");
-      assert.equal(await control.locator('button').count(),1,"one picker trigger");
-      assert.equal(await control.locator('input[type="date"]').evaluate(element=>element.form),null,"auxiliary picker is outside form submission and validation");
+      await control.locator(".date-picker-trigger").click();
+      const picker=control.locator(".crm-date-panel");
+      await picker.waitFor();
+      assert.equal(await date.evaluate(element=>Array.from(new FormData(element.form).getAll('date')).length),1);
+      await page.keyboard.press("Escape");
+      await picker.waitFor({state:"detached"});
       await date.fill("2026-10-02");
       assert.equal(await date.inputValue(),"2026-10-02");
       assert.ok(await date.evaluate(element=>element.validity.valid));
@@ -65,7 +68,7 @@ module.exports=async function runStructuredInputQa({browser,base,output,report,o
       assert.ok((await select.locator(".select-trigger").textContent()).includes("别名命中的学校"),"server alias matches remain selectable");
       assert.equal(await dialog.locator('input[name="datetime"]').getAttribute("data-date-type"),"datetime-local");
       assert.equal(await dialog.locator('input[name="time"]').getAttribute("data-date-type"),"time");
-      assert.equal(await dialog.locator('select[name="year"]').inputValue(),"1890");
+      assert.equal(await dialog.locator('input[name="year"]').inputValue(),"1890");
       assert.equal(await dialog.locator('input[name="language"]').inputValue(),"legacy-language");
       assert.equal(await dialog.locator('input[name="birthDate"]').inputValue(),"not-a-date","invalid source dates must not be silently erased");
       await dialog.getByRole("button",{name:"清空日期",exact:true}).click();
@@ -108,5 +111,123 @@ module.exports=async function runStructuredInputQa({browser,base,output,report,o
       await page.keyboard.press("Escape");await dialog.waitFor({state:"detached"});
       assert.ok(await page.locator("#open-editor").evaluate(element=>document.activeElement===element),"restore trigger focus");
     }
+    await verifyDatePickers({page,base,output,report,bundle:bundle.outputFiles[0].text,styles});
   }catch(error){report.errors.push({kind:"structured-inputs",url:"isolated-shared-editor-fixture",message:error.message});throw error;}finally{await context.close();}
 };
+
+async function verifyDatePickers({page,base,output,report,bundle,styles}){
+  for(const locale of ["zh-CN","en"]){
+    await page.setContent('<!doctype html><html lang="'+locale+'"><head><title>Date picker QA</title></head><body><div id="root"></div></body></html>');
+    for(const file of styles)await page.addStyleTag({url:base+"/_next/static/"+file.replaceAll("\\","/").split("/").map(encodeURIComponent).join("/")});
+    await page.addScriptTag({content:bundle});
+    const en=locale==="en";
+    for(const width of [1440,768,390]){
+      process.stdout.write("[QA date pickers] "+locale+" "+width+"px\n");
+      await page.setViewportSize({width,height:900});
+      await page.locator("#open-date-editor").click();
+      const form=page.locator("#date-form");
+      const picker=page.locator(".crm-date-panel");
+      const field=name=>form.locator('input[name="'+name+'"]');
+      const select=(key)=>picker.locator('[data-pick="'+key+'"]:visible').click();
+      const apply=()=>picker.getByRole("button",{name:en?"Apply dates":"确认日期",exact:true}).click();
+      const open=name=>field(name).locator("..").locator(".date-picker-trigger").click();
+      const toggleRange=()=>form.locator(".crm-date-range-trigger").click();
+      const placement=async label=>{
+        const rect=await picker.boundingBox();
+        assert.ok(rect&&rect.x>=0&&rect.y>=0&&rect.x+rect.width<=width+1&&rect.y+rect.height<=901,label);
+        assert.ok(await picker.evaluate(control=>control.matches(":popover-open")&&control.scrollWidth<=control.clientWidth+1));
+        return rect;
+      };
+      await open("history");
+      const geometry=await placement("single picker inside drawer");
+      assert.ok(await picker.locator('[data-pick="1892-02-29"]').isVisible());
+      await picker.getByRole("button",{name:en?"Choose year":"选择年份",exact:true}).click();
+      const year=picker.getByRole("textbox",{name:en?"Jump to year":"跳转至年份",exact:true});
+      await year.fill("2024");await year.press("Enter");
+      await select("2024");await select("2024-02");
+      const leap=picker.locator('[data-pick="2024-02-29"]');
+      await leap.focus();await leap.press("ArrowRight");
+      assert.equal(await page.locator(":focus").getAttribute("data-pick"),"2024-03-01");
+      await page.keyboard.press("Enter");
+      assert.equal(await field("history").inputValue(),"1892-02-29","draft cannot affect the form");
+      await apply();
+      assert.equal(await field("history").inputValue(),"2024-03-01");
+      await field("history").fill("2024-03-04");
+      assert.equal(await field("history").evaluate(input=>input.checkValidity()),false);
+      await field("history").fill("2024-02-30");
+      assert.equal(await field("history").evaluate(input=>input.checkValidity()),false);
+      await field("history").fill("2024-02-29");
+      await open("month");await select("2024-04");await apply();
+      assert.equal(await field("month").inputValue(),"2024-04");
+      await open("year");await select("1893");await apply();
+      assert.equal(await field("year").inputValue(),"1893");
+      await open("local");await select("2024-02-28");await apply();
+      assert.equal(await field("local").inputValue(),"2024-02-28T09:15");
+      await open("time");await picker.getByRole("combobox",{name:en?"Minute":"分钟",exact:true}).selectOption("45");await apply();
+      assert.equal(await field("time").inputValue(),"09:45");
+      assert.ok(await field("disabled").isDisabled());
+      assert.ok(await field("readonly").locator("..").locator("button").isDisabled());
+
+      await toggleRange();
+      const rangeGeometry=await placement("range picker inside drawer");
+      assert.equal(await picker.locator(".crm-date-second").isVisible(),width>=768);
+      const weekBaselines=await picker.locator(".crm-date-week:visible").evaluateAll(rows=>rows.map(row=>row.getBoundingClientRect().top));
+      assert.equal(weekBaselines.length,width>=768?2:1);
+      if(weekBaselines.length===2)assert.ok(Math.abs(weekBaselines[0]-weekBaselines[1])<=1,"the two weekday rows must align");
+      const screenshot="date-range-"+locale+"-"+width+".png";
+      await page.screenshot({path:path.join(output,screenshot)});
+      await select("2024-02-27");await select("2024-02-27");
+      await page.keyboard.press("Escape");
+      await picker.waitFor({state:"detached"});
+      assert.equal(await field("from").inputValue(),"2024-02-29");
+      await form.locator(".crm-date-range-trigger").evaluate(trigger=>trigger.focus());
+      await toggleRange();await select("2024-02-27");await select("2024-02-27");await apply();
+      assert.equal(await field("to").inputValue(),"2024-02-27","same-day range");
+      await toggleRange();
+      await picker.getByRole("button",{name:en?"Month":"月",exact:true}).click();
+      await select("2024-12");
+      await picker.getByRole("button",{name:en?"Next period":"下一时段",exact:true}).click();
+      await select("2025-01");await apply();
+      assert.equal(await field("from").inputValue(),"2024-12");
+      assert.equal(await field("to").inputValue(),"2025-01");
+      await toggleRange();
+      await picker.getByRole("button",{name:en?"Year":"年",exact:true}).click();
+      await select("2024");await select("2025");await apply();
+      assert.equal(await field("to").inputValue(),"2025");
+      await toggleRange();
+      await picker.getByRole("checkbox",{name:en?"To present":"至今",exact:true}).check();
+      await apply();
+      assert.equal(await field("to").inputValue(),"");
+      await form.locator("#save-dates").click();
+      const submitted=JSON.parse(await page.locator("#saved-dates").textContent());
+      assert.deepEqual(submitted,{history:"2024-02-29",month:"2024-04",year:"1893",local:"2024-02-28T09:15",time:"09:45",readonly:"2024-01-20",from:"2024",to:"",ongoing:"true"});
+      await toggleRange();await picker.getByRole("button",{name:en?"Clear range":"清除全部日期",exact:true}).click();await apply();
+      assert.equal(await field("from").inputValue(),"");
+      await form.locator("#reset-dates").click();
+      assert.equal(await field("history").inputValue(),"1892-02-29");
+      assert.equal(await field("from").inputValue(),"2024-02-29");
+      assert.equal(await field("month").inputValue(),"2024-02");
+      report.pages.push({label:"date-pickers-"+locale+"-"+width,route:"isolated-shared-date-editors",viewport:{width,height:900},
+        geometry,rangeGeometry,weekBaselines,screenshot,checks:["historical-leap-day","keyboard","viewport","aligned-weekdays","precisions","open-end","no-date-shift","form-data","reset"]});
+      // Reload the fixture to avoid dismissing unrelated dirty Drawer state.
+      await page.goto(base+"/api/health",{waitUntil:"domcontentloaded"});
+      await page.setContent('<!doctype html><html lang="'+locale+'"><head><title>Date picker QA</title></head><body><div id="root"></div></body></html>');
+      for(const file of styles)await page.addStyleTag({url:base+"/_next/static/"+file.replaceAll("\\","/").split("/").map(encodeURIComponent).join("/")});
+      await page.addScriptTag({content:bundle});
+    }
+    await page.locator("#open-calendar-jump").click();
+    await page.getByRole("button",{name:en?"Jump to month":"跳转至年月",exact:true}).click();
+    const calendar=page.locator(".crm-date-panel");
+    await calendar.getByRole("button",{name:en?"Choose year":"选择年份",exact:true}).click();
+    const year=calendar.getByRole("textbox",{name:en?"Jump to year":"跳转至年份",exact:true});
+    await year.fill("1999");await year.press("Enter");
+    await calendar.locator('[data-pick="1999"]').click();
+    await calendar.locator('[data-pick="1999-12"]').click();
+    await calendar.getByRole("button",{name:en?"Apply dates":"确认日期",exact:true}).click();
+    const headings=await page.locator(".double-calendar h3").allTextContents();
+    assert.match(headings[0],/1999/);assert.match(headings[1],/2000/);
+    const schedule="calendar-jump-"+locale+".png";
+    await page.screenshot({path:path.join(output,schedule)});
+    report.pages.push({label:"calendar-jump-"+locale,route:"isolated-two-month-calendar",viewport:{width:390,height:900},screenshot:schedule});
+  }
+}

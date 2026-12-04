@@ -5,8 +5,44 @@ import ts from "typescript";
 import { z } from "zod";
 import { bilingualSchema, normalizeBilingualNames } from "../lib/bilingual-names.ts";
 import { academicYearOptions, amountError, formatAmount, normalizeAmount, parseTokens } from "../lib/structured-inputs.ts";
+import {changeRangePrecision,civilDay,civilKey,dateCursor,dateValueError,monthDays,normalizeDateInput,pickRangeEndpoint} from "../lib/date-input.ts";
 
 const source=file=>readFile(new URL(`../${file}`,import.meta.url),"utf8");
+
+test("civil date keys retain their days across historical years, leap rules and month boundaries",()=>{
+  assert.equal(civilKey(civilDay(4,2,29)),"0004-02-29");
+  assert.equal(normalizeDateInput("1900-02-29","date"),null);
+  assert.equal(normalizeDateInput("2000-02-29","date"),"2000-02-29");
+  assert.equal(normalizeDateInput("0229","date",2024),"2024-02-29");
+  assert.equal(normalizeDateInput("1800","year"),"1800");
+  assert.equal(normalizeDateInput("2026-12","month"),"2026-12");
+  assert.equal(normalizeDateInput("2026-12-31T2230","datetime-local"),"2026-12-31T22:30");
+  const days=monthDays(dateCursor("2024-02","2026-01-01")).map(civilKey);
+  assert.ok(days.includes("2024-02-29"));
+  assert.ok(days.includes("2024-03-01"));
+  assert.equal(new Set(days).size,42);
+});
+
+test("date bounds, minimum-derived step, fractional seconds and overnight time ranges validate",()=>{
+  assert.equal(dateValueError("2024-02-28","date",{min:"2024-02-29"}),"bounds");
+  assert.equal(dateValueError("2024-03-01","date",{min:"2024-02-29",step:2}),"step");
+  assert.equal(dateValueError("2024-03-02","date",{min:"2024-02-29",step:2}),null);
+  assert.equal(dateValueError("2024-01","month",{max:"2023-12"}),"bounds");
+  assert.equal(dateValueError("1899","year",{min:"1900"}),"bounds");
+  assert.equal(dateValueError("23:01","time",{min:"23:00",max:"02:00"}),null);
+  assert.equal(dateValueError("12:00","time",{min:"23:00",max:"02:00"}),"bounds");
+  assert.equal(dateValueError("09:30:00.500","time",{step:0.5}),null);
+  assert.equal(dateValueError("2026-12-31T13:51","datetime-local",{min:"2026-12-31T13:50",step:300}),"step");
+});
+
+test("date ranges support same-day and cross-year endpoints without inventing precision",()=>{
+  const range={start:"2024-02-29",end:"2025-01-01",precision:"day"};
+  assert.deepEqual(changeRangePrecision(range,"month"),{start:"2024-02",end:"2025-01",precision:"month",openEnded:false});
+  assert.deepEqual(changeRangePrecision(changeRangePrecision(range,"year"),"day"),{start:"",end:"",precision:"day",openEnded:false});
+  assert.equal(pickRangeEndpoint(range,"end","2024-02-29").end,range.start);
+  assert.equal(pickRangeEndpoint(range,"start","2025-02-01").end,"");
+  assert.equal(pickRangeEndpoint({...range,openEnded:true},"end","2025-01-02").openEnded,false);
+});
 
 test("either name is sufficient; blanks, wrong types and overlong original names are rejected",()=>{
   const schema=bilingualSchema(z.object({nameZh:z.string().trim().max(4).default(""),nameEn:z.string().trim().max(12).default("")}));

@@ -13,7 +13,7 @@ import { apiFetch, ApiClientError } from "@/lib/api-client";
 import { presentApiError } from "@/lib/api-error-presenter";
 import { useI18n } from "./i18n-provider";
 import { useUserPreferences } from "./user-preferences-context";
-import { DateInput, CurrencySelect, BilingualNameHint } from "./structured-inputs";
+import { DateInput, DateRangePicker, CurrencySelect, BilingualNameHint } from "./structured-inputs";
 import { InlineMessage, StatusBadge } from "./ui";
 
 export function ProductCohortsPanel({product, canManage, onPendingChange}: {
@@ -99,7 +99,9 @@ export function ProductCohortsPanel({product, canManage, onPendingChange}: {
           <label className="field"><span>{t("cohorts.intake")}</span><select name="intakeType" defaultValue={editor.row?.intakeType ?? "CUSTOM"}>{cohortIntakes.map(value => <option key={value} value={value}>{t(`cohorts.intake.${value}`)}</option>)}</select></label>
           <label className="field"><span>{t("cohorts.academicYear")}</span><input name="academicYear" defaultValue={editor.row?.academicYear} maxLength={40}/></label>
           <label className="field"><span>{t("common.status")}</span><select name="status" defaultValue={editor.row?.status ?? "DRAFT"}>{cohortStatuses.map(value => <option key={value} value={value}>{t(`cohorts.status.${value}`)}</option>)}</select></label>
-          {(["applicationOpenOn", "applicationDeadline", "startOn", "endOn"] as const).map(key => <label className="field" key={key}><span>{t(`cohorts.${key}`)}</span><DateInput name={key} type="date" defaultValue={editor.row?.[key] ?? ""}/></label>)}
+          {(["applicationOpenOn", "applicationDeadline"] as const).map(key => <label className="field" key={key}><span>{t(`cohorts.${key}`)}</span><DateInput name={key} type="date" defaultValue={editor.row?.[key] ?? ""}/></label>)}
+          <div className="crm-date-full-row"><DateRangePicker labels={{start:t("cohorts.startOn"),end:t("cohorts.endOn")}} names={{start:"startOn",end:"endOn"}}
+            defaultValue={{start:editor.row?.startOn??"",end:editor.row?.endOn??"",precision:"day"}}/></div>
           {(["targetEnrollment", "capacity"] as const).map(key => <label className="field" key={key}><span>{t(`cohorts.${key}`)}</span><input name={key} type="number" min={0} max={2147483647} step={1} defaultValue={editor.row?.[key] ?? ""}/></label>)}
           <label className="field"><span>{t("products.currency")}</span><CurrencySelect name="defaultCurrency" defaultValue={editor.row?.defaultCurrency ?? product.currency} required/></label>
         </div>

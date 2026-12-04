@@ -6,7 +6,7 @@ import { successHealth } from "@/lib/student-success-input";
 import { scopeCount } from "@/lib/management-ux-presentation";
 import { useI18n } from "./i18n-provider";
 import { FilterBar } from "./filter-bar";
-import { DateInput } from "./structured-inputs";
+import { DateRangePicker } from "./structured-inputs";
 import { EnrollmentRelation } from "./enrollment-relation";
 import { InlineMessage } from "./ui";
 
@@ -28,7 +28,9 @@ export function ManagementScope({ applied, onApply, period, asOf, support = fals
       if (!parsed.success) return false;
       setLabels({ productLabel, cohortLabel, ownerLabel }); onApply(parsed.data); return true;
     }} renderAdvanced={(value, change) => <>
-      <div className="form-grid two-column">{(["from", "to"] as const).map(key => <label className="field" key={key}><span>{t(`management.${key}`)}</span><DateInput name={`scope-${key}`} value={value[key] ?? ""} onChange={event => change({ ...value, [key]: event.target.value || undefined })}/></label>)}</div>
+      <DateRangePicker labels={{start:t("management.from"),end:t("management.to")}} names={{start:"scope-from",end:"scope-to"}}
+        value={{start:value.from??"",end:value.to??"",precision:"day"}}
+        onChange={range=>change({...value,from:range.start||undefined,to:range.end||undefined})}/>
       <EnrollmentRelation type="PRODUCT" label={t("products.product")} value={value.productId ?? ""} initialLabel={value.productLabel} onChange={() => {}} onSelection={(id, label) => change({ ...value, productId: id || undefined, productLabel: label, cohortId: undefined, cohortLabel: undefined })}/>
       <EnrollmentRelation type="COHORT" label={t("enrollments.cohort")} value={value.cohortId ?? ""} initialLabel={value.cohortLabel} onChange={() => {}} onSelection={(id, label) => change({ ...value, cohortId: id || undefined, cohortLabel: label })}/>
       {support && <><EnrollmentRelation type="USER" label={t("enrollments.owner")} value={value.ownerId ?? ""} initialLabel={value.ownerLabel} onChange={() => {}} onSelection={(id, label) => change({ ...value, ownerId: id || undefined, ownerLabel: label })}/><label className="field"><span>{t("ux.support.healthStatus")}</span><select name="scope-health" value={value.health ?? ""} onChange={event => change({ ...value, health: event.target.value ? event.target.value as ScopeDraft["health"] : undefined })}><option value="">{t("common.all")}</option>{successHealth.map(health => <option key={health} value={health}>{t(`success.health.${health}`)}</option>)}</select></label></>}

@@ -356,6 +356,7 @@ export function AccessibleDrawer({
       ref={drawerRef}
       data-modal-depth={depth} style={{zIndex:70+depth*100}}
       onChangeCapture={event=>{if(guardChanges&&(event.target as HTMLElement).closest('[role="dialog"]')===drawerRef.current)setChanged(true);}}
+      onInputCapture={event=>{if(guardChanges&&(event.target as HTMLElement).closest('[role="dialog"]')===drawerRef.current)setChanged(true);}}
       onClickCapture={event=>{const target=event.target as HTMLElement;if(target.closest('[role="dialog"]')!==drawerRef.current)return;if(target.closest("[data-drawer-dismiss]")){event.preventDefault();event.stopPropagation();requestClose();}else if(guardChanges&&target.closest('[role="option"]'))setChanged(true);}}
       className="record-drawer editor-dialog"
       role="dialog"

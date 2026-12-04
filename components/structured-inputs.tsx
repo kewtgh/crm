@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { CalendarDays, Clock3, Plus, X } from "lucide-react";
-import {normalizeDateInput,type DateInputType} from "@/lib/date-input";
-import {useOptionalUserPreferences} from "./user-preferences-context";
+import { useEffect, useId, useRef, useState } from "react";
+import { Plus, X } from "lucide-react";
+import {DateInput} from "./date-input";
+export {DateInput,DateRangePicker} from "./date-input";
 import { useI18n } from "./i18n-provider";
 import { academicYearOptions, amountError, COMMON_CURRENCIES, formatAmount, normalizeAmount, parseTokens } from "@/lib/structured-inputs";
 
@@ -40,36 +40,6 @@ export function BilingualNameHint() {
   return <small ref={hint} id={id} className="name-pair-hint"><span className="required-indicator">* </span>{t("input.nameHelp")} ({t("input.required")})</small>;
 }
 
-export function DateInput({type="date",value,defaultValue,onChange,min,max,step,...props}:Omit<InputProps,"type">&{type?:DateInputType}) {
-  const {t}=useI18n(),preferences=useOptionalUserPreferences(),id=useId(),field=useRef<HTMLInputElement>(null),picker=useRef<HTMLInputElement>(null);
-  const year=useCallback(()=>preferences?Number(preferences.todayKey().slice(0,4)):new Date().getFullYear(),[preferences]);
-  const [draft,setDraft]=useState(String(value??defaultValue??"")),raw=value===undefined?draft:String(value),display=normalizeDateInput(raw,type,year())??raw;
-  const canonical=normalizeDateInput(display,type,year());
-  const validate=useCallback((raw:string)=>{
-    const normalized=normalizeDateInput(raw,type,year()),native=picker.current;
-    if(native)native.value=normalized??"";
-    const invalid=normalized===null||Boolean(normalized&&native&&!native.validity.valid);
-    field.current?.setCustomValidity(invalid?t(type==="time"?"input.compactTimeInvalid":"input.compactDateInvalid"):"");
-  },[t,type,year]);
-  useEffect(()=>validate(display),[display,min,max,step,validate]);
-  useEffect(()=>{const form=field.current?.form;const reset=()=>{if(value===undefined)setDraft(String(defaultValue??""));};form?.addEventListener("reset",reset);return()=>form?.removeEventListener("reset",reset);},[defaultValue,value]);
-  const change=(event:React.ChangeEvent<HTMLInputElement>)=>{
-    const next=normalizeDateInput(event.target.value,type,year())??event.target.value;
-    event.target.value=next;setDraft(next);validate(next);onChange?.(event);
-  };
-  const pick=(event:React.ChangeEvent<HTMLInputElement>)=>{
-    if(!field.current)return;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value")?.set?.call(field.current,event.target.value);
-    field.current.dispatchEvent(new Event("input",{bubbles:true}));
-  };
-  const show=()=>{try{picker.current?.showPicker();}catch{field.current?.focus();}};
-  return <span className="date-picker-control">
-    <input {...props} ref={field} type="text" data-date-type={type} value={display} onChange={change} inputMode={type==="time"||type==="date"?"numeric":undefined} placeholder={props.placeholder??t(type==="time"?"input.compactTimeHint":type==="date"?"input.compactDateHint":type==="month"?"input.monthHint":"input.dateTimeHint")} autoComplete={props.autoComplete??"off"}/>
-    <button className="date-picker-trigger" type="button" disabled={props.disabled||props.readOnly} aria-label={t(type==="time"?"input.chooseTime":"input.chooseDate")} onClick={show}>{type==="time"?<Clock3 size={18}/>:<CalendarDays size={18}/>}</button>
-    <input ref={picker} className="native-date-picker" form={`picker-only-${id}`} type={type} value={canonical??""} min={min} max={max} step={step} disabled={props.disabled} readOnly={props.readOnly} onChange={pick} tabIndex={-1} aria-hidden="true"/>
-  </span>;
-}
-
 type MoneyProps=Omit<InputProps,"type"|"onChange"|"value"|"defaultValue">&{value?:string|number;defaultValue?:string|number;onValueChange?:(value:string)=>void;precision?:number};
 export function MoneyInput({name,value,defaultValue="",onValueChange,min=0,max,precision=2,...props}:MoneyProps) {
   const {locale,t}=useI18n();
@@ -103,10 +73,8 @@ export function AcademicYearInput({value,defaultValue="",onChange,placeholder,..
   return <select {...props} onChange={onChange} {...(value===undefined?{defaultValue}:{value})}><option value="">{placeholder??t("input.chooseAcademicYear")}</option>{academicYearOptions(current).map(year=><option value={year} key={year}>{year}</option>)}</select>;
 }
 
-export function YearInput({value,defaultValue="",...props}:React.SelectHTMLAttributes<HTMLSelectElement>) {
-  const selected=String(value??defaultValue??"");
-  const years=[...new Set([...(selected?[selected]:[]),...Array.from({length:151},(_,i)=>String(1900+i))])].sort();
-  return <select {...props} {...(value===undefined?{defaultValue}:{value})}><option value="">—</option>{years.map(year=><option key={year}>{year}</option>)}</select>;
+export function YearInput(props:Omit<InputProps,"type">) {
+  return <DateInput {...props} type="year"/>;
 }
 
 export function TagsInput({name,defaultValue="",placeholder,maxItems=name==="courseCategories"?40:30,maxTokenLength=name==="courseCategories"?100:name==="interests"?80:60}:{name:string;defaultValue?:string;placeholder?:string;maxItems?:number;maxTokenLength?:number}) {

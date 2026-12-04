@@ -1,4 +1,8 @@
-# Implementation status — v3.49.0 release candidate
+# Implementation status — v3.49.1 release candidate
+
+## v3.49.1 — Shared date pickers
+
+The shared date field preserves its existing form values. Contract terms, cohort dates and selected filters use the range control. The two-month schedule can jump directly to a year and month. [Date control conventions](CRM_UI_DESIGN_SYSTEM.md#日期控件)
 
 ## v3.49.0 — Student progress tracking
 

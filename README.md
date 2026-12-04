@@ -1,8 +1,12 @@
 # ewaya CRM
 
-Current release candidate: **v3.49.0**
+Current release candidate: **v3.49.1**
 
 The [CRM UI design system](docs/CRM_UI_DESIGN_SYSTEM.md) defines the shared workspace components, tokens, and responsive verification.
+
+## v3.49.1 — Shared date pickers
+
+Date fields use a shared calendar popover with direct year and month navigation. Date ranges support draft selection and confirmation, and the two-month calendar shares the month jump control.
 
 ## v3.49.0 — Student progress tracking
 

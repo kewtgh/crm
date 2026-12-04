@@ -124,9 +124,10 @@ test("migration guards contact assignment, writes, workspace isolation and relat
 test("date view is controllable and searches accept empty/single-character suggestions without second filtering",async()=>{
   for(const value of ["2030-10-05","2031-01-09"]){
     const html=renderToStaticMarkup(React.createElement(I18nProvider,{initialLocale:"en",initialMessages:en},React.createElement("form",{id:"review-form"},React.createElement(DateInput,{name:"reviewDate",value,defaultValue:"2029-01-01",onChange:()=>{}}))));
-    const inputs=(html.match(/<input\b[^>]*>/g)??[]).map(tag=>Object.fromEntries([...tag.matchAll(/\s([\w:-]+)="([^"]*)"/g)].map(([,name,value])=>[name,value]))),named=inputs.filter(input=>input.name==="reviewDate"),pickers=inputs.filter(input=>input.type==="date");
+    const inputs=(html.match(/<input\b[^>]*>/g)??[]).map(tag=>Object.fromEntries([...tag.matchAll(/\s([\w:-]+)="([^"]*)"/g)].map(([,name,value])=>[name,value]))),named=inputs.filter(input=>input.name==="reviewDate");
     assert.equal(named.length,1,"one submitted date field");assert.equal(named[0].type,"text");assert.equal(named[0].value,value,"controlled value takes precedence");
-    assert.equal(pickers.length,1,"one native picker");assert.equal(pickers[0].value,value);assert.equal(pickers[0].name,undefined);assert.ok(pickers[0].form&&pickers[0].form!=="review-form","auxiliary picker cannot submit with the owning form");assert.equal(pickers[0]["aria-hidden"],"true");
+    assert.deepEqual(inputs.map(input=>input.name).filter(Boolean),["reviewDate"],"picker auxiliary controls do not add submitted fields");
+    assert.match(html,/aria-haspopup="dialog"/);
     assert.equal((html.match(/<button\b/g)??[]).length,1,"one visible picker trigger");assert.ok(html.includes(en["input.chooseDate"]));
   }
   const panel=await source("components/customer-operations-panel.tsx");assert.doesNotMatch(panel,/\} \*<\/span>/,"required labels rely on the shared marker, without duplicate stars");

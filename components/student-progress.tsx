@@ -16,7 +16,7 @@ import { useUserPreferences } from "./user-preferences-context";
 import { PageHeader } from "./workspace-heading";
 import { SectionHeader } from "./responsive-detail-layout";
 import { AccessibleDrawer, InlineMessage, Pagination, StatusBadge } from "./ui";
-import { DateInput } from "./structured-inputs";
+import { DateRangePicker } from "./structured-inputs";
 import { StudentProgressEditor, TrackingField, ReminderOffsets, progressEndpoint, readOffsets } from "./student-progress-editor";
 
 const readRows = (value: unknown) => value as ProgressPage<ProgressRow>;
@@ -193,8 +193,7 @@ export function StudentProgressWorkspace() {
         <EnrollmentRelation type="ORGANIZATION" label={t("tracking.school")} value={school} disabled={review} onChange={value=>{setSchool(value);setPage(1);}}/>
         <EnrollmentRelation type="PRODUCT" label={t("business.field.product_id")} value={product} onChange={value=>{setProduct(value);setPage(1);}}/>
         <EnrollmentRelation type="COHORT" label={t("enrollments.cohort")} value={cohort} onChange={value=>{setCohort(value);setPage(1);}}/>
-        <TrackingField name="from"><DateInput name="from" disabled={review}/></TrackingField>
-        <TrackingField name="to"><DateInput name="to" disabled={review}/></TrackingField>
+        <DateRangePicker labels={{start:t("tracking.from"),end:t("tracking.to")}} names={{start:"from",end:"to"}} disabled={review}/>
         <TrackingField name="sort"><select name="sort" defaultValue="followUp"><option value="followUp">{t("tracking.next")}</option><option value="updated">{t("tracking.updated")}</option></select></TrackingField>
         <button type="submit" className="secondary-button">{t("common.search")}</button>
       </form>

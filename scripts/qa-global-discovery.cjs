@@ -55,13 +55,12 @@ module.exports=async({browser,base,output,report})=>{
   await page.locator('input[name=date]').fill('1005');assert.equal(await page.locator('input[name=date]').inputValue(),`${year}-10-05`);
   await page.locator('input[name=time]').fill('2215');assert.equal(await page.locator('input[name=time]').inputValue(),'22:15');
   await page.locator('input[name=time]').fill('0803');assert.equal(await page.locator('input[name=time]').inputValue(),'08:03');
-  assert.ok(await page.locator('.native-date-picker').evaluateAll(nodes=>nodes.every(node=>node.form===null&&!node.name&&getComputedStyle(node).opacity==='0')));
   await page.locator('input[name=time]').fill('2460');assert.equal(await page.locator('input[name=time]').evaluate(node=>node.validity.valid),false);
   await page.locator('input[name=time]').fill('0803');await page.locator('input[name=date]').fill('0230');assert.equal(await page.locator('input[name=date]').evaluate(node=>node.validity.valid),false);
   await page.locator('input[name=date]').fill(`${year+1}-01-01`);assert.equal(await page.locator('input[name=date]').evaluate(node=>node.validity.valid),false);
   await page.locator('input[name=date]').fill('1005');await page.getByRole('button',{name:'Check values',exact:true}).click();const values=JSON.parse(await page.locator('[data-form-output]').textContent());assert.equal(values.date,`${year}-10-05`);assert.equal(values.time,'08:03');assert.equal(Object.keys(values).length,4);
-  await page.locator('input.native-date-picker[type=date]').evaluate((node,date)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(node,date);node.dispatchEvent(new Event('input',{bubbles:true}));node.dispatchEvent(new Event('change',{bubbles:true}));},`${year}-10-06`);assert.equal(await page.locator('input[name=date]').inputValue(),`${year}-10-06`);
-  await shot('compact-inputs',['MMDD current year','HHmm normalization','invalid values and bounds rejected','one native picker per field','canonical FormData','controlled picker updates']);
+  await page.locator('input[name=date]').locator('..').locator('.date-picker-trigger').click(); const picker=page.locator('.crm-date-panel'); await picker.locator('[data-pick="'+year+'-10-06"]').click(); await picker.getByRole('button',{name:en['datePicker.apply'],exact:true}).click(); assert.equal(await page.locator('input[name=date]').inputValue(),year+'-10-06');
+  await shot('compact-inputs',['MMDD current year','HHmm normalization','invalid values and bounds rejected','date dialog confirmation','canonical FormData','controlled picker updates']);
   await page.locator('#compact-input-form').evaluate(form=>form.reset());await page.waitForFunction(()=>document.querySelector('input[name=time]')?.value==='10:00');assert.equal(await page.locator('input[name=date]').inputValue(),`${year}-10-06`,'reset preserves parent-controlled date');
   for(const [lang,width] of [['zh-CN',1440],['en',375]]){
    await page.setViewportSize({width,height:900});await locale(lang);await view('calendar');const dialog=page.getByRole('dialog');await dialog.waitFor();
