@@ -66,8 +66,23 @@ module.exports=async({browser,base,output,report})=>{
    await page.setViewportSize({width,height:900});await locale(lang);await view('calendar');const dialog=page.getByRole('dialog');await dialog.waitFor();
    await dialog.locator('input[name=title]').fill('Fictional schedule');await dialog.locator('input[name=date]').fill('1005');await dialog.locator('input[name=time]').fill('2215');
    assert.equal(await dialog.locator('input[name=date]').inputValue(),`${year}-10-05`);assert.equal(await dialog.locator('input[name=time]').inputValue(),'22:15');assert.equal(await dialog.locator('.date-picker-trigger').count(),2);
-   await shot('schedule-'+lang+'-'+width,['one date selector','one time selector','compact entry','retained native picker']);
-   await dialog.locator('button[type=submit]').click();await page.locator('[data-calendar-saved]').waitFor();assert.equal(creates.at(-1).date,`${year}-10-05`);assert.equal(creates.at(-1).time,'22:15');assert.deepEqual(creates.at(-1).attendees,[]);assert.ok(creates.at(-1).requestKey);
+   const channel=dialog.locator('input[name=channel]');
+   assert.equal(await channel.inputValue(),'Teams');
+   assert.ok(await channel.evaluate(input=>Array.from(input.list?.options??[]).some(option=>option.value==='Zoom')),'the channel suggestions remain available');
+   const customChannel=lang==='zh-CN'?'自订视频会议':'Custom video room';
+   await channel.fill(customChannel);
+   const textHit=await channel.evaluate(input=>{
+    const rect=input.getBoundingClientRect();
+    const x=rect.left+input.clientLeft+parseFloat(getComputedStyle(input).paddingLeft)+2;
+    const y=(rect.top+rect.bottom)/2;
+    const element=document.elementFromPoint(x,y);
+    return {x,y,target:element===input?'input':element?.tagName??null};
+   });
+   await shot('schedule-'+lang+'-'+width,['one date selector','one time selector','compact entry','channel suggestions and free text']);
+   assert.equal(textHit.target,'input','the start of the channel text must be unobstructed');
+   await page.mouse.click(textHit.x,textHit.y);
+   assert.ok(await channel.evaluate(input=>input===document.activeElement));
+   await dialog.locator('button[type=submit]').click();await page.locator('[data-calendar-saved]').waitFor();assert.equal(creates.at(-1).date,`${year}-10-05`);assert.equal(creates.at(-1).time,'22:15');assert.equal(creates.at(-1).channel,customChannel);assert.deepEqual(creates.at(-1).attendees,[]);assert.ok(creates.at(-1).requestKey);
   }
   await page.setViewportSize({width:1440,height:1000});await locale('en');await view('product');await page.locator('.product-detail-panel').waitFor();assert.equal(await page.locator('form input[name=nameEn]').count(),0);await page.keyboard.press('Escape');
   const contractResponse=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/contracts');await view('contract');await contractResponse;assert.equal(contractReads.at(-1).focus,id(70));

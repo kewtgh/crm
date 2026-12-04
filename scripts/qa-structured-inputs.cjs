@@ -29,6 +29,13 @@ module.exports=async function runStructuredInputQa({browser,base,output,report,o
       assert.ok(geometry.width<=viewport.width&&geometry.height<viewport.height);
       assert.ok(geometry.scrollWidth<=geometry.clientWidth+1,"editor must not overflow horizontally");
       if(viewport.width===1440)assert.ok(geometry.width>=900,"desktop editing area must be wider");
+      const dateGaps=await dialog.locator(".date-picker-control").evaluateAll(controls=>controls.map(control=>{
+        const input=control.querySelector("input"),trigger=control.querySelector(".date-picker-trigger");
+        const textRight=input.getBoundingClientRect().right-input.clientLeft-parseFloat(getComputedStyle(input).paddingRight);
+        return {name:input.name,gap:trigger.getBoundingClientRect().left-textRight};
+      }));
+      assert.ok(dateGaps.length>3);
+      for(const {name,gap} of dateGaps)assert.ok(gap>=2,`${name}: the picker button overlaps its editable text area (${gap.toFixed(1)}px gap)`);
       assert.ok(await page.locator('#editor-form input[name="nameZh"]').evaluate(element=>!element.validity.valid),"both empty names must be invalid");
       await page.locator('input[name="nameEn"]').fill("English only");
       assert.ok(await page.locator('input[name="nameZh"]').evaluate(element=>element.validity.valid));
@@ -64,6 +71,10 @@ module.exports=async function runStructuredInputQa({browser,base,output,report,o
       assert.ok((await select.getByRole("option").textContent()).includes("最近学校"),"empty search shows suggestions");
       await select.getByRole("combobox").fill("简");
       await select.getByRole("option",{name:"别名命中的学校"}).waitFor();
+      assert.ok(await select.getByRole("combobox").evaluate(input=>{
+        const bounds=input.getBoundingClientRect(),row=input.parentElement;
+        return row.querySelector("svg").getBoundingClientRect().right<=bounds.left&&bounds.right<=row.querySelector("button").getBoundingClientRect().left;
+      }),"search icons and the clear action must stay outside the input");
       await select.getByRole("option").click();
       assert.ok((await select.locator(".select-trigger").textContent()).includes("别名命中的学校"),"server alias matches remain selectable");
       assert.equal(await dialog.locator('input[name="datetime"]').getAttribute("data-date-type"),"datetime-local");
@@ -107,7 +118,7 @@ module.exports=async function runStructuredInputQa({browser,base,output,report,o
       await dialog.locator("#submit-editor").focus();await page.keyboard.press("Tab");
       assert.ok(await dialog.evaluate(element=>element.contains(document.activeElement)),"keyboard focus must stay in dialog");
       await page.screenshot({path:path.join(output,`forms-${viewport.width}.png`),fullPage:true});
-      report.pages.push({label:`forms-${viewport.width}`,route:"isolated-shared-editor-fixture",viewport,geometry,checks:["centered","no-overflow","combined-name-validation","required-markers","raw-money-submission","currency","calendar-opener","legacy-choices","tags","installments","nested-confirmation","focus-trap"]});
+      report.pages.push({label:`forms-${viewport.width}`,route:"isolated-shared-editor-fixture",viewport,geometry,dateGaps,checks:["centered","no-overflow","combined-name-validation","required-markers","raw-money-submission","currency","calendar-opener","unobstructed-date-text","unobstructed-search-text","legacy-choices","tags","installments","nested-confirmation","focus-trap"]});
       await page.keyboard.press("Escape");await dialog.waitFor({state:"detached"});
       assert.ok(await page.locator("#open-editor").evaluate(element=>document.activeElement===element),"restore trigger focus");
     }

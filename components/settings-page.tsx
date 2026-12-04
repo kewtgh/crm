@@ -6,8 +6,8 @@ import { BilingualNameHint, DateInput } from "@/components/structured-inputs";
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { BellRing, Camera, Check, ChevronRight, Copy, Download, Eye, KeyRound, Languages, LockKeyhole, Mail, RefreshCcw, Save, ShieldCheck, UserRound } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { BellRing, Camera, Check, ChevronRight, Copy, Download, Eye, KeyRound, Languages, LockKeyhole, RefreshCcw, Save, ShieldCheck, UserRound } from "lucide-react";
 import { ConfirmDialog, InlineMessage, SearchableSelect, StatusBadge, Toast } from "@/components/ui";
 import { useAppUser } from "@/components/app-user-context";
 import type { AppUser } from "@/lib/user";
@@ -124,6 +124,7 @@ function ProtectedFields({ user }: { user: AppUser }) { const { t } = useI18n();
 
 function AccountSettings({ user, email, setEmail, settings, setSettings, persist }: { user: AppUser; email: string; setEmail: (value: string) => void; settings: UserSettings; setSettings: Setter; persist: Persist }) {
   const {locale,setLocale,t}=useI18n(),{setPreferences}=useUserPreferences();
+  const emailId=useId(),emailStatusId=emailId+"-status";
   const [error,setError]=useState(""),[notice,setNotice]=useState(""),[saving,setSaving]=useState(false),inFlight=useRef(false);
   const submit=async(event:React.FormEvent<HTMLFormElement>)=>{
     event.preventDefault();if(inFlight.current)return;inFlight.current=true;setSaving(true);setError("");setNotice("");
@@ -139,7 +140,14 @@ function AccountSettings({ user, email, setEmail, settings, setSettings, persist
   return <form onSubmit={submit}><fieldset className="settings-edit-fields" disabled={saving}>
     <SettingsHeader eyebrow="ACCOUNT" title={t("settings.accountLanguage")} description={t("settings.languageHelp")}/>
     <div className="form-grid two-column"><label className="field"><span>{t("settings.username")}</span><input value={settings.username} readOnly aria-readonly="true"/></label><label className="field"><span>{t("settings.internalId")}</span><input value={user.id} readOnly aria-readonly="true"/><small className="field-help">{t("settings.internalIdHelp")}</small></label></div>
-    <label className="field"><span>{t("settings.loginEmail")}</span><span className="input-with-status"><Mail size={17}/><input name="email" type="email" value={email} onChange={event=>setEmail(event.target.value)} required/><b><Check size={14}/>{t(emailIsVerified?"nav.emailVerified":"settings.pendingVerification")}</b></span></label><InlineMessage type="warning">{t("settings.emailWarning")}</InlineMessage>
+    <div className="field">
+      <span><label htmlFor={emailId}>{t("settings.loginEmail")}</label></span>
+      <input id={emailId} name="email" type="email" value={email} onChange={event=>setEmail(event.target.value)} aria-describedby={emailStatusId} required/>
+      <small id={emailStatusId} className={emailIsVerified?"field-success":"field-help"}>
+        {emailIsVerified&&<Check size={14} aria-hidden="true"/>}{t(emailIsVerified?"nav.emailVerified":"settings.pendingVerification")}
+      </small>
+    </div>
+    <InlineMessage type="warning">{t("settings.emailWarning")}</InlineMessage>
     <div className="form-grid two-column"><SearchableSelect label={t("settings.language")} required options={[{value:"zh-CN",label:"简体中文"},{value:"en",label:"English"}]} value={settings.locale||locale} onChange={value=>setSettings(current=>({...current,locale:value as Locale}))}/><SearchableSelect label={t("settings.timezone")} required options={[{value:"Asia/Taipei",label:"Asia/Taipei (UTC+8)"},{value:"Asia/Shanghai",label:"Asia/Shanghai (UTC+8)"},{value:"Asia/Singapore",label:"Asia/Singapore (UTC+8)"},{value:"Europe/London",label:"Europe/London"},{value:"America/New_York",label:"America/New_York"}]} value={settings.timezone} onChange={timezone=>{if(isSupportedTimezone(timezone))setSettings(current=>({...current,timezone}));}}/></div>
     <label className="field"><span>{t("settings.dateFormat")}</span><select name="dateFormat" value={settings.dateFormat} onChange={event=>setSettings(current=>({...current,dateFormat:event.target.value as UserSettings["dateFormat"]}))}>{["yyyy-MM-dd","dd/MM/yyyy","MM/dd/yyyy"].map(format=><option key={format} value={format}>{preferencePreview(settings.timezone,format,instant).split(" ")[0]}</option>)}</select></label>
     <section className="settings-preference-preview"><b>{t("personalSettings.preview")}</b><output data-preference-preview aria-live="polite">{preferencePreview(settings.timezone,settings.dateFormat,instant)} · {settings.timezone}</output><small>{t("personalSettings.previewHelp")}</small></section>

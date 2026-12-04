@@ -1,7 +1,7 @@
 "use client";
 
 import {useRef,useState} from "react";
-import {CalendarDays,MapPin,Users,Video} from "lucide-react";
+import {CalendarDays,MapPin,Users} from "lucide-react";
 import {AccessibleDrawer,InlineMessage,SearchableSelect} from "./ui";
 import {DateInput,OptionInput} from "./structured-inputs";
 import {useI18n} from "./i18n-provider";
@@ -54,7 +54,7 @@ export function CalendarEditor({date,persistent,onClose,onSaved,onWriting,onSett
    <fieldset className="calendar-editor-fields" disabled={pending||uncertain}>
     <label className="field"><span>{t("calendar.subject")}</span><input name="title" required maxLength={160} placeholder={t("calendar.subjectPlaceholder")}/></label>
     <div className="form-grid two-column"><label className="field"><span>{t("calendar.date")}</span><DateInput name="date" type="date" defaultValue={date} required/></label><label className="field"><span>{t("calendar.time")}</span><DateInput name="time" type="time" defaultValue="10:00" required/></label></div>
-    <div className="form-grid two-column"><label className="field"><span>{t("calendar.type")}</span><select name="type" defaultValue="meeting"><option value="meeting">{t("calendar.meeting")}</option><option value="consultation">{t("calendar.consultation")}</option><option value="followup">{t("calendar.followup")}</option><option value="deadline">{t("calendar.deadline")}</option></select></label><label className="field"><span>{t("calendar.channel")}</span><span className="input-icon"><Video size={16}/><OptionInput name="channel" maxLength={80} defaultValue="Teams" options={CHANNEL_OPTIONS}/></span></label></div>
+    <div className="form-grid two-column"><label className="field"><span>{t("calendar.type")}</span><select name="type" defaultValue="meeting"><option value="meeting">{t("calendar.meeting")}</option><option value="consultation">{t("calendar.consultation")}</option><option value="followup">{t("calendar.followup")}</option><option value="deadline">{t("calendar.deadline")}</option></select></label><label className="field"><span>{t("calendar.channel")}</span><OptionInput name="channel" maxLength={80} defaultValue="Teams" options={CHANNEL_OPTIONS}/></label></div>
     <SearchableSelect label={t("calendar.related")} options={choices.map(item=>({value:item.value,label:locale==="zh-CN"?item.labelZh:item.labelEn,detail:t(item.type==="ORGANIZATION"?"calendar.relatedOrganization":item.type==="USER"?"calendarHistory.relation.member":"calendar.relatedContact")}))} value={relation?.value??""} onChange={value=>setRelation(choices.find(item=>item.value===value)??null)} onSearch={searchRelated} loading={searching} placeholder={t("calendar.relatedPlaceholder")}/>
     {relation?.type==="USER"&&<p className="field-help">{t("calendarInvite.help")}</p>}
     <label className="field"><span>{t("calendar.attendees")}</span><textarea name="attendees" rows={3} maxLength={5000} placeholder={t("calendar.attendeesPlaceholder")}/></label>

@@ -1,4 +1,8 @@
-# Implementation status — v3.49.1 release candidate
+# Implementation status — v3.49.2 release candidate
+
+## v3.49.2 — Input field readability
+
+The schedule channel retains its suggestions and accepts custom text. Date and password fields reserve space for their buttons, and personal settings display email verification below the field. Browser checks measure text clearance and exercise typing, focus and form submission where applicable.
 
 ## v3.49.1 — Shared date pickers
 

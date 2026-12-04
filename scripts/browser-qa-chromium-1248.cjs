@@ -559,8 +559,23 @@ async function main(){
       const routes=(env.QA_ROUTES||"/login,/forgot-password,/reset-password").split(",").filter(Boolean);
       for(const route of routes){
         const label=route.slice(1).replaceAll("/","-");
-        await inspect(publicPage,`${label}-1440`,route,{width:1440,height:900});
-        await inspect(publicPage,`${label}-375`,route,{width:375,height:812});
+        for(const viewport of [{width:1440,height:900},{width:375,height:812}]){
+          await inspect(publicPage,`${label}-${viewport.width}`,route,viewport);
+          if(route!=="/login")continue;
+          const password=publicPage.locator("#password"),toggle=publicPage.locator(".password-control button");
+          const gap=await password.evaluate(input=>{
+            const textRight=input.getBoundingClientRect().right-input.clientLeft-parseFloat(getComputedStyle(input).paddingRight);
+            return input.parentElement.querySelector("button").getBoundingClientRect().left-textRight;
+          });
+          assert.ok(gap>=2,`Password visibility control overlaps the text area at ${viewport.width}px (${gap.toFixed(1)}px gap)`);
+          await password.fill("Fictional-QA-vista-1234");
+          await toggle.click();
+          await publicPage.locator('#password[type="text"]').waitFor();
+          assert.equal(await password.inputValue(),"Fictional-QA-vista-1234");
+          await toggle.click();
+          await publicPage.locator('#password[type="password"]').waitFor();
+          await password.clear();
+        }
       }
       await publicPage.goto(`${base}/login`,{waitUntil:"domcontentloaded"});
       const locale=publicPage.locator("button.locale-switcher");

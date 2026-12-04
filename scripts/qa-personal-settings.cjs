@@ -40,9 +40,25 @@ module.exports=async({browser,base,output,report})=>{
    await content.locator('form').evaluate(form=>{for(let n=0;n<2;n++)form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));});await wait(()=>heldPatch);assert.equal(writes.length,count+1);await page.waitForFunction(()=>document.querySelector('.settings-edit-fields')?.disabled);assert.equal(await content.locator('input[name=quietHoursStart]').isDisabled(),true,'saving freezes quiet-hour input');assert.equal(writes.at(-1).body.quietHoursStart,'22:15:00');assert.equal(writes.at(-1).body.quietHoursEnd,'08:03:00');await heldPatch.fulfill({json:{ok:true}});await button('settings.saveChanges').waitFor();await page.waitForFunction(()=>!document.querySelector('.settings-edit-fields')?.disabled);
    const security=content.locator('.notification-setting-row').last();await security.locator('input[type=checkbox]').first().uncheck();await page.waitForFunction(()=>document.querySelectorAll('.notification-setting-row')[3]?.querySelectorAll('input')[1]?.disabled);assert.equal(await security.locator('input[type=checkbox]').last().isDisabled(),true);
    assert.equal(await content.locator('.date-picker-trigger').count(),2);await shot('quiet-'+lang+'-'+width,['custom interval retained','compact time','equal endpoints rejected','one submission','frozen payload','security channel retained']);
-   await view('account');await content.locator('input[name=email]').waitFor();await content.locator('select[name=dateFormat]').selectOption('MM/dd/yyyy');await button('settings.timezone').click();await page.getByRole('option',{name:'America/New_York',exact:true}).click();assert.ok((await content.locator('[data-preference-preview]').textContent()).includes('America/New_York'));
-   await content.locator('input[name=email]').fill('new-reviewer@example.test');pausePatch=true;heldPatch=null;count=writes.length;await content.locator('form').evaluate(form=>{for(let n=0;n<2;n++)form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));});await wait(()=>heldPatch);assert.equal(writes.length,count+1);assert.equal(await content.locator('input[name=email]').isDisabled(),true);await heldPatch.fulfill({json:{ok:true,preferencesSaved:true,emailVerification:'UNCONFIRMED'}});await content.getByText(text()['personalSettings.emailUnconfirmed'],{exact:true}).waitFor();await page.waitForTimeout(80);assert.equal(writes.length,count+1);
-   await shot('account-'+lang+'-'+width,['timezone/date preview','saved preferences independent of delivery','no automatic resend','frozen account payload']);
+   await view('account');
+   const email=content.locator('input[name=email]');
+   await email.scrollIntoViewIfNeeded();
+   assert.ok(await email.evaluate(input=>{
+    const bounds=input.getBoundingClientRect(),x=bounds.left+input.clientLeft+parseFloat(getComputedStyle(input).paddingLeft)+2;
+    return document.elementFromPoint(x,(bounds.top+bounds.bottom)/2)===input;
+   }),'the email icon must not cover the editable text');
+   const emailStatus=content.getByText(text()['nav.emailVerified'],{exact:true});
+   assert.ok(await emailStatus.isVisible(),'email verification status is visible on desktop and mobile');
+   const statusId=await emailStatus.getAttribute('id');
+   assert.ok(statusId);
+   assert.equal(await email.getAttribute('aria-describedby'),statusId);
+   const [inputBox,statusBox]=await Promise.all([email.boundingBox(),emailStatus.boundingBox()]);
+   assert.ok(statusBox.y>=inputBox.y+inputBox.height,'verification status stays below the email field');
+   await content.locator('select[name=dateFormat]').selectOption('MM/dd/yyyy');await button('settings.timezone').click();await page.getByRole('option',{name:'America/New_York',exact:true}).click();assert.ok((await content.locator('[data-preference-preview]').textContent()).includes('America/New_York'));
+   await email.fill('new-reviewer@example.test');
+   assert.ok(await content.getByText(text()['settings.pendingVerification'],{exact:true}).isVisible());
+   pausePatch=true;heldPatch=null;count=writes.length;await content.locator('form').evaluate(form=>{for(let n=0;n<2;n++)form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));});await wait(()=>heldPatch);assert.equal(writes.length,count+1);assert.equal(await email.isDisabled(),true);assert.equal(writes.at(-1).body.email,'new-reviewer@example.test');await heldPatch.fulfill({json:{ok:true,preferencesSaved:true,emailVerification:'UNCONFIRMED'}});await content.getByText(text()['personalSettings.emailUnconfirmed'],{exact:true}).waitFor();await page.waitForTimeout(80);assert.equal(writes.length,count+1);
+   await shot('account-'+lang+'-'+width,['timezone/date preview','unobstructed email and visible verification status','saved preferences independent of delivery','no automatic resend','frozen account payload']);
   }
   lang='en';await page.setViewportSize({width:375,height:1000});await page.evaluate(()=>window.personalLocale('en'));settingsMode='fail';devicesMode='fail';let settingsReads=calls.filter(call=>call.path==='/api/settings').length;
   await view('privacy');await content.getByText(en['personalSettings.devicesFailed'],{exact:true}).waitFor();assert.equal(calls.filter(call=>call.path==='/api/settings').length,settingsReads);assert.equal(await content.locator('.device-row').count(),0);assert.equal(await content.getByText(en['personalSettings.devicesEmpty'],{exact:true}).count(),0);

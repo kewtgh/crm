@@ -1,8 +1,12 @@
 # ewaya CRM
 
-Current release candidate: **v3.49.1**
+Current release candidate: **v3.49.2**
 
 The [CRM UI design system](docs/CRM_UI_DESIGN_SYSTEM.md) defines the shared workspace components, tokens, and responsive verification.
+
+## v3.49.2 — Input field readability
+
+The schedule channel and account email fields keep the full text area clear. Date pickers and the sign-in password toggle reserve space for their actions.
 
 ## v3.49.1 — Shared date pickers
 
