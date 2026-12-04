@@ -13,6 +13,7 @@ async function get(request:Request,context:Context){await requireApiCapability("
 async function post(request:Request,context:Context){if(!mutationIsTrusted(request))throw new ApiError("UNTRUSTED_ORIGIN",403);await requireApiCapability("contracts.manage");const id=await contractId(context),parsed=contractEnrollmentMutationSchema.safeParse(await request.json().catch(()=>null));if(!parsed.success)throw new ApiError("COMMERCIAL_INPUT_INVALID",400);
   // An unlink must belong to the route contract, not merely any accessible contract.
   if(parsed.data.operation==="unlink"){const rows=await databaseJson<Array<{id:string}>>(`/db/table/contract_enrollment_links?select=id&id=eq.${parsed.data.id}&contract_id=eq.${id}&limit=1`);if(!rows.length)throw new ApiError("COMMERCIAL_LINK_FORBIDDEN",403);}
-  return NextResponse.json({item:await mutateContractEnrollment(id,parsed.data)});
+  const result=await mutateContractEnrollment(id,parsed.data);
+  return NextResponse.json(Array.isArray(result)?{items:result}:{item:result});
 }
 export const GET=apiRoute(get,"COMMERCIAL_LOAD_FAILED");export const POST=apiRoute(post,"COMMERCIAL_SAVE_FAILED");

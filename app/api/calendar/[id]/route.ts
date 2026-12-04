@@ -26,7 +26,8 @@ async function patch(request: Request, context: { params: Promise<{ id: string }
       return NextResponse.json({ code: error.code }, { status: 400 });
     }
     if (error instanceof DatabaseRequestError) {
-      return NextResponse.json({ code: error.code }, { status: ["APPOINTMENT_STATE_CHANGED","APPOINTMENT_REQUEST_CONFLICT"].includes(error.code)?409:error.code==="APPOINTMENT_FORBIDDEN"?403:error.status });
+      return NextResponse.json({ code: error.code }, { status: ["APPOINTMENT_STATE_CHANGED","APPOINTMENT_REQUEST_CONFLICT"].includes(error.code)?409:error.code==="APPOINTMENT_FORBIDDEN"?403:
+        ["APPOINTMENT_RELATION_INVALID","APPOINTMENT_MEMBER_UNAVAILABLE","RELATED_RECORD_UNAVAILABLE"].includes(error.code)?422:error.status });
     }
     return NextResponse.json({ code: "CALENDAR_UPDATE_FAILED" }, { status: 500 });
   }

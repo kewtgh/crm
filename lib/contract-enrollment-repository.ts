@@ -7,5 +7,19 @@ export function listContractEnrollmentLinks(filter:{contractId?:string;enrollmen
   return json<ContractEnrollmentLink[]>(`/db/table/contract_enrollment_records?${params}`);
 }
 export async function mutateContractEnrollment(contractId:string,input:ContractEnrollmentMutation,json=databaseJson){
-  try{return await json<ContractEnrollmentLink>(`/db/rpc/${input.operation==="link"?"link_contract_enrollment":"unlink_contract_enrollment"}`,{method:"POST",body:JSON.stringify(input.operation==="link"?{record_id:input.id,target_contract:contractId,target_enrollment:input.enrollmentId,p_request_key:input.requestKey}:{record_id:input.id,expected_revision:input.expectedRevision,reason:input.reason,p_request_key:input.requestKey})});}catch(error){if(error instanceof DatabaseRequestError){if(input.operation==="link"&&error.code==="RECORD_CONFLICT")throw new DatabaseRequestError(409,"COMMERCIAL_LINK_DUPLICATE",error.message);if(["COMMERCIAL_VERSION_CONFLICT","COMMERCIAL_REQUEST_CONFLICT"].includes(error.code))throw new DatabaseRequestError(409,error.code,error.message);if(error.code==="COMMERCIAL_LINK_FORBIDDEN")throw new DatabaseRequestError(403,error.code,error.message);}throw error;}
+  try{
+   if(input.operation==="link-batch")return await json<ContractEnrollmentLink[]>("/db/rpc/link_contract_enrollments_batch",
+     {method:"POST",body:JSON.stringify({target_contract:contractId,p_items:input.items,p_request_key:input.requestKey})});
+   const link=input.operation==="link";
+   return await json<ContractEnrollmentLink>(`/db/rpc/${link?"link_contract_enrollment":"unlink_contract_enrollment"}`,
+    {method:"POST",body:JSON.stringify(link?{record_id:input.id,target_contract:contractId,target_enrollment:input.enrollmentId,p_request_key:input.requestKey}:
+      {record_id:input.id,expected_revision:input.expectedRevision,reason:input.reason,p_request_key:input.requestKey})});
+  }catch(error){
+   if(error instanceof DatabaseRequestError){
+    if(input.operation!=="unlink"&&error.code==="RECORD_CONFLICT")throw new DatabaseRequestError(409,"COMMERCIAL_LINK_DUPLICATE",error.message);
+    if(["COMMERCIAL_VERSION_CONFLICT","COMMERCIAL_REQUEST_CONFLICT"].includes(error.code))throw new DatabaseRequestError(409,error.code,error.message);
+    if(error.code==="COMMERCIAL_LINK_FORBIDDEN")throw new DatabaseRequestError(403,error.code,error.message);
+   }
+   throw error;
+  }
 }

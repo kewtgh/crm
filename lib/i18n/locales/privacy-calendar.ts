@@ -1,6 +1,10 @@
 export const privacyCalendarZh={
  "calendarHistory.focusUnavailable":"此日程已取消或当前不可查看，请核对通知及访问权限。",
- "calendarInvite.help":"所选内部成员将收到站内邀请和日程提醒，并可只读查看此日程。无需将其邮箱重复加入外部参会者。",
+ "calendarInvite.help":"选择内部成员会发送站内日程邀请并安排提醒。受邀者可查看日程，客户档案按各自权限显示。外部邮件请使用参会者栏。",
+ "calendar.relations":"关联对象","calendar.editAppointment":"编辑日程","calendar.relationsUnavailable":"有 {count} 项关联当前不可查看。","calendar.relationsLocked":"部分现有关联超出你的权限，可修改日期和时间。","calendar.relationsMore":"另外 {count} 项关联",
+ "calendarHistory.relation.mixed":"多种关联","calendarHistory.relation.unavailable":"关联不可用",
+ "multiSelect.count":"已选 {count} / {max} 项","multiSelect.clear":"清除选择","multiSelect.remove":"移除 {label}",
+ "multiSelect.required":"请至少选择一项。","multiSelect.failed":"搜索失败，请重新输入。","multiSelect.partial":"部分结果暂时无法读取。",
  "privacyFlow.scope":"登记和跟进联系人隐私请求。受理、独立审批与实际执行分别记录。",
  "privacyFlow.accepted":"请求已保存。","privacyFlow.queued":"审批已受理，执行任务已排队；尚未完成。",
  "privacyFlow.savedRefreshFailed":"请求已保存，但列表刷新失败。请刷新列表，不要重新提交。",
@@ -17,7 +21,11 @@ export const privacyCalendarZh={
 };
 export const privacyCalendarEn={
  "calendarHistory.focusUnavailable":"This appointment was cancelled or is currently unavailable. Check the notification and your access.",
- "calendarInvite.help":"The selected member receives an in-app invitation and appointment reminders, with read-only access. Their email need not also be added as an external attendee.",
+ "calendarInvite.help":"Selecting internal members sends an in-app invitation and schedules their reminders. Invitees can see the event. Customer records follow each person's access. Use the attendee field for external email.",
+ "calendar.relations":"Related records","calendar.editAppointment":"Edit appointment","calendar.relationsUnavailable":"{count} related records are currently unavailable.","calendar.relationsLocked":"Some existing links are outside your access. You can still change the date and time.","calendar.relationsMore":"{count} more related records",
+ "calendarHistory.relation.mixed":"Mixed relations","calendarHistory.relation.unavailable":"Relation unavailable",
+ "multiSelect.count":"{count} of {max} selected","multiSelect.clear":"Clear selection","multiSelect.remove":"Remove {label}",
+ "multiSelect.required":"Select at least one option.","multiSelect.failed":"Search failed. Enter a new query to try again.","multiSelect.partial":"Some search results could not load.",
  "privacyFlow.scope":"Register and follow up contact privacy requests. Acceptance, independent approval and execution are recorded separately.",
  "privacyFlow.accepted":"Request saved.","privacyFlow.queued":"Approval accepted and execution queued. Execution is not yet complete.",
  "privacyFlow.savedRefreshFailed":"Request saved, but the list could not refresh. Refresh the list without submitting again.","privacyFlow.readFailed":"The current list could not be confirmed. Refresh before making changes.","privacyFlow.uncertain":"The submission result is unconfirmed. Retry the original request to avoid duplicate processing.",

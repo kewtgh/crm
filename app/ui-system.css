@@ -316,6 +316,19 @@ select:not([multiple]) { appearance:none; background-image:url("data:image/svg+x
 .select-trigger { gap:12px; }
 .select-trigger > span { min-width:0; overflow-wrap:anywhere; }
 .select-trigger > svg { flex-shrink:0; color:var(--muted); width:16px; height:16px; }
+.multi-select,.multi-search { display:grid; min-width:0; gap:var(--space-4); }
+.multi-search .search-field { width:100%; box-sizing:border-box; }
+.multi-selection-summary { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:var(--space-8); color:var(--muted); font-size:var(--text-annotation); }
+.multi-selected { display:flex; flex-wrap:wrap; gap:var(--space-4); padding:0; margin:0; list-style:none; max-height:9rem; overflow:auto; }
+.multi-selected > li { display:flex; align-items:center; gap:var(--space-4); max-width:100%; padding:var(--space-4) var(--space-8); border-radius:var(--radius-control); background:var(--brand-soft); }
+.multi-selected > li > span { min-width:0; overflow-wrap:anywhere; }
+.multi-selected small { display:block; color:var(--muted); }
+.multi-selected button { display:grid; place-items:center; flex:0 0 auto; min-width:32px; min-height:var(--control-height); border:0; border-radius:var(--radius-control); background:transparent; color:var(--brand); }
+.multi-select-panel { min-width:0; border:1px solid var(--line); border-radius:var(--radius-control); background:var(--surface); }
+.multi-select-panel .select-options { max-height:13rem; }
+.multi-select-panel .select-options button { min-height:var(--control-height); }
+.multi-select-panel .select-options button > span { min-width:0; overflow-wrap:anywhere; }
+.multi-select-panel .select-options [aria-disabled=true] { opacity:.6; cursor:default; }
 .select-trigger:hover, select:not([multiple]):hover { border-color:var(--brand); }
 .email-recipient-list { display:grid; gap:8px; max-height:360px; overflow:auto; padding:8px; border:1px solid var(--line); border-radius:10px; }
 .email-recipient-list label { display:flex; gap:10px; align-items:center; padding:8px; border-radius:8px; background:var(--surface-soft); }

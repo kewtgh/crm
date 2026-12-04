@@ -15,6 +15,8 @@
 
 - Give each business fact one authoritative owner. Derive displays and reminders from that source.
   Work completion, an inferred outcome and a confirmed business result are distinct facts.
+- Choose single links, multiple links or batches of independent records according to the business
+  relationship and any attributes carried by each link.
 - Account for creation, revision, transitions, cancellation, recovery, historical data and access
   when changing a business workflow. Use the same eligibility and lifecycle rules for normal reads,
   writes, searches, selectors and workers. Recheck authority and relevant state where writes commit.

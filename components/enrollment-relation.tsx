@@ -42,7 +42,7 @@ export function EnrollmentRelation({type, label, value, initialLabel, required =
   const currentOptions = unavailable ? options.filter(item=>item.value!==value) : options;
   const selectedLabel = identity?.option ? (locale === "en" ? identity.option.labelEn : identity.option.labelZh)
     : unavailable ? t("education.relatedUnavailable") : identity?.failed ? t("modules.relatedSearchFailed")
-    : businessIdentityName(initialLabel) || (selection?.value===value ? selection.label : t("flow.selectedRecord"));
+    : (selection?.value===value ? selection.label : "") || businessIdentityName(initialLabel) || t("flow.selectedRecord");
   const selected = value && !unavailable && !currentOptions.some(item => item.value === value) ? [{value,label:selectedLabel}] : [];
   const select = (next: string) => {
     if (unavailable && next === value) return;

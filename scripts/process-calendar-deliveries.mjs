@@ -33,10 +33,12 @@ try {
   });
   const outcomes = await mapWithConcurrency(jobs, workerJobConcurrency(), async (job) => {
     try {
-      const [attendee, appointment] = await Promise.all([
+      const [attendee, storedAppointment] = await Promise.all([
         row("appointment_attendees", "email,name,contact_id", job.attendee_id),
-        row("appointments", "title_zh,title_en,starts_at,ends_at,channel,related_label,status", job.appointment_id),
+        row("appointments", "title_zh,title_en,starts_at,ends_at,channel,related_label,related_type,related_id,status", job.appointment_id),
       ]);
+      const {related_type,related_id,...appointment}=storedAppointment;
+      if(related_type||related_id)appointment.related_label="";
       const response = await postDeliveryWebhook({
         endpoint:process.env.EMAIL_DELIVERY_WEBHOOK_URL,
         bearerToken:process.env.EMAIL_DELIVERY_WEBHOOK_TOKEN,

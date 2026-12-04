@@ -43,7 +43,15 @@ test('calendar completed queries preserve scheduled capacity, completion cutoff 
 });
 test('calendar mapping identifies invitations, keeps completed events out of upcoming and separates relation types',async()=>{
  const viewer=id(),event=id();const row={id:event,title_zh:'示例邀请',title_en:'Fictional invitation',appointment_type:'MEETING',related_label:'Fictional member',starts_at:'2026-10-26T10:00:00Z',channel:'Office',reminder_minutes:[30],related_type:'USER',related_id:viewer,created_by:id(),status:'COMPLETED',completed_at:'2026-10-26T11:00:00Z',event_version:2};
- const result=await listCompletedAppointments('3m',1,20,'Asia/Taipei',async()=>new Response(JSON.stringify([row])),new Date('2026-10-27'),viewer);assert.equal(result.items[0].incoming,true);assert.equal(calendarRelationKind(result.items[0]),'invited');
+ const result=await listCompletedAppointments('3m',1,20,'Asia/Taipei',async(url,init)=>{
+  if(!url.startsWith('/db/rpc'))return new Response(JSON.stringify([row]));
+  assert.equal(url,'/db/rpc/calendar_read_associations');
+  assert.deepEqual(JSON.parse(init.body),{p_ids:[event]});
+  return new Response(JSON.stringify([{appointment_id:event,incoming:true,can_edit:false,legacy_label:'',
+   relations:[{id:viewer,type:'USER',labelZh:'成员',labelEn:'Fictional member'}],unavailable:0,relations_locked:false}]));
+ },new Date('2026-10-27'));
+ assert.equal(result.items[0].incoming,true);assert.equal(calendarRelationKind(result.items[0]),'invited');
+ assert.equal(result.items[0].canEdit,false);assert.equal(result.items[0].relations[0].id,viewer);assert.equal(result.items[0].related,'');
  assert.equal(calendarAgenda(result.items,'upcoming','2026-10-01','2026-10-26').length,0);assert.equal(calendarAgenda(result.items,'day','2026-10-01','2026-10-26').length,1);
  assert.equal(calendarRelationKind({relationType:'USER'}),'member');assert.equal(calendarRelationKind({relationType:'CONTACT'}),'contact');assert.equal(calendarRelationKind({relationType:'ORGANIZATION'}),'organization');
  assert.equal(notificationHref({sourceType:'APPOINTMENT',sourceId:event}),'/calendar?event='+event);

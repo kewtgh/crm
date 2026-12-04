@@ -131,7 +131,7 @@ test("date view is controllable and searches accept empty/single-character sugge
     assert.equal((html.match(/<button\b/g)??[]).length,1,"one visible picker trigger");assert.ok(html.includes(en["input.chooseDate"]));
   }
   const panel=await source("components/customer-operations-panel.tsx");assert.doesNotMatch(panel,/\} \*<\/span>/,"required labels rely on the shared marker, without duplicate stars");
-  const select=await source("components/ui.tsx");assert.match(select,/onSearch \? options : options.filter/);assert.match(select,/search \? 120 : 0/);assert.match(select,/selectedOption/);
+  const select=await source("components/ui.tsx");assert.match(select,/onSearch \? options : options.filter/);assert.match(select,/if \(!next\) searchCallback.current\?\.\(""\)/);assert.match(select,/setTimeout\(\(\) => searchCallback.current\?\.\(search\), 120\)/);assert.match(select,/selectedOption/);
   const search=await source("lib/related-search-repository.ts");assert.doesNotMatch(search,/clean.length\s*<\s*2/);assert.match(search,/types.includes\(type\)/);assert.match(search,/short_name.ilike/);
 });
 test("family and communications tabs enforce original capability boundaries and preserve old paths",async()=>{

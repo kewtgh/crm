@@ -1,8 +1,12 @@
 # ewaya CRM
 
-Current release candidate: **v3.49.2**
+Current release candidate: **v3.50.0**
 
 The [CRM UI design system](docs/CRM_UI_DESIGN_SYSTEM.md) defines the shared workspace components, tokens, and responsive verification.
+
+## v3.50.0 — Multiple appointment relations
+
+Appointments can link multiple contacts, organizations and colleagues. Contracts can link several eligible enrollments in one transaction. [Business relation cardinality](docs/BUSINESS_RELATION_CARDINALITY.md)
 
 ## v3.49.2 — Input field readability
 

@@ -19,7 +19,7 @@ export default async function Page({searchParams}:{searchParams:Promise<Record<s
     if(focus&&focus.status!=="CANCELLED"){initialDate=focus.date;initialIncludeCompleted=focus.status==="COMPLETED";}
     const current=dateTimePartsFor(new Date(),settings.timezone),[year,month]=initialDate?initialDate.split('-').map(Number):[Number(current.year),Number(current.month)];
     const range=calendarMonthRange(year,month-1,2,settings.timezone);
-    result=await listAppointments(range.from,range.to,settings.timezone,{viewer:user.id,includeCompleted:initialIncludeCompleted,period:"1y"});
+    result=await listAppointments(range.from,range.to,settings.timezone,{includeCompleted:initialIncludeCompleted,period:"1y"});
   } catch { result=undefined; }
   return result?<CalendarPage focusUnavailable={focusUnavailable} initialDate={initialDate} initialIncludeCompleted={initialIncludeCompleted} initialCalendarEvents={result.items} initialCalendarTotal={result.total} initialCalendarTruncated={result.truncated} persistent />:<DataLoadError detailKey="calendar.loadFailed" />;
 }

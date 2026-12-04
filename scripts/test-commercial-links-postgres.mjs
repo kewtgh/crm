@@ -118,6 +118,24 @@ try{
   const view=(await client.query('select * from public.contract_enrollment_records where contract_id=$1',[c.id])).rows;assert.equal(view.length,3);assert(view.every(row=>row.contract_number===c.contract_number));
   await client.query('reset role');const audit=(await client.query("select action,after_data from public.audit_events where action in ('OPPORTUNITY_COHORT_CHANGED','EVENT_COMMERCIAL_CONTEXT_CHANGED','QUOTE_COHORT_CHANGED','CONTRACT_ENROLLMENT_LINKED','CONTRACT_ENROLLMENT_UNLINKED')")).rows;for(const action of ['OPPORTUNITY_COHORT_CHANGED','EVENT_COMMERCIAL_CONTEXT_CHANGED','QUOTE_COHORT_CHANGED','CONTRACT_ENROLLMENT_LINKED','CONTRACT_ENROLLMENT_UNLINKED'])assert(audit.some(x=>x.action===action));assert(audit.every(x=>!JSON.stringify(x.after_data).includes('student-a')));
   await client.query('set role crm_worker');const exported=await contractEnrollmentPrivacyRecords(async()=> (await client.query('select * from public.contract_enrollment_links where workspace_id=$1 and enrollment_id=$2',[ws,en.id])).rows,ws,[en.id]);assert(exported.length>=4);await client.query('reset role');
+  await context();
+  const batch=async(contractId,items,key=randomUUID())=>(await client.query(
+    "select public.link_contract_enrollments_batch($1,$2::jsonb,$3) items",[contractId,JSON.stringify(items),key])).rows[0].items;
+  const batchContract=await contract(),batchKey=randomUUID();
+  const batchItems=[en.id,en2.id].sort().map(enrollmentId=>({id:randomUUID(),enrollmentId}));
+  const linkedBatch=await batch(batchContract.id,batchItems,batchKey);
+  assert.equal(linkedBatch.length,2);assert.deepEqual(await batch(batchContract.id,[...batchItems].reverse(),batchKey),linkedBatch);
+  await assert.rejects(batch(batchContract.id,batchItems.slice(0,1),batchKey),/commercial_request_conflict/);
+  await assert.rejects(batch(batchContract.id,[...batchItems,batchItems[0]]),/commercial_input_invalid/);
+  const rollbackBatch=await contract(),preexisting=await link(rollbackBatch.id,batchItems[1].enrollmentId),rollbackKey=randomUUID();
+  const rollbackItems=batchItems.map(item=>({...item,id:randomUUID()}));
+  await assert.rejects(batch(rollbackBatch.id,rollbackItems,rollbackKey),/contract_enrollment_active_uidx/);
+  assert.deepEqual((await client.query("select id from public.contract_enrollment_links where contract_id=$1",[rollbackBatch.id])).rows,[{id:preexisting.id}]);
+  await context(stranger,otherWs);await assert.rejects(batch(batchContract.id,batchItems,batchKey),/commercial_link_forbidden/);
+  await context();const undone=await unlink(linkedBatch[0].id,1);assert.equal(undone.status,"UNLINKED");
+  await client.query("reset role");
+  assert.equal((await client.query("select count(*)::int n from public.mutation_receipts where request_key=$1",[rollbackKey])).rows[0].n,0);
+  console.log("PASS atomic contract enrollment batch, per-link history, replay, tenant boundary and full duplicate rollback.");
   const contractsBefore=(await client.query('select count(*)::int n from public.contracts')).rows[0].n;await client.query("update public.contacts set do_not_contact_reason='PRIVACY_DELETION:test' where id=$1",[person]);assert.equal((await client.query('select count(*)::int n from public.contract_enrollment_links where enrollment_id=$1',[en.id])).rows[0].n,0);assert.equal((await client.query('select count(*)::int n from public.contracts')).rows[0].n,contractsBefore);
   await client.query('delete from public.students where id=$1',[student2]);assert.equal((await client.query('select count(*)::int n from public.contract_enrollment_links where enrollment_id=$1',[en2.id])).rows[0].n,0);assert.equal((await client.query('select count(*)::int n from public.contracts')).rows[0].n,contractsBefore);
   console.log(`PASS ${image}: composite commercial identities, Opportunity/Enrollment and Event/Attribution bidirectional consistency, dual scope, concurrent duplicates, revisions/retries, link history, atomic audit/receipts, quote conversion, privacy preserves contracts`);

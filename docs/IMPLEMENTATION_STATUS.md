@@ -1,4 +1,8 @@
-# Implementation status — v3.49.2 release candidate
+# Implementation status — v3.50.0 release candidate
+
+## v3.50.0 — Multiple appointment relations and enrollment linking
+
+Migration 149 moves appointment associations into typed workspace links, preserving legacy receipts and invitation history. Migration 150 adds atomic contract enrollment batches using the existing link command. [Business relation cardinality](BUSINESS_RELATION_CARDINALITY.md)
 
 ## v3.49.2 — Input field readability
 

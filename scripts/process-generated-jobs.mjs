@@ -228,6 +228,9 @@ async function privacyExport(job){
   appendPrivacyRecords(rows,"consent",consents);
   appendPrivacyRecords(rows,"activity",activities);
   appendPrivacyRecords(rows,"appointment_attendee",appointments);
+  appendPrivacyRecords(rows,"appointment_relation",await request("/db/rpc/calendar_privacy_records",{
+    method:"POST",body:JSON.stringify({job_id:job.id,token:job.lease_token}),
+  }));
   appendPrivacyRecords(rows,"household_membership",memberships);
   appendPrivacyRecords(rows,"guardian_relationship",guardianRelations);
   appendPrivacyRecords(rows,"student",students);

@@ -114,12 +114,22 @@ export function SearchableSelect({ label, options, value, valueLabel, onChange, 
   const filtered = useMemo(() => onSearch ? options : options.filter((option) => `${option.label} ${option.detail ?? ""}`.toLowerCase().includes(search.toLowerCase())), [options, search, onSearch]);
   const searchCallback = useRef(onSearch);
   useEffect(()=>{searchCallback.current=onSearch;},[onSearch]);
+  const changeSearch = (next: string) => {
+    setSearch(next);
+    setActiveIndex(0);
+    if (!next) searchCallback.current?.("");
+  };
+  const openOptions = () => {
+    // Start the initial refresh before exposing results from the previous opening.
+    changeSearch("");
+    setOpen(true);
+  };
   const choose = (nextValue: string) => {
     setSelectedOption(options.find(option=>option.value===nextValue));
     onChange(nextValue);
     setOpen(false);
     setSearch("");
-    triggerRef.current?.focus();
+    triggerRef.current?.focus({preventScroll:true});
   };
   useEffect(() => {
     const close = (event: MouseEvent) => {
@@ -133,12 +143,15 @@ export function SearchableSelect({ label, options, value, valueLabel, onChange, 
     window.requestAnimationFrame(() => searchRef.current?.focus());
   }, [open]);
   useEffect(()=>{
-    if(!open||!filtered[activeIndex])return;
-    optionRefs.current[activeIndex]?.scrollIntoView({block:"nearest"});
+    const option=optionRefs.current[activeIndex],list=option?.parentElement;
+    if(!open||!option||!list)return;
+    const item=option.getBoundingClientRect(),viewport=list.getBoundingClientRect();
+    if(item.top<viewport.top)list.scrollTop+=item.top-viewport.top;
+    else if(item.bottom>viewport.bottom)list.scrollTop+=item.bottom-viewport.bottom;
   },[activeIndex,filtered,open]);
   useEffect(() => {
-    if (!open || !searchCallback.current) return;
-    const timer = window.setTimeout(() => searchCallback.current?.(search), search ? 120 : 0);
+    if (!open || !search || !searchCallback.current) return;
+    const timer = window.setTimeout(() => searchCallback.current?.(search), 120);
     return () => window.clearTimeout(timer);
   }, [open, search]);
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -152,7 +165,7 @@ export function SearchableSelect({ label, options, value, valueLabel, onChange, 
     }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      if (!open) { setOpen(true); return; }
+      if (!open) { openOptions(); return; }
       if (!filtered.length) return;
       const direction = event.key === "ArrowDown" ? 1 : -1;
       setActiveIndex((index) => (index + direction + filtered.length) % filtered.length);
@@ -166,7 +179,7 @@ export function SearchableSelect({ label, options, value, valueLabel, onChange, 
       choose(filtered[activeIndex].value);
     }
   };
-  const trigger = <button ref={triggerRef} type="button" aria-label={label} className="select-trigger" onClick={() => { if (!open) setActiveIndex(0); setOpen((current) => !current); }} aria-expanded={open} aria-haspopup="listbox" aria-controls={listboxId}>
+  const trigger = <button ref={triggerRef} type="button" aria-label={label} className="select-trigger" onClick={() => open ? setOpen(false) : openOptions()} aria-expanded={open} aria-haspopup="listbox" aria-controls={listboxId}>
     <span className={selected ? "" : "placeholder"}>{selected?.label ?? resolvedPlaceholder}</span><ChevronDown size={17}/>
   </button>;
   return (
@@ -177,12 +190,12 @@ export function SearchableSelect({ label, options, value, valueLabel, onChange, 
         <div className="select-popover">
           <label className="search-field compact">
             <Search size={17}/>
-            <input ref={searchRef} role="combobox" aria-required={required||undefined} aria-label={label} aria-autocomplete="list" aria-expanded="true" aria-controls={listboxId} aria-activedescendant={filtered[activeIndex]?`${listboxId}-${activeIndex}`:undefined} value={search} onChange={event=>{setSearch(event.target.value);setActiveIndex(0);}} placeholder={t("common.typeToSearch")}/>
-            {search&&<button type="button" onClick={()=>{setSearch("");setActiveIndex(0);}} aria-label={t("common.clearSearch")}><X size={15}/></button>}
+            <input ref={searchRef} role="combobox" aria-required={required||undefined} aria-label={label} aria-autocomplete="list" aria-expanded="true" aria-controls={listboxId} aria-activedescendant={filtered[activeIndex]?`${listboxId}-${activeIndex}`:undefined} value={search} onChange={event=>changeSearch(event.target.value)} placeholder={t("common.typeToSearch")}/>
+            {search&&<button type="button" onClick={()=>changeSearch("")} aria-label={t("common.clearSearch")}><X size={15}/></button>}
           </label>
           <div className="select-options" id={listboxId} role="listbox" aria-label={label}>
             {filtered.map((option, index) => (
-              <button ref={element=>{optionRefs.current[index]=element;}} id={`${listboxId}-${index}`} key={option.value} type="button" tabIndex={-1} className={index === activeIndex ? "active" : ""} onMouseEnter={() => setActiveIndex(index)} onClick={() => choose(option.value)} role="option" aria-selected={option.value === value}>
+              <button ref={element=>{optionRefs.current[index]=element;}} id={`${listboxId}-${index}`} key={option.value} type="button" tabIndex={-1} className={index === activeIndex ? "active" : ""} onPointerDown={event=>event.preventDefault()} onClick={() => choose(option.value)} role="option" aria-selected={option.value === value}>
                 <span><b>{option.label}</b>{option.detail && <small>{option.detail}</small>}</span>
                 {option.value === value ? <Check size={16} /> : null}
               </button>

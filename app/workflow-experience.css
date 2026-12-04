@@ -68,6 +68,13 @@
 .calendar-agenda-tabs { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px; }
 .calendar-agenda-tabs [aria-pressed=true] { background:var(--green-soft); color:var(--forest); }
 .calendar-page .reschedule-form fieldset { border:0; padding:0; margin:0; min-width:0; display:grid; gap:8px; }
+.calendar-reschedule-form.reschedule-form { display:block; background:transparent; padding:0; }
+.calendar-relation-chips { list-style:none; display:flex; flex-wrap:wrap; gap:var(--space-4); padding:0; margin:var(--space-4) 0; max-width:100%; }
+.calendar-relation-chips > li { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+.completed-calendar-row .calendar-relation-chips .calendar-relation { margin:0; }
+.calendar-more-relations summary { cursor:pointer; color:var(--brand); font-size:var(--text-annotation); }
+.relation-mixed { color:var(--brand); background:var(--brand-soft); }
+.relation-unavailable { color:var(--muted); background:var(--surface-soft); }
 .calendar-page .calendar-legend { flex-wrap:wrap; white-space:normal; overflow:visible; gap:8px; }
 .calendar-page .calendar-legend>span { display:inline-flex; align-items:center; gap:5px; }
 .calendar-page .calendar-legend i { display:inline-block; flex:none; }
