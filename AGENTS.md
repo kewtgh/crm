@@ -10,6 +10,16 @@
 - Update the CRM release version and synchronize its metadata for each completed change. Create a
   local Git commit after the required verification passes. Push and deployment require separate
   authorization.
+- At the end of each task, check the temporary files, generated outputs, QA services and development
+  Docker resources used by the task. Stop task-owned services and promptly remove artifacts confirmed
+  to be disposable. Keep the check scoped to the task and record what was reclaimed and what still
+  needs review.
+- Confirm ownership, current consumers, and rebuild or recovery requirements before removal. Use
+  verified paths and exact Docker resource IDs in the development context. Preserve active resources,
+  databases, data volumes, secrets, backups, unique originals and required verification evidence.
+  Obtain separate authorization for destructive changes to retained data or shared infrastructure.
+- When measuring cleanup, report host free-space changes separately from Docker-reported reclaimed
+  space and logical file sizes.
 
 ## Business facts and lifecycle
 

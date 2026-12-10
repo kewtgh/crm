@@ -1,4 +1,8 @@
-# Implementation status — v3.51.0 release candidate
+# Implementation status — v3.51.1 release candidate
+
+## v3.51.1 — Development task closeout
+
+Task closeout includes timely cleanup of verified disposable files and development resources. The repository instructions specify ownership checks, preservation of required evidence and separate reporting of host and Docker reclamation.
 
 ## v3.51.0 — AI Platform Foundation
 

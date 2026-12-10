@@ -1,6 +1,10 @@
 # ewaya CRM
 
-Current release candidate: **v3.51.0**
+Current release candidate: **v3.51.1**
+
+## v3.51.1 — Development task closeout
+
+Repository instructions now require checking and retiring disposable task artifacts and development resources at each task closeout.
 
 ## v3.51.0 — AI Platform Foundation
 
