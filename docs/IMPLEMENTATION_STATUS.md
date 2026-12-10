@@ -1,4 +1,8 @@
-# Implementation status — v3.50.1 release candidate
+# Implementation status — v3.51.0 release candidate
+
+## v3.51.0 — AI Platform Foundation
+
+The first AI Integration phase introduces workspace configuration, four provider protocol adapters, model and prompt versions, budget admission and settlement, and individually reviewed drafts. The legacy rule-based suggestion center keeps its original history. The [AI Integration matrix](AI_INTEGRATION_MATRIX.md) tracks later business phases.
 
 ## v3.50.1 — PostgreSQL smoke test
 

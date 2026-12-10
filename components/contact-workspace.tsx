@@ -18,6 +18,7 @@ import {RecordDeleteAction} from "./record-delete-action";
 import {MoreActions} from "./more-actions";
 import {UiIcon} from "./ui-icon";
 import {InlineMessage,StatusBadge} from "./ui";
+import {AiAssist} from "./ai-assist";
 
 /** Owns presentation only. Record authorization and follow-up mutations stay with their existing owners. */
 export function ContactWorkspace({initial}:{initial:ContactPrivacy}){
@@ -37,6 +38,7 @@ export function ContactWorkspace({initial}:{initial:ContactPrivacy}){
       ["contact.preferredLanguage",data.preferredLanguage],["contact.preferredContactMethod",enumLabel(`contact.method.${data.preferredContactMethod.toLowerCase()}`).label],
       ["modules.phone",data.phone],["modules.email",data.email],["contact.acquisitionSource",data.acquisitionSource],["contact.nextFollowUp",data.nextFollowUpAt?formatDate(data.nextFollowUpAt,{includeTime:true}):missing],
     ].map(([label,value])=><div key={label}><dt>{t(label)}</dt><dd>{value||missing}</dd></div>)}</dl></section>
+    {["CONTACT","SCHOOL_STAFF"].includes(data.contactType) && data.recordStatus!=="PROTECTED"&&<AiAssist route="contact.summary" contactId={data.id}/>}
     <section className="detail-section" data-surface-tone="context"><SectionHeader icon={<Users size={18}/>} title={t("workspace.relationships")}/>{data.households.map(h=><div className="workspace-related-row" key={h.id}><Link href={`/households?tab=families&focus=${h.id}`}><RecordIdentity nameZh={h.nameZh} nameEn={h.nameEn}/></Link><small>{enumLabel(`education.memberRole.${h.role.toLowerCase()}`).label}{h.primary?` · ${t("education.primaryContact")}`:""}</small></div>)}{!data.households.length&&<div className="workspace-empty"><Users size={24}/><b>{t("contact.noHouseholds")}</b></div>}</section>
     <section className="detail-section"><SectionHeader icon={<Clock3 size={18}/>} title={t("workspace.recentActivity")} action={snapshot?.canManage&&<button className="secondary-button" onClick={record}>{t("customerOps.record")}</button>}/><div className="workspace-activity-list">{snapshot?.entries.slice(0,3).map(entry=><article key={entry.id}><time>{formatDate(entry.occurred_at,{includeTime:true})}</time><div><b>{enumLabel(`activity.kind.${entry.kind}`).label}</b><p>{entry.summary}</p><small>{t("ux.record.nextAction")}: {entry.next_step||missing}</small></div></article>)}</div>{snapshot&&!snapshot.entries.length&&<p className="field-help">{t("workspace.noActivity")}</p>}</section>
   </div></ResponsiveDetailLayout>;

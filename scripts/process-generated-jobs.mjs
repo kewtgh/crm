@@ -375,6 +375,9 @@ async function expireArtifacts(){const expired=await request(`/db/table/generate
 
 try{
   await expireArtifacts();
+  await request("/db/rpc/ai_maintain_runs", { method:"POST", body:"{}" }).catch(() => {
+    process.stderr.write("[generated-jobs] AI run maintenance deferred\n");
+  });
   const jobs=await request("/db/rpc/claim_generated_jobs_leased",{
     method:"POST",
     body:JSON.stringify({batch_size:boundedWorkerInteger(process.env.EXPORT_BATCH_SIZE,{name:"EXPORT_BATCH_SIZE",defaultValue:10,maximum:10}),worker_id:workerId,lease_seconds:900}),

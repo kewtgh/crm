@@ -7,7 +7,7 @@ export const destinationIconNames:Record<string,UiIconName>={
  leads:"potential",opportunities:"opportunity",products:"product",contracts:"application",finance:"finance",revenue:"finance",commissions:"partnership",growth:"target",
  executive:"metric",channels:"channel",performance:"target",reports:"metric",consumption:"finance",exports:"export",
  imports:"import",quality:"governance",duplicates:"copy","record-cleanup":"archive",workflows:"workflow","education-business":"program",privacy:"governance",assistance:"automation",
- admin:"settings","admin-approvals":"governance","admin-operations":"activity","admin-workspace":"organization","admin-users":"people","admin-recycle":"archive","admin-security":"governance",settings:"settings",
+ admin:"settings","admin-approvals":"governance","admin-operations":"activity","admin-ai":"automation","admin-workspace":"organization","admin-users":"people","admin-recycle":"archive","admin-security":"governance",settings:"settings",
 };
 export function destinationIcon(id?:string):UiIconName{return destinationIconNames[id??""]??"section";}
 export function workspaceLinkIcon(href:string):UiIconName{

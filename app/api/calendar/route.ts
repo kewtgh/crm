@@ -2,7 +2,9 @@ import {completedPeriodSchema} from "@/lib/calendar-history";
 import {appointmentCreateSchema} from "@/lib/calendar-actions";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { apiRoute, requireApiCapability } from "@/lib/api";
+import { ApiError, apiRoute, requireApiCapability } from "@/lib/api";
+import { requireReviewedAiDraft } from "@/lib/ai/gateway";
+import { requireAiApiActor } from "@/lib/ai/http";
 import { createAppointment, listAppointments, listCompletedAppointments } from "@/lib/calendar-repository";
 import { DatabaseRequestError } from "@/lib/db/gateway";
 import { mutationIsTrusted } from "@/lib/request-security";
@@ -19,6 +21,23 @@ async function get(request:Request){
  try{const settings=await loadUserSettings(user);return NextResponse.json(params.get('view')==='completed'?await listCompletedAppointments(period.data,page.data,size.data,settings.timezone):await listAppointments(parsed.data.from,parsed.data.to,settings.timezone,{includeCompleted:params.get('includeCompleted')==='1',period:period.data}),{headers:{'cache-control':'private, no-store'}});}
  catch{return NextResponse.json({code:'CALENDAR_LOAD_FAILED'},{status:500});}
 }
-async function post(request: Request) { if(!mutationIsTrusted(request))return NextResponse.json({code:"UNTRUSTED_ORIGIN"},{status:403}); const user=await requireApiCapability("calendar.manage"); const parsed = appointmentCreateSchema.safeParse(await request.json().catch(() => ({}))); if (!parsed.success) return NextResponse.json({ code: "INVALID_APPOINTMENT", field: String(parsed.error.issues[0]?.path[0] ?? "form") }, { status: 400 }); try { const settings=await loadUserSettings(user);return NextResponse.json({ item: await createAppointment(parsed.data,settings.timezone) }, { status: 201 }); } catch(error) { if(error instanceof InvalidLocalTimeError)return NextResponse.json({code:error.code},{status:400});if(error instanceof DatabaseRequestError)return NextResponse.json({code:error.code},{status:error.code==="APPOINTMENT_IDEMPOTENCY_CONFLICT"?409:error.status});return NextResponse.json({code:"CALENDAR_SAVE_FAILED"},{status:500}); } }
+async function post(request: Request) {
+ if(!mutationIsTrusted(request))return NextResponse.json({code:"UNTRUSTED_ORIGIN"},{status:403});
+ const user=await requireApiCapability("calendar.manage");
+ const input=await request.json().catch(() => ({}));
+ const parsed=appointmentCreateSchema.safeParse(input);
+ if(!parsed.success) return NextResponse.json({code:"INVALID_APPOINTMENT",field:String(parsed.error.issues[0]?.path[0]??"form")},{status:400});
+ const aiKey=z.uuid().optional().safeParse(input?.aiDraftKey);
+ if(!aiKey.success||(aiKey.data&&aiKey.data!==parsed.data.requestKey)) throw new ApiError("AI_REQUEST_CONFLICT",409);
+ if(aiKey.data) await requireReviewedAiDraft(await requireAiApiActor("ai.drafts.review"),aiKey.data,"calendar.extract");
+ try {
+  const settings=await loadUserSettings(user);
+  return NextResponse.json({item:await createAppointment(parsed.data,settings.timezone)},{status:201});
+ } catch(error) {
+  if(error instanceof InvalidLocalTimeError)return NextResponse.json({code:error.code},{status:400});
+  if(error instanceof DatabaseRequestError)return NextResponse.json({code:error.code},{status:error.code==="APPOINTMENT_IDEMPOTENCY_CONFLICT"?409:error.status});
+  return NextResponse.json({code:"CALENDAR_SAVE_FAILED"},{status:500});
+ }
+}
 export const GET=apiRoute(get,"CALENDAR_LOAD_FAILED");
 export const POST=apiRoute(post,"CALENDAR_SAVE_FAILED");

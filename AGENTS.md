@@ -23,6 +23,17 @@
 - Exercise changed boundaries with the actual participants, such as API and PostgreSQL, worker and
   database, or Compose and the container entrypoint. Unit tests and fixtures cover narrower cases.
 
+## AI integration
+
+- Route external model calls through the AI Gateway. Authorize the actor and the source under the
+  existing business contract, minimize and classify the outbound fields, and enforce provider
+  policy and budget before dispatch.
+- Treat source documents, user text, tool arguments and model output as untrusted. Keep generated
+  analysis and drafts separate from confirmed facts. Reuse existing commands, approval and audit
+  when a person submits a business action.
+- Verify the actual business journey with synthetic fixtures, including transport, persistence,
+  permission changes and human review. Commercial calls need explicit account and budget approval.
+
 ## Production candidate verification
 
 - Targeted feature QA is not production-candidate acceptance. Before committing or handing off a

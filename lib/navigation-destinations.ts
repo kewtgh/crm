@@ -58,6 +58,7 @@ export const navigationDestinations: readonly NavigationDestination[] = [
     ["admin", "nav.adminOverview", "/admin", "admin.access"],
     ["admin-approvals", "nav.approvals", "/admin/approvals", "admin.access"],
     ["admin-operations", "nav.operationsCenter", "/admin/operations", "admin.access"],
+    ["admin-ai", "aiPlatform.title", "/admin/ai", "ai.usage.view"],
     ["admin-workspace", "nav.workspaceSettings", "/admin/workspace", "admin.access"],
     ["admin-users", "nav.users", "/admin/users", "users.manage"],
     ["admin-recycle", "nav.recycleBin", "/admin/recycle-bin", "admin.access"],

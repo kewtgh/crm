@@ -20,6 +20,7 @@ import { useRemoteSearch } from "@/hooks/use-remote-search";
 import { TaskWorkspacePanel } from "@/components/task-workspace";
 import { useAppUser } from "./app-user-context";
 import type { TaskWorkspace } from "@/lib/task-workspace-repository";
+import { AiAssist } from "./ai-assist";
 
 type Duplicate = { nameZh: string; nameEn: string; reason: string };
 type RelatedResult = { value: string; labelZh: string; labelEn: string; type: "ORGANIZATION" | "CONTACT" | "USER" | "OPPORTUNITY" | "TASK" | "CONTRACT" | "QUOTE" | "PRODUCT" };
@@ -46,6 +47,7 @@ export function ModulePage({
   const { localDateTimeToIso } = useUserPreferences();
   const prefix = `modules.${config.key}`;
   const [drawer, setDrawer] = useState(false);
+  const [taskDraft, setTaskDraft] = useState<{ key: string; index: number; title: string; dueOn: string | null } | null>(null);
   const [savedViewsOpen, setSavedViewsOpen] = useState(false);
   const [duplicateChecked, setDuplicateChecked] = useState(false);
   const [duplicates, setDuplicates] = useState<Duplicate[]>([]);
@@ -78,6 +80,7 @@ export function ModulePage({
   };
   const close = () => {
     setDrawer(false);
+    setTaskDraft(null);
     setDuplicateChecked(false);
     setDuplicates([]);
     setError("");
@@ -131,6 +134,7 @@ export function ModulePage({
         contact: relatedLabel,
         dueAt: localDueAt ? localDateTimeToIso(localDueAt) : "",
         priority: String(data.get("priority") ?? "NORMAL"),
+        aiDraft: taskDraft ? { key: taskDraft.key, index: taskDraft.index } : undefined,
         relatedType,
         relatedId,
         ownerId: owner || undefined,
@@ -268,9 +272,14 @@ export function ModulePage({
       onClose={close}
     >
       <form onSubmit={submit} onChange={invalidateDuplicateCheck}>
-        <div className="form-grid two-column">
-          <label className="field"><span>{t("products.nameZh")}</span><input name="nameZh" maxLength={120}/></label>
-          <label className="field"><span>{t("products.nameEn")}</span><input name="nameEn" maxLength={160}/></label>
+        {resource === "tasks" && <AiAssist route="task.extract" disabled={saving || checking} onUse={(draft, index) => {
+          if (draft.route !== "task.extract" || index === undefined || !draft.output?.tasks[index]) return;
+          const { title, dueOn } = draft.output.tasks[index];
+          invalidateDuplicateCheck(); setTaskDraft({ key: draft.requestKey, index, title, dueOn });
+        }}/>}
+        <div className="form-grid two-column" key={taskDraft ? `${taskDraft.key}:${taskDraft.index}` : undefined}>
+          <label className="field"><span>{t("products.nameZh")}</span><input name="nameZh" maxLength={120} defaultValue={locale === "zh-CN" ? taskDraft?.title.slice(0,120) : undefined}/></label>
+          <label className="field"><span>{t("products.nameEn")}</span><input name="nameEn" maxLength={160} defaultValue={locale === "en" ? taskDraft?.title : undefined}/></label>
         <BilingualNameHint/></div>
         {resource === "schools" && <><div className="form-grid two-column"><label className="field"><span>{t("modules.city")}</span><input name="city" required maxLength={80}/></label><label className="field"><span>{t("business.field.organization_type")}</span><select name="organizationType" required defaultValue="SCHOOL">{["SCHOOL","PARTNER","OTHER"].map(value=><option key={value} value={value}>{t(`business.option.${value}`)}</option>)}</select></label></div><details className="ux-enrichment"><summary>{t("ux.record.enrich")}</summary>          <label className="field"><span>{t("customerOps.shortName")}</span><input name="shortName" maxLength={80}/></label>
 
@@ -305,6 +314,7 @@ export function ModulePage({
           <SearchableSelect label={t("modules.owner")} options={ownerOptions} value={owner} onChange={(value) => { setOwner(value); invalidateDuplicateCheck(); }} onSearch={(query) => searchRelated(query, "owner")}/>
           <div className="form-grid two-column">
             <label className="field"><span>{t("modules.dueAt")}</span><DateInput name="dueAt" type="datetime-local" required/></label>
+            {taskDraft?.dueOn&&<p className="field-help">{t("aiPlatform.unset")} · {taskDraft.dueOn}</p>}
             <label className="field"><span>{t("modules.priority")}</span><select name="priority" defaultValue="NORMAL" required><option value="LOW">{t("modules.priority.low")}</option><option value="NORMAL">{t("modules.priority.normal")}</option><option value="HIGH">{t("modules.priority.high")}</option><option value="URGENT">{t("modules.priority.urgent")}</option></select></label>
           </div>
         </>}

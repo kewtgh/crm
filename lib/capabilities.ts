@@ -51,6 +51,11 @@ export const CAPABILITIES = [
   "portal.manage",
   "portal.decide",
   "ai.review",
+  "ai.use",
+  "ai.drafts.review",
+  "ai.manage",
+  "ai.policies.manage",
+  "ai.usage.view",
   "exports.request",
   "workers.run",
 ] as const;
@@ -195,9 +200,13 @@ export const aal2Capabilities = new Set<Capability>([
   "portal.manage",
   "portal.decide",
   "workers.run",
+  "ai.manage",
+  "ai.policies.manage",
+  "ai.usage.view",
 ]);
 
 export function hasCapability(role: AppRole, capability: Capability) {
+  if (capability === "ai.use" || capability === "ai.drafts.review") return roleCapabilities[role].has("tasks.view");
   return roleCapabilities[role].has(capability);
 }
 

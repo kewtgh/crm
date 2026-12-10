@@ -114,7 +114,7 @@ export async function checkCrmDuplicate(resource: PersistentResource, input: { e
   return databaseJson<{ id: string; nameZh: string; nameEn: string; reason: string }[]>("/db/rpc/crm_duplicate_check", { method: "POST", body: JSON.stringify({ resource, candidate_email: input.email || null, candidate_phone: input.phone || null, candidate_name_zh: input.nameZh || null, candidate_name_en: input.nameEn || null }) });
 }
 
-export async function createCrmRecord(resource: PersistentResource, input: Record<string, unknown>,ownerId:string) {
+export async function createCrmRecord(resource: PersistentResource, input: Record<string, unknown>,ownerId:string, aiDraft?:{key:string;index:number}) {
   if(resource==="people"){
     const created=await databaseJson<Record<string,unknown>>("/db/rpc/create_customer_contact",{method:"POST",body:JSON.stringify({profile:{...input,ownerId:input.ownerId||ownerId}})});
     return toRow(resource,created);
@@ -126,7 +126,7 @@ export async function createCrmRecord(resource: PersistentResource, input: Recor
   }
   const requestedOwner=String(input.ownerId??ownerId);
   if(resource==="tasks"){
-    const created=await databaseJson<Record<string,unknown>>("/db/rpc/create_crm_task",{
+    const created=await databaseJson<Record<string,unknown>>(aiDraft ? "/db/rpc/create_crm_task_from_ai" : "/db/rpc/create_crm_task",{
       method:"POST",
       body:JSON.stringify({
         task_title_zh:input.nameZh,
@@ -137,6 +137,7 @@ export async function createCrmRecord(resource: PersistentResource, input: Recor
         task_priority:input.priority,
         task_due_at:input.dueAt,
         task_owner:requestedOwner,
+        ...(aiDraft ? { draft_key: aiDraft.key, draft_position: aiDraft.index } : {}),
       }),
     });
     return toRow(resource,created);

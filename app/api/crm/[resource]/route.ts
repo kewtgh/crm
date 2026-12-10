@@ -4,7 +4,9 @@ import { z } from "zod";
 import { checkCrmDuplicate, createCrmRecord, listCrmRows, type PersistentResource } from "@/lib/crm-repository";
 import { DatabaseRequestError } from "@/lib/db/gateway";
 import { mutationIsTrusted } from "@/lib/request-security";
-import { apiRoute, parsePagination, requireApiUser } from "@/lib/api";
+import { apiRoute, parsePagination, requireApiCapability, requireApiUser } from "@/lib/api";
+import { requireReviewedAiDraft } from "@/lib/ai/gateway";
+import { requireAiApiActor } from "@/lib/ai/http";
 
 const commercialFilters=z.object({city:z.string().trim().min(1).max(80).optional(),curriculum:z.string().trim().min(1).max(120).optional(),organizationType:z.enum(["SCHOOL","PARTNER","OTHER"]).optional(),organizationId:z.uuid().optional(),contactType:z.enum(["CONTACT","SCHOOL_STAFF","INSTITUTION_HEAD","PARENT","STUDENT","PAYER"]).optional(),commercialTier:z.enum(["S","A","B","C","D","UNKNOWN"]).optional(),keyContact:z.enum(["KEY","MISSING"]).optional(),ownerId:z.uuid().optional(),potentialMin:z.coerce.number().int().min(10).max(100).optional()});
 const resources = new Set<PersistentResource>(["schools", "people", "tasks"]);
@@ -46,6 +48,7 @@ const resourceSchemas={
     relatedType:z.enum(["ORGANIZATION","CONTACT"]),
     relatedId:z.string().uuid(),
     contact:z.string().trim().min(1).max(200),
+    aiDraft:z.strictObject({key:z.uuid(),index:z.number().int().min(0).max(5)}).optional(),
   }),
 } satisfies Record<PersistentResource,z.ZodType>;
 
@@ -76,6 +79,13 @@ async function post(request: Request, context: { params: Promise<{ resource: str
   const parsed = bilingualSchema(resourceSchemas[resource]).safeParse(await request.json().catch(() => ({})));
   if (!parsed.success) return NextResponse.json({ code: "INVALID_INPUT", field: String(parsed.error.issues[0]?.path[0] ?? "form") }, { status: 400 });
   const user=await requireApiUser();
+  const draft = resource === "tasks" && "aiDraft" in parsed.data ? parsed.data.aiDraft : undefined;
+  if (draft && parsed.data.operation === "create") {
+    await requireApiCapability("tasks.manage");
+    await requireReviewedAiDraft(await requireAiApiActor("ai.drafts.review"), draft.key, "task.extract", draft.index);
+    try { return NextResponse.json({ item: await createCrmRecord(resource, parsed.data, user.id, draft) }, { status: 201 }); }
+    catch (error) { return failure(error); }
+  }
   try {
     const duplicates = await checkCrmDuplicate(resource, parsed.data);
     if (parsed.data.operation === "check") return NextResponse.json({ duplicates });

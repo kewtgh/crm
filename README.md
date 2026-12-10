@@ -1,6 +1,10 @@
 # ewaya CRM
 
-Current release candidate: **v3.50.1**
+Current release candidate: **v3.51.0**
+
+## v3.51.0 — AI Platform Foundation
+
+Configure model access, routes and budgets in AI Management. Staff can prepare and review translations, rewrites, contact summaries, email drafts, tasks and appointments. Start with the [AI architecture](docs/AI_INTEGRATION_ARCHITECTURE.md) and [administrator guide](docs/AI_PLATFORM_ADMIN.md).
 
 The [CRM UI design system](docs/CRM_UI_DESIGN_SYSTEM.md) defines the shared workspace components, tokens, and responsive verification.
 

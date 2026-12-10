@@ -14,6 +14,7 @@ import {useRemoteSearch} from "@/hooks/use-remote-search";
 import {useCommunicationsWorkspace} from "@/hooks/use-communications-workspace";
 import {communicationDefaults,communicationPurposes,readCommunicationView,writeCommunicationView,type CommunicationResult,type CommunicationView} from "@/lib/communications-contract";
 import type {CommunicationInboxResult,CommunicationThreadRecord} from "@/lib/v220-repository";
+import {AiAssist} from "./ai-assist";
 
 const communicationFailureKeys=new Set(["PROVIDER_REJECTED","PROVIDER_UNAVAILABLE","PROVIDER_INVALID_RESPONSE","RECIPIENT_EMAIL_UNAVAILABLE","CONSENT_REVOKED","DELIVERY_CONFIGURATION_UNAVAILABLE","MAX_PROVIDER_ATTEMPTS","THREAD_CLOSED","LEASE_EXPIRED_BEFORE_PROVIDER_ATTEMPT","LEASE_EXPIRED_AFTER_PROVIDER_ATTEMPT","IDEMPOTENCY_WINDOW_EXPIRED"]);
 
@@ -32,8 +33,9 @@ export function CommunicationsInboxPage({initial,initialThread,initialView=commu
  const [open,setOpen]=useState(false),[contact,setContact]=useState(""),[subject,setSubject]=useState(""),[purpose,setPurpose]=useState<(typeof communicationPurposes)[number]>("SERVICE");
  const [contacts,setContacts]=useState<Array<{value:string;label:string;detail:string}>>([]),[formError,setFormError]=useState("");
  const [drafts,setDrafts]=useState<Record<string,string>>({}),[exitHref,setExitHref]=useState<string|null>(null);
+ const [newThreadBody,setNewThreadBody]=useState("");
  const runContacts=useRemoteSearch(),{thread,selectedId}=state;
- const dirty=Object.values(drafts).some(value=>Boolean(value.trim()))||open&&Boolean(contact||subject.trim());
+ const dirty=Object.values(drafts).some(value=>Boolean(value.trim()))||open&&Boolean(contact||subject.trim()||newThreadBody.trim());
  useEffect(()=>{
   if(!dirty&&!state.pending&&!state.uncertain)return;
   const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue="";};
@@ -57,7 +59,10 @@ export function CommunicationsInboxPage({initial,initialThread,initialView=commu
  },[canManage,locale,runContacts,t]);
  const applyResult=(result:CommunicationResult|null)=>{
   if(!result)return;
-  if(result.operation==="thread"){setOpen(false);setContact("");setSubject("");setPurpose("SERVICE");}
+  if(result.operation==="thread"){
+   if(newThreadBody) setDrafts(previous=>({...previous,[result.threadId]:newThreadBody}));
+   setOpen(false);setContact("");setSubject("");setPurpose("SERVICE");setNewThreadBody("");
+  }
   if(result.operation==="send"||result.operation==="inbound")setDrafts(previous=>({...previous,[result.threadId]:""}));
   navigate({thread:result.threadId});
  };
@@ -119,8 +124,12 @@ export function CommunicationsInboxPage({initial,initialThread,initialView=commu
   </section>
   {open&&canManage&&<AccessibleDrawer pending={state.pending||state.uncertain} title={t("communications.new")} description={t("communications.purposeHelp")} onClose={()=>setOpen(false)}>
    <form onSubmit={create}><fieldset disabled={state.pending||state.uncertain||state.refreshOnly}>
+    <AiAssist route="communication.draft" disabled={state.pending||state.uncertain} onUse={draft=>{
+     if(draft.route==="communication.draft"&&draft.output){setSubject(draft.output.subject);setNewThreadBody(draft.output.body);}
+    }}/>
     <SearchableSelect label={t("privacyRequests.contact")} required value={contact} options={contacts} onChange={setContact} onSearch={searchContacts}/>
     <label className="field"><span>{t("communications.subject")} <span className="required-indicator">*</span></span><input name="subject" required minLength={2} maxLength={200} value={subject} onChange={event=>setSubject(event.target.value)}/></label>
+    {newThreadBody&&<label className="field"><span>{t("communications.message")}</span><textarea rows={4} value={newThreadBody} onChange={event=>setNewThreadBody(event.target.value)}/></label>}
     <label className="field"><span>{t("communications.purpose")} <span className="required-indicator">*</span></span><select name="purpose" value={purpose} onChange={event=>setPurpose(event.target.value as typeof purpose)}>{communicationPurposes.map(value=><option key={value} value={value}>{t(`communications.purpose.${value.toLowerCase()}`)}</option>)}</select><small>{t("communications.purposeClassification")}</small></label>
    </fieldset>{(formError||state.error)&&<InlineMessage type={state.uncertain?"warning":"error"}>{state.uncertain?t("commsRecovery.uncertain"):formError||state.error}</InlineMessage>}
    <div className="drawer-actions"><button className="secondary-button" type="button" data-drawer-dismiss disabled={state.pending||state.uncertain}>{t("common.cancel")}</button>{state.uncertain?<button className="primary-button" type="button" disabled={state.pending} onClick={retryOriginal}>{t("commsRecovery.confirmOriginal")}</button>:<button className="primary-button" disabled={state.pending||state.refreshOnly}>{t(state.pending?"common.processing":"common.create")}</button>}</div></form>

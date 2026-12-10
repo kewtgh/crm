@@ -26,7 +26,7 @@ if(process.env.CI==="true"&&gitState!=="clean")throw new Error(`CI browser evide
 
 function envFile(){
   const values={};
-  if(process.env.QA_SCOPE==="student-progress")return values;
+  if(["student-progress","ai-platform"].includes(process.env.QA_SCOPE))return values;
   if(["privacy-calendar","personal-settings","global-discovery","approval-review","communications-recovery","recycle-recovery","student-lifecycle","task-completion","notification-integrity","quality-triage","calendar-exports","action-review","staff-lifecycle","personal-governance"].includes(process.env.QA_SCOPE))return values;
   const filename=path.resolve(".env.local");
   if(!fs.existsSync(filename))return values;
@@ -454,7 +454,8 @@ async function main(){
   const identities=[];
   const scenarios=new Map();
   try{
-    if(env.QA_SCOPE==="privacy-calendar"){await require("./qa-privacy-calendar.cjs")({browser,base,output,report});}
+    if(env.QA_SCOPE==="ai-platform"){await require("./qa-ai-platform.cjs")({browser,base,output,report,createIdentity});}
+    else if(env.QA_SCOPE==="privacy-calendar"){await require("./qa-privacy-calendar.cjs")({browser,base,output,report});}
     else if(env.QA_SCOPE==="personal-settings"){await require("./qa-personal-settings.cjs")({browser,base,output,report});}
     else if(env.QA_SCOPE==="global-discovery"){await require("./qa-global-discovery.cjs")({browser,base,output,report});}
     else if(env.QA_SCOPE==="approval-review"){await require("./qa-approval-review.cjs")({browser,base,output,report});}

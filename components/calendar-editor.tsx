@@ -14,16 +14,19 @@ import {appointmentCreateSchema,type AppointmentCreate,type CalendarRelation} fr
 import {calendarReminders,reminderKeys} from "@/lib/calendar-workspace";
 import {CHANNEL_OPTIONS} from "@/lib/structured-inputs";
 import type {CalendarRecord} from "@/lib/calendar-repository";
+import type {AiDraft} from "@/lib/ai/contracts";
+import {AiAssist} from "./ai-assist";
 
 export function CalendarEditor({date,persistent,onClose,onSaved,onWriting,onSettled}:{date:string;persistent:boolean;onClose:()=>void;onSaved:(item:CalendarRecord)=>void;onWriting:()=>void;onSettled:()=>void}) {
  const {t,locale}=useI18n(),attempt=useRef(createReceiptAttempt()),busy=useRef(false);
+ const [aiDraft,setAiDraft]=useState<Extract<AiDraft,{route:"calendar.extract"}>|null>(null);
  const [pending,setPending]=useState(false),[uncertain,setUncertain]=useState(false),[error,setError]=useState("");
  const [relations,setRelations]=useState<CalendarRelation[]>([]);
  const submit=async(event:React.FormEvent<HTMLFormElement>)=>{
   event.preventDefault();if(busy.current)return;
   const form=new FormData(event.currentTarget);
   const input={title:String(form.get("title")??""),locale,date:String(form.get("date")??""),time:String(form.get("time")??""),type:String(form.get("type")??""),channel:String(form.get("channel")??""),
-   relations:relations.map(({type,id})=>({type,id})),reminder:Number(form.get("reminder")),attendees:String(form.get("attendees")??"").split(/[,;\n]/).map(value=>value.trim()).filter(Boolean).map(email=>({email,consentConfirmed:form.get("attendeeConsent")==="on"}))};
+   relations:relations.map(({type,id})=>({type,id})),reminder:Number(form.get("reminder")),attendees:String(form.get("attendees")??"").split(/[,;\n]/).map(value=>value.trim()).filter(Boolean).map(email=>({email,consentConfirmed:form.get("attendeeConsent")==="on"})),aiDraftKey:aiDraft?.requestKey};
   // An unresolved attempt owns its original bytes, independent of form and locale changes.
   const body=attempt.current.prepare(input),parsed=appointmentCreateSchema.safeParse(JSON.parse(body));
   if(!parsed.success){attempt.current.clear();setError(t("calendarRecovery.invalid"));return;}
@@ -41,15 +44,20 @@ export function CalendarEditor({date,persistent,onClose,onSaved,onWriting,onSett
  };
  return <AccessibleDrawer pending={pending||uncertain} title={t("calendar.new")} eyebrow={t("eyebrow.newAppointment")} description={t("calendar.formHelp")} onClose={()=>{if(!busy.current&&!uncertain)onClose();}}>
   <form onSubmit={submit}>
+   {persistent&&<AiAssist route="calendar.extract" disabled={pending||uncertain} onUse={draft=>{
+    if(draft.route!=="calendar.extract"||!draft.output)return;
+    attempt.current=createReceiptAttempt(()=>draft.requestKey);
+    setAiDraft(draft);
+   }}/>}
    <fieldset className="calendar-editor-fields" disabled={pending||uncertain}>
-    <label className="field"><span>{t("calendar.subject")}</span><input name="title" required maxLength={160} placeholder={t("calendar.subjectPlaceholder")}/></label>
-    <div className="form-grid two-column"><label className="field"><span>{t("calendar.date")}</span><DateInput name="date" type="date" defaultValue={date} required/></label><label className="field"><span>{t("calendar.time")}</span><DateInput name="time" type="time" defaultValue="10:00" required/></label></div>
+    <label className="field"><span>{t("calendar.subject")}</span><input key={aiDraft?.requestKey} name="title" required maxLength={160} placeholder={t("calendar.subjectPlaceholder")} defaultValue={aiDraft?.output?.title}/></label>
+    <div className="form-grid two-column" key={aiDraft?.requestKey}><label className="field"><span>{t("calendar.date")}</span><DateInput name="date" type="date" defaultValue={aiDraft ? aiDraft.output?.date??"" : date} required/></label><label className="field"><span>{t("calendar.time")}</span><DateInput name="time" type="time" defaultValue={aiDraft ? aiDraft.output?.time??"" : "10:00"} required/></label></div>
     <div className="form-grid two-column"><label className="field"><span>{t("calendar.type")}</span><select name="type" defaultValue="meeting"><option value="meeting">{t("calendar.meeting")}</option><option value="consultation">{t("calendar.consultation")}</option><option value="followup">{t("calendar.followup")}</option><option value="deadline">{t("calendar.deadline")}</option></select></label><label className="field"><span>{t("calendar.channel")}</span><OptionInput name="channel" maxLength={80} defaultValue="Teams" options={CHANNEL_OPTIONS}/></label></div>
     <CalendarRelationPicker value={relations} onChange={setRelations} disabled={!persistent||pending||uncertain}/>
     <p className="field-help">{t("calendarInvite.help")}</p>
     <label className="field"><span>{t("calendar.attendees")}</span><textarea name="attendees" rows={3} maxLength={5000} placeholder={t("calendar.attendeesPlaceholder")}/></label>
     <label className="check-row"><input name="attendeeConsent" type="checkbox"/><span>{t("calendar.attendeeConsent")}</span></label>
-    <label className="field"><span>{t("calendar.remindAt")}</span><select name="reminder" defaultValue="1440">{calendarReminders.map(value=><option value={value} key={value}>{t(reminderKeys[value])}</option>)}</select></label>
+    <label className="field"><span>{t("calendar.remindAt")}</span><select key={aiDraft?.requestKey} name="reminder" defaultValue={aiDraft ? String(aiDraft.output?.reminder??0) : "1440"}>{calendarReminders.map(value=><option value={value} key={value}>{t(reminderKeys[value])}</option>)}</select></label>
    </fieldset>
    <div className="appointment-hints"><span><Users size={16}/>{t("calendar.deliveryHelp")}</span><span><MapPin size={16}/>{t("calendar.locationHelp")}</span></div>
    {error&&<InlineMessage type="error">{error}</InlineMessage>}
