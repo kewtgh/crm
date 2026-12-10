@@ -1,6 +1,10 @@
 # ewaya CRM
 
-Current release candidate: **v3.51.1**
+Current release candidate: **v3.51.2**
+
+## v3.51.2 — AI workspace and recommended prompts
+
+AI workspaces use the shared CRM theme. New routes start with a reviewable CRM prompt template and bounded defaults. Administrators can adapt templates into published workspace prompt versions.
 
 ## v3.51.1 — Development task closeout
 

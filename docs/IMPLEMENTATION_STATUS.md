@@ -1,4 +1,8 @@
-# Implementation status — v3.51.1 release candidate
+# Implementation status — v3.51.2 release candidate
+
+## v3.51.2 — AI workspace and recommended prompts
+
+AI management uses the shared keyboard-accessible tabs and CRM theme. The six supported routes have built-in guidance templates. New route forms select the versioned template and bounded limits. Existing route selections and authorization gates retain their current semantics. [AI administration](AI_PLATFORM_ADMIN.md)
 
 ## v3.51.1 — Development task closeout
 

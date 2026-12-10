@@ -7,7 +7,9 @@ import { ApiClientError, apiFetch } from "@/lib/api-client";
 import { isDefinitiveMutationFailure } from "@/lib/mutation-outcome";
 import type { AiDecision, AiDraft, AiRouteKey } from "@/lib/ai/contracts";
 import { aiIntegrationEn } from "@/lib/i18n/locales/ai-integration";
-import { InlineMessage } from "./ui";
+import { InlineMessage, StatusBadge } from "./ui";
+import { SectionHeader } from "./responsive-detail-layout";
+import { EmptyState } from "./data-state";
 import { useCapability } from "./app-user-context";
 import { useI18n } from "./i18n-provider";
 import { useUserPreferences } from "./user-preferences-context";
@@ -120,7 +122,7 @@ function AiReview({ draft, onUpdate, onUse, disabled }: { draft: AiDraft; onUpda
     {draft.costUnknown && <InlineMessage type="warning">{t("aiPlatform.unknownCost")}</InlineMessage>}
     {draft.output && (editing ? <DraftEdit draft={editing} onChange={setEditing} disabled={busy || Boolean(retry)}/> : <DraftPreview draft={draft} onUse={disabled ? undefined : onUse}/>)}
     {error && <InlineMessage type="error">{error}</InlineMessage>}
-    {draft.output && canReview && !draft.decision && <div className="ai-actions">
+    {draft.output && canReview && !draft.decision && <div className="ai-platform-actions">
       {retry ? <button type="button" disabled={busy || disabled} className="secondary-button" onClick={() => void decide(retry.decision)}>{t("business.retrySame")}</button> : editing ? <>
         <button type="button" className="primary-button" disabled={busy || disabled} onClick={() => void decide("EDITED")}>{t("aiPlatform.saveReview")}</button>
         <button type="button" className="secondary-button" disabled={busy || disabled} onClick={() => setEditing(null)}>{t("common.cancel")}</button>
@@ -130,7 +132,7 @@ function AiReview({ draft, onUpdate, onUse, disabled }: { draft: AiDraft; onUpda
         <button type="button" className="secondary-button" disabled={busy || disabled} onClick={() => void decide("REJECTED")}>{t("aiPlatform.reject")}</button>
       </>}
     </div>}
-    {draft.output && draft.decision && draft.decision !== "REJECTED" && !disabled && <div className="ai-actions">
+    {draft.output && draft.decision && draft.decision !== "REJECTED" && !disabled && <div className="ai-platform-actions">
       {textResult && <button type="button" className="secondary-button" onClick={() => void copy(textResult)}>{t("aiPlatform.copy")}</button>}
       {onUse && draft.route !== "task.extract" && <button type="button" className="secondary-button" onClick={() => onUse(draft)}>{t("aiPlatform.use")}</button>}
     </div>}
@@ -201,9 +203,9 @@ export function AiAssist({ route, contactId, available, onUse, disabled, initial
           disabled={busy || uncertain || disabled} onChange={(event) => { setText(event.target.value); setSanitized(false); }}/><small>{t("aiPlatform.privateText")}</small></label>
         <label className="check-row"><input type="checkbox" checked={sanitized} disabled={busy || uncertain || disabled} onChange={(event) => setSanitized(event.target.checked)}/><span>{t("aiPlatform.confirmSanitized")}</span></label>
       </>}
-      {(route === "text.translate" || route === "text.rewrite") && <label className="field"><span>{t("settings.language")}</span><select value={language} disabled={busy || uncertain || disabled} onChange={(event) => setLanguage(event.target.value)}><option value="en">English</option><option value="zh">简体中文</option></select></label>}
-      <div className="ai-actions">
-        <button className="secondary-button" type="button" disabled={!canGenerate || busy || uncertain || disabled || draft?.costUnknown || pendingDraft(draft)} onClick={() => void generate()}>{t(draft ? "aiPlatform.regenerate" : "aiPlatform.generate")}</button>
+      {(route === "text.translate" || route === "text.rewrite") && <label className="field ai-output-language"><span>{t("aiPlatform.outputLanguage")}</span><select value={language} disabled={busy || uncertain || disabled} onChange={(event) => setLanguage(event.target.value)}><option value="en">English</option><option value="zh">简体中文</option></select></label>}
+      <div className="ai-platform-actions">
+        <button className={draft ? "secondary-button" : "primary-button"} type="button" disabled={!canGenerate || busy || uncertain || disabled || draft?.costUnknown || pendingDraft(draft)} onClick={() => void generate()}>{t(draft ? "aiPlatform.regenerate" : "aiPlatform.generate")}</button>
         {activeKey && (busy || uncertain || pendingDraft(draft)) && <button className="secondary-button" type="button" disabled={checking} onClick={() => void status(true)}>{t("aiPlatform.cancel")}</button>}
         {uncertain && <button className="secondary-button" type="button" disabled={checking} onClick={() => void status(false)}>{t("aiPlatform.checkResult")}</button>}
       </div>
@@ -229,17 +231,22 @@ export function AiWorkCenter({ available, initialDrafts }: { available: AiRouteK
     catch (problem) { setError(aiErrorText(problem, t, "aiPlatform.loadFailed")); }
     finally { setChecking(false); }
   }
-  return <section className="surface ai-work-center">
-    <h2>{t("aiPlatform.assist")}</h2>
-    {!available.length && <p>{t("aiPlatform.unavailable")}</p>}
-    {(["text.translate", "text.rewrite"] as const).map((route) => <AiAssist key={route} route={route} available={available.includes(route)}/>)}
-    <div className="ai-actions"><h3>{t("aiPlatform.history")}</h3><button type="button" className="secondary-button" disabled={checking} onClick={() => void refresh()}>{t("calendarRecovery.refresh")}</button></div>
+  const textRoutes = (["text.translate", "text.rewrite"] as const).filter((route) => available.includes(route));
+  return <div className="ai-workspace">
+    <section className="surface ai-work-center">
+      <SectionHeader title={t("aiPlatform.assist")} icon={<Sparkles size={18}/>}/>
+      {textRoutes.length ? textRoutes.map((route) => <AiAssist key={route} route={route} available/>) : <EmptyState messageKey="aiPlatform.unavailable"/>}
+    </section>
+    <section className="surface ai-work-center">
+    <SectionHeader title={t("aiPlatform.history")} action={<button type="button" className="secondary-button" disabled={checking} onClick={() => void refresh()}>{t("calendarRecovery.refresh")}</button>}/>
     {error && <InlineMessage type="error">{error}</InlineMessage>}
     {drafts.length ? <ul className="ai-history">{drafts.map((item) => <li key={item.requestKey}>
       <button type="button" className="secondary-button" aria-pressed={selected === item.requestKey} onClick={() => setSelected(item.requestKey)}>
-        {t(`aiPlatform.${item.route}`)} · {t(`aiPlatform.status.${item.decision ?? item.state}`)} · {formatDate(item.createdAt, { includeTime: true })}
+        <span><strong>{t(`aiPlatform.${item.route}`)}</strong><small>{formatDate(item.createdAt, { includeTime: true })}</small></span>
+        <StatusBadge tone={item.decision === "ACCEPTED" || item.decision === "EDITED" ? "green" : "gray"}>{t(`aiPlatform.status.${item.decision ?? item.state}`)}</StatusBadge>
       </button>
-    </li>)}</ul> : <p>{t("aiPlatform.emptyHistory")}</p>}
+    </li>)}</ul> : <EmptyState messageKey="aiPlatform.emptyHistory"/>}
     {draft && <AiReview key={draft.requestKey} draft={draft} onUpdate={(current) => setDrafts((items) => items.map((item) => item.requestKey === current.requestKey ? current : item))}/>}
-  </section>;
+    </section>
+  </div>;
 }

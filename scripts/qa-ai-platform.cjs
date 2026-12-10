@@ -29,7 +29,7 @@ async function fixture() {
     for await (const chunk of req) chunks.push(chunk);
     const value = JSON.parse(Buffer.concat(chunks).toString());
     const input = JSON.parse(value.messages[1].content);
-    hits.push(input);
+    hits.push({ ...input, system: value.messages[0].content });
     const text = typeof input.data === "string" ? input.data : "";
     if (text.includes("interrupt")) { req.socket.destroy(); return; }
     if (text.includes("held")) await new Promise((resolve) => setTimeout(resolve, 650));
@@ -103,7 +103,61 @@ module.exports = async function qaAiPlatform({ browser, base, output, report, cr
     } });
     const routes = ["text.translate", "text.rewrite", "contact.summary", "communication.draft", "task.extract", "calendar.extract"];
     await command({ kind: "prompt", route: routes[0], version: 0, guidance: "Preserve the level of formality." });
-    for (const route of routes) await command({ kind: "route", route, version: 0, settings: {
+    const adminPage = await a.context.newPage();
+    adminPage.on("pageerror", (error) => report.errors.push({ kind: "pageerror", message: error.message }));
+    await adminPage.goto(`${base}/admin/ai`);
+    await adminPage.locator(".ai-management h1").waitFor();
+    const tabs = adminPage.getByRole("tab");
+    await tabs.nth(3).click();
+    await tabs.nth(3).press("ArrowRight");
+    assert.equal(await tabs.nth(4).getAttribute("aria-selected"), "true");
+    assert.equal(await tabs.nth(4).evaluate((element) => element === document.activeElement), true);
+    await adminPage.setViewportSize({ width: 390, height: 900 });
+    const prompt = adminPage.getByRole("tabpanel").locator("details.ai-config-section").nth(1);
+    await prompt.locator(":scope > summary").click();
+    await prompt.locator(".ai-template summary").click();
+    const template = await prompt.locator(".ai-template p").innerText();
+    const guidance = prompt.locator('textarea[name="guidance"]');
+    assert.equal(await guidance.inputValue(), template);
+    await guidance.fill("Fictional draft text");
+    await prompt.getByRole("button", { name: /^(Use recommended text|填入推荐内容)$/ }).click();
+    assert.equal(await guidance.inputValue(), template);
+    const publishButton = prompt.locator('button[type="submit"]');
+    const control = await publishButton.evaluate((button) => {
+      const token = document.createElement("span");
+      token.style.color = "var(--brand)";
+      button.parentElement.append(token);
+      const themed = getComputedStyle(token).color === getComputedStyle(button).backgroundColor;
+      token.remove();
+      return { themed, height: button.getBoundingClientRect().height };
+    });
+    assert.ok(control.themed && control.height >= 44, JSON.stringify(control));
+    await adminPage.screenshot({ path: join(output, "ai-admin-prompts-mobile.png") });
+    assert.equal(await adminPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false);
+    const published = adminPage.waitForResponse((response) => new URL(response.url()).pathname === management && response.request().method() === "POST");
+    await publishButton.click();
+    assert.equal((await published).ok(), true);
+    await prompt.getByText(/(?:Latest workspace prompt|最新工作区提示词).*v1/).waitFor();
+    const savedPrompt = (await a.json("GET", management)).prompts.find(({ route_key }) => route_key === "text.rewrite");
+    assert.equal(savedPrompt.guidance, template);
+    if (await adminPage.locator("html").getAttribute("lang") !== "en") await adminPage.locator("button.locale-switcher").click();
+    await adminPage.getByRole("tab", { name: "Routes", exact: true }).waitFor();
+    await adminPage.getByRole("tab", { name: "Routes", exact: true }).click();
+    const rewrite = adminPage.getByRole("tabpanel").locator("details.ai-config-section").nth(1);
+    await rewrite.locator(":scope > summary").click();
+    assert.equal(await rewrite.locator('select[name="promptVersion"]').inputValue(), "crm-v1");
+    assert.equal(await rewrite.locator('select[name="primaryModel"]').inputValue(), "");
+    assert.equal(await rewrite.locator('input[name="enabled"]').isChecked(), false);
+    await rewrite.locator('select[name="primaryModel"]').selectOption(modelId);
+    await rewrite.locator('input[name="enabled"]').check();
+    await rewrite.locator('input[name="maxCostMicros"]').fill("0.1");
+    const routeSaved = adminPage.waitForResponse((response) => new URL(response.url()).pathname === management && response.request().method() === "POST");
+    await rewrite.locator('button[type="submit"]').click();
+    assert.equal((await routeSaved).ok(), true);
+    const rewriteSettings = (await a.json("GET", management)).routes.find(({ route_key }) => route_key === "text.rewrite").settings;
+    assert.equal(rewriteSettings.builtInPrompt, "crm-v1");
+    assert.equal(rewriteSettings.promptVersion, 0);
+    for (const route of routes.filter((key) => key !== "text.rewrite")) await command({ kind: "route", route, version: 0, settings: {
       enabled: true, primaryModel: modelId, fallbackModels: [], promptVersion: route === routes[0] ? 1 : 0,
       dataClass: "INTERNAL", maxInputBytes: 8000, maxOutputTokens: 600, maxAttempts: 1, timeoutSeconds: 3, maxCostMicros: 100_000, temperature: null,
     } });
@@ -118,6 +172,7 @@ module.exports = async function qaAiPlatform({ browser, base, output, report, cr
     const original = input("text.rewrite");
     const text = (await s.json("POST", api, original)).draft;
     assert.equal(text.output?.text, "Fictional reviewed text", text.failure);
+    assert.ok(hits.at(-1).system.includes(template));
     const calls = hits.length;
     assert.equal((await s.json("POST", api, original)).draft.requestKey, text.requestKey);
     assert.equal(hits.length, calls);
@@ -167,11 +222,10 @@ module.exports = async function qaAiPlatform({ browser, base, output, report, cr
     assert.equal((await db.query("select state from public.ai_provider_attempts where run_id=(select id from public.ai_platform_runs where request_key=$1)", [cut.requestKey])).rows[0].state, "UNKNOWN");
     console.log("PASS actual AI Web, local HTTPS Provider, PostgreSQL and Worker journeys");
 
-    const adminPage = await a.context.newPage();
-    adminPage.on("pageerror", (error) => report.errors.push({ kind: "pageerror", message: error.message }));
+    await adminPage.setViewportSize({ width: 1440, height: 900 });
     await adminPage.goto(`${base}/admin/ai`);
     await adminPage.locator(".ai-management h1").waitFor();
-    await adminPage.locator(".ai-section-tabs button").nth(6).click();
+    await adminPage.getByRole("tab").nth(6).click();
     await adminPage.locator(".ai-table tbody tr").first().waitFor();
     assert.equal(await adminPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false);
     await adminPage.screenshot({ path: join(output, "ai-admin-activity.png") });
@@ -184,7 +238,7 @@ module.exports = async function qaAiPlatform({ browser, base, output, report, cr
     await staffPage.keyboard.press("Enter");
     await translate.locator("textarea").fill("Fictional notice for browser QA");
     await translate.locator('input[type="checkbox"]').check();
-    await translate.locator(".ai-actions button").first().click();
+    await translate.locator(".ai-platform-actions button").first().click();
     await translate.getByText("Fictional reviewed text", { exact: true }).waitFor();
     await translate.locator(".ai-draft-result .primary-button").click();
     await translate.getByText(/^(Accepted|已接受)$/).waitFor();
@@ -195,6 +249,7 @@ module.exports = async function qaAiPlatform({ browser, base, output, report, cr
     await staffPage.getByRole("heading", { name: "AI Assist", exact: true }).waitFor();
     assert.equal(await staffPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false);
     report.pages.push({ label: "ai-admin-activity", route: "/admin/ai", checks: ["AAL2 administration", "provider activity"] },
+      { label: "ai-admin-prompts-mobile", route: "/admin/ai", checks: ["keyboard tab focus", "390px no overflow", "shared brand and 44px publish control", "published template readback", "persisted route default reached TLS provider"] },
       { label: "ai-translate-mobile", route: "/ai", checks: ["keyboard expansion", "provider response", "persisted human review", "390px no overflow", "English locale switch"] });
   } finally {
     await Promise.all(contexts.map((entry) => entry.close()));

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Capability } from "../capabilities";
 import { calendarReminders } from "../calendar-workspace";
+import { recommendedPromptEdition } from "./defaults";
 
 export const aiRouteKeys = [
   "text.translate", "text.rewrite", "contact.summary", "communication.draft", "task.extract", "calendar.extract",
@@ -93,10 +94,12 @@ export type AiRateCard = ModelSettings["rateCard"];
 
 export const routeSettings = z.strictObject({
   enabled: z.boolean(), primaryModel: z.uuid(), fallbackModels: z.array(z.uuid()).max(2),
-  promptVersion: z.number().int().min(0), dataClass: z.enum(dataClasses), maxInputBytes: z.number().int().min(500).max(12_000),
+  promptVersion: z.number().int().min(0), builtInPrompt: z.literal(recommendedPromptEdition).optional(),
+  dataClass: z.enum(dataClasses), maxInputBytes: z.number().int().min(500).max(12_000),
   maxOutputTokens: z.number().int().min(64).max(2048), maxAttempts: z.number().int().min(1).max(3),
   timeoutSeconds: seconds, maxCostMicros: usdMicros, temperature: z.number().min(0).max(1).nullable(),
-}).refine(({ primaryModel, fallbackModels }) => new Set([primaryModel, ...fallbackModels]).size === 1 + fallbackModels.length);
+}).refine(({ primaryModel, fallbackModels }) => new Set([primaryModel, ...fallbackModels]).size === 1 + fallbackModels.length)
+  .refine(({ promptVersion, builtInPrompt }) => !builtInPrompt || promptVersion === 0, { path: ["promptVersion"] });
 export type RouteSettings = z.infer<typeof routeSettings>;
 
 export const policySettings = z.strictObject({
