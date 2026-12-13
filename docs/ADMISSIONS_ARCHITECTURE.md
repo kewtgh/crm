@@ -88,8 +88,11 @@ images, financial credentials and full forms belong outside this metadata.
 
 Owner is independent of Application/Enrollment/Sales owner. Read access requires
 Enrollment access, optional Application visibility and existing owner/team scope.
-Writes reuse the six existing education.manage roles and assignment checks,
-Enrollment edit context and optional Application read access. There is no new role.
+Writes require `education.manage`, assignment checks, editable Enrollment and optional Application read access.
+Migration 163 applies the existing `staff_role_table_access('admission_milestones',true)`
+guard in both the save command and the record policy. This includes authorized operations
+and academic staff. A readable student alone is insufficient. Finance and read-only
+customer success roles cannot write milestones.
 `save_admission_milestone` combines strict revision, actor/payload-bound retry receipt,
 initial/real status history and audit in one transaction. Ordinary edits do not
 fabricate status transitions. Audit contains references/status/type/revision, not

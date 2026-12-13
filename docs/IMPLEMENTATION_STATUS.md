@@ -1,4 +1,8 @@
-# Implementation status — v3.58.0 release candidate
+# Implementation status — v3.59.0 release candidate
+
+## v3.59.0 — Phase 8 product acceptance
+
+The [acceptance matrix](V4_PRODUCT_ACCEPTANCE.md) separates continuous family operations, independent negative branches, synthetic capacity measurements and upgrade checks. Use `QA_PHASE=product-acceptance` with the documented isolated setup. Commercial links, enrollment, management and current Revenue contracts run in the full application gate. Production capacity, third-party quality and an actual production upgrade need separate evidence.
 
 ## v3.58.0 — Business integration
 

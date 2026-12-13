@@ -81,9 +81,73 @@ module.exports=async function studentAi({browser,base,output,report,createIdenti
     assert.equal(permit.version,1);
     assert.equal(permit.settings.routes.length,6);
     await capture("admin-approval");
+    const {analyze,focus,visa}=await analyzeJourney({s,student,currentPage:()=>page,navigate,mutate,drawer,capture,api,client,owner,json,context});
+    await client.query("update public.user_preferences set locale='zh-CN' where user_id=$1",[owner.id]);
+    const mobile=await browserFor(browser,base,owner,"zh-CN");
+    contexts.push(mobile.context);
+    page=await mobile.context.newPage();
+    page.setDefaultTimeout(6500);
+    await page.setViewportSize({width:390,height:844});
+    await navigate(focus+"&view=academic");
+    const academic=await analyze("student.progress.review");
+    await academic.root.getByText("建议行动",{exact:true}).first().waitFor();
+    await capture("academic-mobile","zh-CN");
+    const rejected=await mutate(academic.root.locator(".ai-draft-result > .ai-platform-actions button").last(),api,"PATCH");
+    assert.equal(rejected.draft.decision,"REJECTED");
+    assert.equal((await json("GET",api+"?requestKey="+academic.draft.requestKey)).drafts[0].output,null);
+    await send({kind:"permission",studentId:student,providerId:provider,providerVersion:1,version:1,settings:{...settings.grant,enabled:false}});
+    assert.equal((await json("GET",api+"?requestKey="+visa.draft.requestKey)).drafts[0].output,null);
+    await page.reload();
+    await page.getByText(/暂无获准的 AI 分析/).first().waitFor();
+    console.log("PASS approval, six HTTPS routes, 360, goal evidence, edited task and readback, action center, mobile feedback and revocation");
+  }catch(error){
+    if(page)await page.screenshot({path:path.join(output,"student-ai-debug.png"),animations:"disabled"}).catch(()=>{});
+    await client.query("rollback");
+    throw error;
+  } finally {
+    fixture.close();
+    await Promise.all(contexts.map(context => context.close()));
+    try {
+      await client.query("begin");
+      await client.query("delete from public.record_collaborators where workspace_id=$1 and granted_by=any($2::uuid[])", [workspace, accounts]);
+      if(provider){
+        await client.query("delete from public.ai_platform_runs where workspace_id=$1 and actor_id=any($2::uuid[])",[workspace,accounts]);
+        await client.query("delete from public.ai_routes where workspace_id=$1 and settings->>'primaryModel'=$2",[workspace,model]);
+        await client.query("delete from public.ai_model_registry where workspace_id=$1 and id=$2",[workspace,model]);
+        await client.query("delete from public.ai_providers where workspace_id=$1 and id=$2",[workspace,provider]);
+        await client.query("delete from public.ai_platform_policies where workspace_id=$1 and version=1",[workspace]);
+      }
+      if (student) {
+        await client.query("delete from public.students where workspace_id=$1 and id=$2", [workspace, student]);
+        await client.query("delete from public.contacts where workspace_id=$1 and id=$2", [workspace, contact]);
+      }
+      await client.query("delete from public.crm_tasks where created_by=any($1::uuid[])",[accounts]);
+      if (program) {
+        await client.query("delete from public.student_transfer_policies where product_id=$1",[program.product]);
+        await client.query("delete from public.product_cohorts where workspace_id=$1 and product_id=$2", [workspace, program.product]);
+        await client.query("delete from public.products where workspace_id=$1 and id=$2", [workspace, program.product]);
+        await client.query("delete from public.organizations where workspace_id=$1 and id=any($2::uuid[])", [workspace, [program.origin, program.target]]);
+      }
+      await client.query("delete from public.automation_events where workspace_id=$1 and actor_id=any($2::uuid[])", [workspace, accounts]);
+      await client.query("delete from public.mutation_receipts where workspace_id=$1 and created_by=any($2::uuid[])", [workspace, accounts]);
+      await client.query("update public.audit_events set actor_id=null where workspace_id=$1 and actor_id=any($2::uuid[])", [workspace, accounts]);
+      const removed = await client.query("delete from app_auth.accounts where id=any($1::uuid[])", [accounts]);
+      assert.equal(removed.rowCount, accounts.length);
+      await client.query("commit");
+      report.identity.cleaned += removed.rowCount;
+    } catch (error) {
+      await client.query("rollback");
+      report.errors.push({ kind: "cleanup", message: String(error.message).slice(0, 260) });
+    } finally { await client.end(); }
+  }
+};
+
+
+async function analyzeJourney({s,student,currentPage,navigate,mutate,drawer,capture,api,client,owner,json,context}){
+    const page=currentPage();
     const focus="/students?focus="+student;
     const generated=new Set();
-    const analyze=async(key,scope=page,lazy=false)=>{
+    const analyze=async(key,scope=currentPage(),lazy=false)=>{
       if(lazy)await scope.locator("details.student-ai-tools > summary").first().click();
       const root=scope.locator('[data-ai-route="'+key+'"]').first();
       await root.locator(":scope > summary").click();
@@ -157,62 +221,6 @@ module.exports=async function studentAi({browser,base,output,report,createIdenti
     const row=page.locator('[data-action*="/TRANSFER/"]').first();
     await analyze("student.transfer.plan",row,true);
     assert.equal(generated.size,6);
-    await client.query("update public.user_preferences set locale='zh-CN' where user_id=$1",[owner.id]);
-    const mobile=await browserFor(browser,base,owner,"zh-CN");
-    contexts.push(mobile.context);
-    page=await mobile.context.newPage();
-    page.setDefaultTimeout(6500);
-    await page.setViewportSize({width:390,height:844});
-    await navigate(focus+"&view=academic");
-    const academic=await analyze("student.progress.review");
-    await academic.root.getByText("建议行动",{exact:true}).first().waitFor();
-    await capture("academic-mobile","zh-CN");
-    const rejected=await mutate(academic.root.locator(".ai-draft-result > .ai-platform-actions button").last(),api,"PATCH");
-    assert.equal(rejected.draft.decision,"REJECTED");
-    assert.equal((await json("GET",api+"?requestKey="+academic.draft.requestKey)).drafts[0].output,null);
-    await send({kind:"permission",studentId:student,providerId:provider,providerVersion:1,version:1,settings:{...settings.grant,enabled:false}});
-    assert.equal((await json("GET",api+"?requestKey="+visa.draft.requestKey)).drafts[0].output,null);
-    await page.reload();
-    await page.getByText(/暂无获准的 AI 分析/).first().waitFor();
-    console.log("PASS approval, six HTTPS routes, 360, goal evidence, edited task and readback, action center, mobile feedback and revocation");
-  }catch(error){
-    if(page)await page.screenshot({path:path.join(output,"student-ai-debug.png"),animations:"disabled"}).catch(()=>{});
-    await client.query("rollback");
-    throw error;
-  } finally {
-    fixture.close();
-    await Promise.all(contexts.map(context => context.close()));
-    try {
-      await client.query("begin");
-      await client.query("delete from public.record_collaborators where workspace_id=$1 and granted_by=any($2::uuid[])", [workspace, accounts]);
-      if(provider){
-        await client.query("delete from public.ai_platform_runs where workspace_id=$1 and actor_id=any($2::uuid[])",[workspace,accounts]);
-        await client.query("delete from public.ai_routes where workspace_id=$1 and settings->>'primaryModel'=$2",[workspace,model]);
-        await client.query("delete from public.ai_model_registry where workspace_id=$1 and id=$2",[workspace,model]);
-        await client.query("delete from public.ai_providers where workspace_id=$1 and id=$2",[workspace,provider]);
-        await client.query("delete from public.ai_platform_policies where workspace_id=$1 and version=1",[workspace]);
-      }
-      if (student) {
-        await client.query("delete from public.students where workspace_id=$1 and id=$2", [workspace, student]);
-        await client.query("delete from public.contacts where workspace_id=$1 and id=$2", [workspace, contact]);
-      }
-      await client.query("delete from public.crm_tasks where created_by=any($1::uuid[])",[accounts]);
-      if (program) {
-        await client.query("delete from public.student_transfer_policies where product_id=$1",[program.product]);
-        await client.query("delete from public.product_cohorts where workspace_id=$1 and product_id=$2", [workspace, program.product]);
-        await client.query("delete from public.products where workspace_id=$1 and id=$2", [workspace, program.product]);
-        await client.query("delete from public.organizations where workspace_id=$1 and id=any($2::uuid[])", [workspace, [program.origin, program.target]]);
-      }
-      await client.query("delete from public.automation_events where workspace_id=$1 and actor_id=any($2::uuid[])", [workspace, accounts]);
-      await client.query("delete from public.mutation_receipts where workspace_id=$1 and created_by=any($2::uuid[])", [workspace, accounts]);
-      await client.query("update public.audit_events set actor_id=null where workspace_id=$1 and actor_id=any($2::uuid[])", [workspace, accounts]);
-      const removed = await client.query("delete from app_auth.accounts where id=any($1::uuid[])", [accounts]);
-      assert.equal(removed.rowCount, accounts.length);
-      await client.query("commit");
-      report.identity.cleaned += removed.rowCount;
-    } catch (error) {
-      await client.query("rollback");
-      report.errors.push({ kind: "cleanup", message: String(error.message).slice(0, 260) });
-    } finally { await client.end(); }
-  }
-};
+    return {analyze,focus,visa};
+}
+module.exports.analyzeJourney=analyzeJourney;

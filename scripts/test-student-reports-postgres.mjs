@@ -131,6 +131,7 @@ try{
   await assert.rejects(call("publish",7,otherParent),{code:"REPORT_RECIPIENT"});
   await assert.rejects(call("publish",7,unauthorized),{code:"REPORT_RECIPIENT"});
   const key=id(),pub=await call("publish",7,{...g,requestKey:key});
+  if(process.env.QA_V4_UPGRADE==="1")await (await import("./test-v4-upgrade.mjs")).upgradePublished(db,app);
   assert.equal((await call("publish",7,{...g,requestKey:key})).link,undefined);
   await assert.rejects(call("publish",7,g));
   const pair=link=>readFamily({op:"pair",link});
@@ -210,7 +211,8 @@ try{
   for(let i=0;i<5;i++)await pair(limited.link);
   await assert.rejects(pair(limited.link));
   const live=await amend("grant",7,second);
-  await db.query("update public.students set archived_at=now() where id=$1",[studentId]);
+  const current=(await db.query("select updated_at::text stamp from students where id=$1",[studentId])).rows[0];
+  assert.equal((await app.query("select archive_business_record('STUDENT',$1,null,$2,$3) as archived",[studentId,current.stamp,id()])).rows[0].archived,true);
   await assert.rejects(get());
   await assert.rejects(pair(live.link));
   const archived=(await db.query("select archived_at::text as stamp from public.students where id=$1",[studentId])).rows[0].stamp;
@@ -232,14 +234,19 @@ try{
   console.log("PASS I version replacement, relationship loss, expiry, rate limit, archive, closure and independent next-stage report");
   assert.equal(process.env.OBJECT_STORAGE_PROVIDER,"local");
   assert.ok(path.resolve(process.env.OBJECT_STORAGE_LOCAL_ROOT).startsWith(path.resolve("work")+path.sep));
-  async function privacyExport(contactId){
+  async function privacyRequest(contactId,type="EXPORT"){
     await as(user);
     const command=async data=>(await app.query("select public.privacy_request_command($1,$2) result",[data,id()])).rows[0].result;
-    const exp=await command({operation:"create",type:"EXPORT",contactId,changes:{},note:"Fictional report data"});
+    const exp=await command({operation:"create",type,contactId,changes:{},note:"Fictional report data"});
     for(const status of ["IDENTITY_REVIEW","IN_PROGRESS","WAITING_APPROVAL","FULFILLED"]){
       if(status==="FULFILLED")await as(checker.authorization.userId);
       const reviewToken=(await app.query("select r->>'reviewToken' as token from jsonb_array_elements(public.list_privacy_requests('all','all','all','all',1,20)->'items') r where r->>'id'=$1",[exp.id])).rows[0].token;
       await command({operation:"manage",id:exp.id,status,identityStatus:status==="IDENTITY_REVIEW"?"PENDING":"VERIFIED",reviewToken,decision:"Fictitious authorization"});
+    }
+    if(type==="DELETION"){
+      const erased=(await db.query("select do_not_contact_reason from public.contacts where id=$1",[contactId])).rows[0];
+      assert.equal(erased.do_not_contact_reason,"PRIVACY_DELETION:"+exp.id);
+      return;
     }
     execFileSync(process.execPath,["scripts/process-generated-jobs.mjs"],{stdio:"inherit",timeout:20000});
     const job=(await db.query("select id from public.generated_jobs where privacy_request_id=$1",[exp.id])).rows[0];
@@ -261,10 +268,10 @@ try{
   await db.query("delete from public.record_collaborators where resource_id=$1 and user_id=$2",[s.contact,formerId]);
   await assert.rejects(loadReports(former,{studentId,report:own}));
   console.log("PASS family boundaries, sibling guardian exclusion and author access revocation");
-  const learner=await privacyExport(s.contact),guardianExport=await privacyExport(g.recipient);
+  const learner=await privacyRequest(s.contact),guardianExport=await privacyRequest(g.recipient);
   assert.match(learner,/student_report/);assert.doesNotMatch(learner,/guardian_report_access/);
   assert.match(guardianExport,/guardian_report_access/);assert.doesNotMatch(guardianExport,/student_report/);
-  for(const contact of [g.recipient,s.contact])await db.query("update public.contacts set do_not_contact_reason='PRIVACY_DELETION:fictional' where id=$1",[contact]);
+  for(const contact of [g.recipient,s.contact])await privacyRequest(contact,"DELETION");
   for(const table of ["student_reports","report_grants","report_feedback"])assert.equal((await db.query("select id from public."+table+" where workspace_id=$1",[ws])).rowCount,0);
   console.log("PASS privacy Worker isolated subject exports, report and grant erasure");
 }finally{sink.closeAllConnections();sink.close();await closeWorkerDatabase();await app.end();fixture.close();await db.end()}

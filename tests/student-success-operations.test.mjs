@@ -28,11 +28,11 @@ test('risk and intervention lifecycle requirements keep independent facts and un
  for(const field of ['task_status','goal_status','risk_status','health_status'])assert.equal(successInterventionDataSchema.safeParse({...intervention,[field]:'ACTIVE'}).success,false);
 });
 test('operation repositories preserve actor-bound retry payload and canonical business date ordering',async()=>{
- const calls=[],adapter=async(url,init)=>{calls.push({url,body:init?JSON.parse(init.body):null});return[];};
+ const calls=[],adapter=async(url,init)=>{calls.push({url,body:init?.body===undefined?null:JSON.parse(init.body),dateOnly:init?.dateOnly});return[];};
  const identity={id:uuid(3),expectedRevision:null,requestKey:'same-request'};
  const input=successCheckinSaveSchema.parse({...identity,data:checkin});await saveSuccessCheckin(input,adapter);await saveSuccessCheckin(input,adapter);assert.deepEqual(calls[0],calls[1]);assert.equal(calls[0].body.options.assess_health,false);
  await saveSuccessRisk({...identity,data:risk,statusReason:''},adapter);await saveSuccessIntervention({...identity,data:intervention,statusReason:''},adapter);assert.equal(calls[2].body.data.owner_id,null);assert.equal(calls[3].body.data.risk_signal_id,null);
- await listSuccessOperations(uuid(1),'checkins',2,adapter);const params=new URL(calls[4].url,'http://localhost').searchParams;assert.equal(params.get('order'),'occurred_at.desc,id.asc');assert.equal(params.get('offset'),'50');assert.equal(params.get('case_id'),`eq.${uuid(1)}`);
+ await listSuccessOperations(uuid(1),'checkins',2,adapter);assert.equal(calls[4].dateOnly,true);assert.equal(calls[4].body,null);const params=new URL(calls[4].url,'http://localhost').searchParams;assert.equal(params.get('order'),'occurred_at.desc,id.asc');assert.equal(params.get('offset'),'50');assert.equal(params.get('case_id'),`eq.${uuid(1)}`);
 });
 test('legacy Task callers keep the old RPC while intervention context uses a guarded mutation',async()=>{
  const calls=[],adapter={json:async(url,init)=>{calls.push({url,body:JSON.parse(init.body)});return{};}};

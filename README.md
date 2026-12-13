@@ -1,6 +1,10 @@
 # ewaya CRM
 
-Current release candidate: **v3.58.0**
+Current release candidate: **v3.59.0**
+
+## v3.59.0 — Lifecycle acceptance
+
+See the [product acceptance matrix](docs/V4_PRODUCT_ACCEPTANCE.md) for the tested journeys, evidence boundaries and outstanding release checks.
 
 ## v3.58.0 — Business integration
 

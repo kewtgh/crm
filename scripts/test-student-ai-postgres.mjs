@@ -182,7 +182,13 @@ try{
   await save({kind:"route",route:routes[0],version:1,settings:{...settings,enabled:false}});
   assert.equal((await get(stale.requestKey)).output,null);
   const archived=await run(input("visa.review"));
-  const archive=(await db.query("update public.students set archived_at=now() where id=$1 returning archived_at::text",[studentId])).rows[0].archived_at;
+  const current=(await db.query("select updated_at::text stamp from students where id=$1",[studentId])).rows[0];
+  await db.query("begin");
+  await db.query("select set_config('app.user_id',$1,true),set_config('app.workspace_id',$2,true),set_config('app.aal','aal2',true)",[user,ws]);
+  await db.query("set local role crm_app");
+  assert.equal((await db.query("select archive_business_record('STUDENT',$1,null,$2,$3) as archived",[studentId,current.stamp,id()])).rows[0].archived,true);
+  await db.query("commit");
+  const archive=(await db.query("select archived_at::text from students where id=$1",[studentId])).rows[0].archived_at;
   assert.equal((await get(archived.requestKey)).output,null);
   await db.query("begin");
   await db.query("select set_config('app.user_id',$1,true),set_config('app.workspace_id',$2,true),set_config('app.aal','aal2',true)",[user,ws]);
