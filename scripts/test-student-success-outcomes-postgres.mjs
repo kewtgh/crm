@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {reviewTransition} from "./lib/test-service-transition.mjs";
 import {randomBytes,randomUUID} from "node:crypto";
 import {spawnSync} from "node:child_process";
 import pg from "pg";
@@ -72,8 +73,9 @@ try{
   await operation('risk',risk,1,{...riskData,status:'RESOLVED',resolved_at:'2026-10-01T03:00:00Z'});
   assert.equal((await client.query('select status from public.student_success_interventions where id=$1',[support])).rows[0].status,'ACTIVE');
   await operation('intervention',support,2,{...supportData,status:'COMPLETED',started_on:'2026-10-01',completed_at:'2026-10-01T04:00:00Z'});
-  assert.equal(await count('student_success_outcomes'),3);await save(id,2,{...data,status:'COMPLETED',health_status:'ATTENTION'});assert.equal(await count('student_success_outcomes'),3);
-  await save(other,1,{...data,enrollment_id:en2,status:'COMPLETED'});assert.equal(await count('student_success_outcomes','where case_id=$1',[other]),0);
+  assert.equal(await count('student_success_outcomes'),3);await reviewTransition(client,id,2,'COMPLETED');assert.equal(await count('student_success_outcomes'),3);
+  await reviewTransition(client,other,1,'COMPLETED');assert.equal(await count('student_success_outcomes','where case_id=$1',[other]),0);
+  await reviewTransition(client,id,3,'ACTIVE');
   const atomic=async()=>{await client.query('reset role');const result=[];for(const t of ['student_success_outcomes','audit_events','mutation_receipts'])result.push(await count(t));await context();return result;};
   let before=await atomic();await assert.rejects(outcome(randomUUID(),null,{...outcomeData,goal_id:foreignGoal}),/success_goal_context_mismatch/);assert.deepEqual(await atomic(),before);
   await assert.rejects(outcome(randomUUID(),null,{...outcomeData,owner_id:stranger}),/success_owner_invalid/);
@@ -90,7 +92,7 @@ try{
   await operation('checkin',randomUUID(),null,{...checkData,occurred_at:'2026-10-01T16:00:00Z'});
   result=await report();assert.equal(result.period.checkins,2);assert.equal(result.period.timezone,'Asia/Taipei');assert.equal(result.period.healthAssessments,1);assert.equal(result.snapshot.distributions.health.ATTENTION,1);assert.equal(result.period.risksObserved,1);assert.equal(result.period.risksResolved,1);assert.equal(result.period.interventionsStarted,1);assert.equal(result.period.interventionsCompleted,1);assert.equal(result.period.goalsAchieved,1);
   const later=await report({from:'2026-10-02',to:'2026-10-02'});assert.equal(later.period.healthAssessments,0);assert.equal(later.snapshot.distributions.health.ATTENTION,1);
-  await operation('checkin',randomUUID(),null,{...checkData,occurred_at:'2026-09-01T00:00:00Z'},{assess_health:true,health_status:'AT_RISK',expected_case_revision:3});const riskSnapshot=await report({from:'2026-10-02',to:'2026-10-02'});assert.equal(riskSnapshot.snapshot.atRiskCases,1);assert.equal(riskSnapshot.period.healthAssessments,0);
+  await operation('checkin',randomUUID(),null,{...checkData,occurred_at:'2026-09-01T00:00:00Z'},{assess_health:true,health_status:'AT_RISK',expected_case_revision:4});const riskSnapshot=await report({from:'2026-10-02',to:'2026-10-02'});assert.equal(riskSnapshot.snapshot.atRiskCases,1);assert.equal(riskSnapshot.period.healthAssessments,0);
   // Goal denominator: 8 achieved, 2 not achieved; active and cancelled excluded.
   for(const [status,n] of [['ACHIEVED',7],['NOT_ACHIEVED',2],['ACTIVE',5],['CANCELLED',3]])for(let i=0;i<n;i++)await goalSave(randomUUID(),null,{...goalData,status,achieved_at:status==='ACHIEVED'?'2026-09-01T03:00:00Z':null});
   result=await report();assert.equal(result.snapshot.goalAttainment.achieved,8);assert.equal(result.snapshot.goalAttainment.evaluated,10);assert.equal(result.snapshot.goalAttainment.rate,.8);assert.equal(result.snapshot.visibleCases,2);assert.equal(result.comparison.reduce((a,r)=>a+r.cases,0),2);assert.equal(result.period.checkins,2);assert.equal(result.period.goalsAchieved,1);

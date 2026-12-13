@@ -1,6 +1,10 @@
 # ewaya CRM
 
-Current release candidate: **v3.53.0**
+Current release candidate: **v3.54.0**
+
+## v3.54.0 — Student Success service reviews and handover
+
+Staff can review evidence, assess a goal, record a visit and assign follow-up tasks in a support case. Migration 156 records decisions about open work at pause, resumption and closure. Acknowledged handovers link authorized staff and cases across education stages while retaining the original records. See [Student Success](docs/STUDENT_SUCCESS_ARCHITECTURE.md).
 
 ## v3.53.0 — Education journey continuity
 

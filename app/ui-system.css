@@ -440,9 +440,31 @@ select:not([multiple]) { appearance:none; background-image:url("data:image/svg+x
 .channel-analytics,.channel-analytics .surface,.channel-account-grid,.channel-account-grid .detail-section{min-width:0;overflow-wrap:anywhere}.channel-account-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px}.channel-analytics .page-actions{flex-wrap:wrap}
 /* Enrollment-scoped Student Success workspace. */
 .success-filters { display: grid; grid-template-columns: repeat(auto-fit,minmax(200px,1fr)); gap: 12px; }
-.success-cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,320px),1fr)); gap: 16px; }
+.success-cards { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; }
+.success-cards .success-work-row { grid-template-columns: minmax(0,1fr) minmax(0,1.75fr) auto; }
+.success-cards .surface-heading { flex-wrap: wrap; }
+.success-cards .enrollment-summary { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+.success-cards .success-work-row p { overflow-wrap: anywhere; }
+.service-overview .detail-actions, .service-goals .detail-actions { flex-wrap: wrap; justify-content: flex-start; border: 0; padding-block: 8px; }
+.service-overview .detail-actions > *, .service-goals .detail-actions > * { max-width: 100%; }
+.service-goals .detail-record-list article { flex-wrap: wrap; }
+.service-goals .detail-record-list article > div { min-width: 0; overflow-wrap: anywhere; }
+@media(max-width: 1200px) {
+  .success-cards .success-work-row { grid-template-columns: minmax(0,1fr) minmax(0,1.6fr); }
+  .success-cards .success-work-row > .detail-actions { grid-column: 1/-1; }
+}
+@media(max-width: 760px) {
+  .success-cards .success-work-row { grid-template-columns: minmax(0,1fr); }
+  .success-cards .enrollment-summary { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
 .success-cards article, .success-filters > * { min-width: 0; }
 .success-narrative { white-space: pre-wrap; overflow-wrap: anywhere; }
+.service-progress { display: grid; min-width: 0; gap: 6px; padding-block: 12px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.service-progress small { color: var(--muted); }
+.service-progress p { margin: 0; }
+.service-progress summary { cursor: pointer; }
+.detail-section .service-progress + h3, .detail-section .detail-actions + h3 { margin-top: 20px; }
+.service-progress .detail-actions { flex-wrap: wrap; }
 /* Record workspaces: one identity, local navigation, and owner-supplied context. */
 .ux-record-workspace { display: grid; gap: 16px; min-width: 0; }
 .ux-detail-layout { display: grid; gap: 20px; min-width: 0; }

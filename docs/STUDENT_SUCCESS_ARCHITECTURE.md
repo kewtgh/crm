@@ -4,6 +4,32 @@
 
 A confirmed school entry opens the authorized Case on its exact Enrollment. Without a visible Case, the link opens Student Success filtered by that Enrollment, where the existing eligibility and case command apply. Entry confirmation, a new destination or a completed transfer never starts or closes a Case, changes its owner, transfers tasks or copies support material. The source and destination can have different service plans. See [Student progress tracking](STUDENT_PROGRESS_TRACKING.md).
 
+## Service reviews and responsibility · v3.54.0
+
+A case still belongs to exactly one Enrollment. Staff enter from **Student support & follow-up**, the enrollment or the confirmed school entry. The overview derives current context from the Case, latest visit, manual Health history, active goals, academic measures, open support work, individually authorized Tasks and recorded Outcomes. Selecting a count opens that domain. The histories retain the underlying status changes and a separate, paged record of decisions. The list of incoming handovers uses the current recipient and live access to both cases.
+
+### Working with a case
+
+1. Create a Goal and record its owner, target date and learning plan. Link an assessment from the Goals tab. The established comparison series supplies a baseline, latest comparable result and target difference. A corrected baseline requires review. A score alone cannot establish goal attainment.
+2. Start a CRM Task from the case, goal, visit or intervention. Existing tasks can still be linked. The task detail links back to the precise case and task. Tasks retain their own access, completion, due reminders and assignees.
+3. Use **Check in and review** to capture the actual visit, feedback source, observation, optional goal and evidence. Explicitly choose whether to assess Health, change the next review or create a Task. The visit and all selected operations commit together. Same-status Health assessments are allowed. Correct a visit in Check-ins. Previous assessment references remain versioned.
+4. Use **Plan support for this need** on a risk signal or create a proactive intervention without a risk. Review delivery through the linked tasks. Record the effect separately in the intervention outcome note or a dated Outcome. No automatic inference links a risk resolution, task completion, intervention delivery, Health or attainment.
+5. Choose **Evaluate goal**. Confirm the real evaluation date, conclusion, rationale and next plan. Optional evidence must be a current confirmed version for this student, with compatible enrollment, series and date. Evaluate again to continue or reopen work. To correct the immediately preceding evaluation of an unchanged goal, select the correction option. The previous event remains visible. After intervening edits, record a fresh evaluation. Outcomes continue to use their existing separate recording and void commands.
+
+### Service review and transfer of responsibility
+
+**Review service status** displays goals including unevaluated or unmet goals, visible open work, outcomes and the review date. Choose keep or defer for each open item and record why and what happens next. Both preserve the actual work. For cancellation, completion or reassignment, use the corresponding command before reviewing. A stale work snapshot rejects the review. Open work and zero outcomes are valid at completion. Independent reminders remain effective while paused.
+
+- Planning can start, pause, complete or close. Active cases can pause, complete or close. Paused cases can resume, complete or close. Completed cases can close or resume. Closed cases can resume. The first planning-to-active transition also retains the existing ordinary start path. The status history carries actual timestamps. Completed and closed cases require explicit reactivation for further service edits. Reactivation checks current identity, enrollment, owner access and review day. An authorized replacement owner may be selected if needed.
+- **Assign work** changes the primary owner only when selected. Choose any eligible subset of open goals, risks, interventions and editable tasks. The recipient must be active, assignable and already able to work with the case. An unauthorized or stale item rolls back the entire selection. Existing task commands reconcile reminders. Progress-generated reminders stay with their source. Completed tasks, goals and historical authors retain attribution.
+- **Prepare handover** records a purpose-limited brief and follow-up plan with references to the source and optionally another editable case of the same student. Reuse the destination enrollment's case or start it explicitly from that enrollment first. Only the designated recipient may acknowledge. Sender, current owner or administrator can withdraw. Acknowledgement checks both case revisions. If they have changed, withdraw and prepare a fresh handover. Existing ownership remains in force throughout. Reassignment is a separate explicit decision. Create any continuing goal or new task in the destination case and cite the source in its plan. Never reparent prior work.
+
+### Persistence and compatibility
+
+Migration 156 adds append-only service events, per-item disposition references and an optional check-in link on the existing task association. The service API validates the command and uses the current workspace, enrollment and student checks, Case authorization, independent Task authorization, row locks, a review token, revision checks and actor-bound request receipts. Overview and review dates use the database calendar day. Business text is excluded from general audit payloads. Service event visibility intersects source and destination permissions. Task decisions require a still-visible link. Authorized case participants see handover text, so omit private task details, diagnoses and unnecessary sensitive material.
+
+The verified export Worker includes events and decisions through the existing leased privacy job. Case erasure cascades these rows and clears service receipts and linked task reminders. Recycle and recovery retain history under live access rules. Deploy the forward migration and compatible application together. Older clients attempting direct closure or reassignment must refresh. No inferred evaluation dates, bulk changes to student facts or automatic case moves are required. Recovery uses an approved compatible restore point.
+
 ## Academic development integration · v3.52.0
 
 [Academic development](ACADEMIC_DEVELOPMENT.md) uses the existing Case, Goal, academic Check-in, Task link and Outcome commands. The Goal description holds the individual learning plan. The Case owns the next review date. Migration 154 associates a Goal with one versioned assessment baseline and annotates a Check-in with its source and optional evidence. A staff review can explicitly create a student Task for the reviewer in the same transaction. Neither a numeric result nor a completed Task changes Goal attainment, Case health or Outcome. The collection API uses the submitted Case context while the individual route continues to verify its path ID.
@@ -193,8 +219,7 @@ Period activity uses Check-in `occurred_at`, Assessment `assessed_at`, Risk `obs
 `occurred_on`. The resolved/completed/achieved counts describe currently resolved/completed/
 achieved records with those business dates in the selected period; they are not totals of
 all historical transitions. Backdated entries use business dates, not insert timestamps.
-Period NOT_ACHIEVED Goal transitions are deferred: Goals have no authoritative evaluation
-timestamp/history. Their current distribution remains available, without inventing dates.
+The existing period series excludes NOT_ACHIEVED transitions. Migration 156 records explicit evaluations prospectively. Earlier goals and legacy edits can lack reliable dates, so the snapshot and period denominators remain unchanged.
 
 Goal attainment is exactly ACHIEVED / (ACHIEVED + NOT_ACHIEVED), excluding PLANNED, ACTIVE
 and CANCELLED. Denominator zero returns null, displayed as Not evaluated. It does not use
@@ -214,7 +239,7 @@ Analytics. No new quality rule or default Automation is seeded in Phase 3.
 Numeric Success/Risk Scoring, whole-student Success Rate, automatic Risk detection,
 attendance/grade ingestion, Parent/Guardian Success Portal, automated Success Workflow,
 Management Intelligence and AI. No Success Milestone, numeric Health Score or Success Rate.
-Outcome Automation and Goal evaluation-time history remain deferred. Release Closure adds
+Outcome Automation remains deferred. The historical v3.22 Release Closure added
 verification and version metadata, without expanding the domain model or changing frozen
 migrations 103–105. The v3.22 release candidate uses version 3.22.0.
 

@@ -15,7 +15,7 @@ export function caseForGoal(goal:AcademicGoal) : AcademicCase {
     enrollment_id:goal.enrollment_id,can_edit:goal.can_edit,next_review_on:goal.next_review_on,status:goal.case_status};
 }
 
-function AssessmentPicker({studentId,enrollment,selected,choose,required}:{
+export function AssessmentPicker({studentId,enrollment,selected,choose,required}:{
   studentId:string; enrollment:string; selected:AssessmentOption|null; choose:(value:AssessmentOption|null)=>void; required:boolean;
 }) {
   const {t}=useI18n();

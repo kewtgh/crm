@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {reviewTransition} from "./lib/test-service-transition.mjs";
 import {randomBytes,randomUUID} from "node:crypto";
 import {spawnSync} from "node:child_process";
 import pg from "pg";
@@ -91,17 +92,18 @@ try{
   const outcomeData={case_id:id,goal_id:gid,outcome_type:'ACADEMIC',result:'ACHIEVED',occurred_on:'2026-10-05',title:'Release explicit result',summary:'Release outcome narrative',owner_id:admin};
   const oid=randomUUID(),oKey=randomUUID(),result=await outcome(oid,null,outcomeData,oKey);
   assert.deepEqual(await outcome(oid,null,outcomeData,oKey),result);assert.equal((await current()).status,'ACTIVE');
-  await save(id,4,{...data,status:'COMPLETED',health_status:'ON_TRACK'});
+  await reviewTransition(client,id,4,'COMPLETED');
   assert.equal(await count('student_success_outcomes'),1);assert.equal(await count('student_success_case_status_history','where case_id=$1',[id]),3);
   assert.equal((await state('student_enrollments',en)).status,'ACTIVE');
   const analytics=await report();assert.equal(analytics.snapshot.visibleCases,1);assert.equal(analytics.snapshot.recordedOutcomes,1);assert.equal(analytics.period.checkins,3);assert.equal(analytics.snapshot.goalAttainment.rate,1);
+  await reviewTransition(client,id,5,'ACTIVE');
   // Outcome on an ACTIVE goal does not achieve it or complete the Case.
   const second=(await save(randomUUID(),null,{...data,enrollment_id:enSame,health_status:'ON_TRACK'})).id;
   const secondGoal=(await goalSave(randomUUID(),null,{...goalData,case_id:second})).id;
   const secondRisk=(await operation('risk',randomUUID(),null,{...riskData,case_id:second,source_checkin_id:null})).id;
   assert.equal((await state('student_success_cases',second)).health_status,'ON_TRACK');
   const third=(await save(randomUUID(),null,{...data,enrollment_id:en2})).id;
-  await save(third,1,{...data,enrollment_id:en2,status:'COMPLETED'});
+  await reviewTransition(client,third,1,'COMPLETED');
   assert.equal(await count('student_success_outcomes','where case_id=$1',[third]),0);
   const secondOutcome=await outcome(randomUUID(),null,{...outcomeData,case_id:second,goal_id:secondGoal});
   assert.equal(secondOutcome.result,'ACHIEVED');assert.equal((await state('student_success_goals',secondGoal)).status,'ACTIVE');assert.equal((await state('student_success_cases',second)).status,'PLANNING');
@@ -113,7 +115,7 @@ try{
   await client.query('reset role');
   await client.query("create function public.success_release_fail() returns trigger language plpgsql as $$begin raise exception 'success_release_test_failure';end $$;create trigger success_release_failure before insert on public.audit_events for each row execute function public.success_release_fail()");
   await context();before=await atomic();
-  await assert.rejects(operation('checkin',randomUUID(),null,checkData,{assess_health:true,health_status:'AT_RISK',expected_case_revision:5}),/success_release_test_failure/);assert.deepEqual(await atomic(),before);
+  await assert.rejects(operation('checkin',randomUUID(),null,checkData,{assess_health:true,health_status:'AT_RISK',expected_case_revision:6}),/success_release_test_failure/);assert.deepEqual(await atomic(),before);
   await client.query('reset role');await client.query('drop trigger success_release_failure on public.audit_events');await context();
   // PostgreSQL read-only transaction proves analytics cannot mutate canonical facts.
   before=await atomic();await client.query('begin read only');await report();await client.query('commit');assert.deepEqual(await atomic(),before);

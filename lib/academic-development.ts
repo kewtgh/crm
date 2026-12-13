@@ -60,7 +60,7 @@ const cohort = {cohort_name_zh:optionalText,cohort_name_en:optionalText};
 const owner = {owner_id:id.nullable(),owner_name_zh:optionalText,owner_name_en:optionalText};
 const assessment = z.object({...assessmentFields,...cohort,id,revision,comparison_key:z.string(),recorder_zh:optionalText,recorder_en:optionalText,
   recorded_at:z.string(),confirmed_at:optionalText,can_edit:z.boolean()});
-const goal = z.object({...cohort,...owner,id,revision,title:z.string(),description:optionalText,status:z.enum(successGoalStatuses),
+export const goal = z.object({...cohort,...owner,id,revision,title:z.string(),description:optionalText,status:z.enum(successGoalStatuses),
   goal_type:z.enum(successGoalTypes),target_on:day.nullable(),achieved_at:optionalText,case_id:id,case_revision:revision,case_status:z.enum(successStatuses),
   enrollment_id:id,case_owner_id:id.nullable(),case_owner_zh:optionalText,case_owner_en:optionalText,
   next_review_on:day.nullable(),can_edit:z.boolean(),measure_revision:revision.nullable(),target_value:optionalText,

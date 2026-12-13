@@ -1,5 +1,6 @@
 import {privacyCalendarEn} from "./privacy-calendar";
 import {academicDevelopmentEn} from "./academic-development";
+import {studentServiceEn} from "./student-service";
 import {studentProgressEn} from "./student-progress";
 import {aiIntegrationEn} from "./ai-integration";
 import {personalSettingsEn} from "./personal-settings";
@@ -559,6 +560,7 @@ export const en: Messages = {
   ...globalDiscoveryEn,
   ...privacyCalendarEn,
   ...studentProgressEn,
+  ...studentServiceEn,
   ...academicDevelopmentEn,
   ...aiIntegrationEn,
   "datePicker.title": "Date picker",

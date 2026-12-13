@@ -45,3 +45,4 @@ db/migrations/202610080120_revenue_workspace_reads.sql -text whitespace=cr-at-eo
 # Keep the new assessment migration checksum identical on Windows and Linux.
 db/migrations/202612130154_academic_development.sql text eol=lf
 db/migrations/202612130155_education_journey.sql text eol=lf
+db/migrations/202612130156_student_service_continuity.sql text eol=lf

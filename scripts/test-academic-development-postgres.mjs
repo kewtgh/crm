@@ -106,6 +106,15 @@ try {
   assert.equal(await scalar(app,"select health_status from public.student_success_cases where id=$1",[caseId]),"UNKNOWN");
   await save(next,{...correction,scores:[score("8"),score("7","Reading")]},2);
   assert.equal((await feedback()).stale,true); assert.equal((await goal()).gap,"0"); assert.equal((await goal()).status,"ACTIVE");
+  const evaluate={kind:"EVALUATE",goalId,goalRevision:1,assessmentId:next,assessmentRevision:3,measureRevision:1,
+    effectiveOn:"2024-03-02",conclusion:"ACTIVE",reason:"Fictional evidence review",nextSteps:"Check consistency"};
+  const service=(command)=>scalar(app,"select public.save_student_service($1,2,$2,$3)",[caseId,command,uuid()]);
+  await assert.rejects(service({...evaluate,assessmentRevision:2}),/SERVICE_EVIDENCE_CONFLICT/);
+  await service(evaluate);
+  const brief=await scalar(app,"select public.student_service_brief($1)",[caseId]);
+  assert.equal(brief.goals[0].evaluation,"ACTIVE");
+  await service({kind:"TRANSITION",token:brief.token,conclusion:"PAUSED",reason:"Fictional pause",nextSteps:"Retain open support",
+    decisions:Object.fromEntries(brief.work.map(x=>[x.kind+":"+x.id,"KEEP"]))});
   await save(base,{...data,change_reference:"QA-BASE"},1);
   assert.equal((await goal()).stale,true); assert.equal((await goal()).gap,null);
   pass("human review, stale evidence, exact goal gap, case follow-up, task link replay, support and outcome independently recorded");
@@ -144,11 +153,11 @@ try {
   const exported=JSON.stringify(await readSheet(file));
   assert.equal(await scalar(admin,"select count(*)::int from public.user_notifications where source_id=$1 and kind='EXPORT'",[job.id]),1);
   assert.equal(await scalar(admin,"select status from public.privacy_requests where id=$1",[exp.id]),"FULFILLED");
-  for(const value of ["academic_assessment_version","QA-CORRECT","academic_review_context","academic_goal_measure","Fictional observed effort",next+"/1",next+"/3"]) assert.ok(exported.includes(value),value);
+  for(const value of ["student_service_event","student_service_decision","Fictional evidence review","academic_assessment_version","QA-CORRECT","academic_review_context","academic_goal_measure","Fictional observed effort",next+"/1",next+"/3"]) assert.ok(exported.includes(value),value);
   await admin.query("update public.contacts set do_not_contact_reason='PRIVACY_DELETION:fictional' where id=$1",[contact]);
-  for(const table of ["student_assessment_versions","student_goal_measures","student_learning_reviews","student_success_checkins","student_success_goals"])
+  for(const table of ["student_service_events","student_service_decisions","student_assessment_versions","student_goal_measures","student_learning_reviews","student_success_checkins","student_success_goals"])
     assert.equal(await scalar(admin,"select count(*)::int from public."+table+" where workspace_id=$1",[ws]),0);
-  assert.equal(await scalar(admin,"select count(*)::int from public.mutation_receipts where workspace_id=$1 and operation in ('ACADEMIC_ASSESSMENT','ACADEMIC_REVIEW','SUCCESS_CHECKIN_SAVE')",[ws]),0);
+  assert.equal(await scalar(admin,"select count(*)::int from public.mutation_receipts where workspace_id=$1 and operation in ('STUDENT_SERVICE','ACADEMIC_ASSESSMENT','ACADEMIC_REVIEW','SUCCESS_CHECKIN_SAVE')",[ws]),0);
   assert.equal(await scalar(admin,"select count(*)::int from public.crm_tasks where id=$1",[task]),0);
   assert.equal(await scalar(admin,"select count(*)::int from public.reminders where source_type='TASK' and source_id=$1",[task]),0);
   pass("leased Worker export readback after two-person approval, scoped subject erasure, revision, receipt and task cleanup");

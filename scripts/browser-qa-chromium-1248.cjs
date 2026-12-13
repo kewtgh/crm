@@ -26,7 +26,7 @@ if(process.env.CI==="true"&&gitState!=="clean")throw new Error(`CI browser evide
 
 function envFile(){
   const values={};
-  if(["student-progress","student-360","education-journey","academic-development","ai-platform"].includes(process.env.QA_SCOPE))return values;
+  if(["student-progress","student-360","education-journey","service-continuity","academic-development","ai-platform"].includes(process.env.QA_SCOPE))return values;
   if(["privacy-calendar","personal-settings","global-discovery","approval-review","communications-recovery","recycle-recovery","student-lifecycle","task-completion","notification-integrity","quality-triage","calendar-exports","action-review","staff-lifecycle","personal-governance"].includes(process.env.QA_SCOPE))return values;
   const filename=path.resolve(".env.local");
   if(!fs.existsSync(filename))return values;
@@ -463,6 +463,7 @@ async function main(){
     else if(env.QA_SCOPE==="recycle-recovery"){await require("./qa-recycle-recovery.cjs")({browser,base,output,report});}
     else if(env.QA_SCOPE==="student-lifecycle"){await require("./qa-student-lifecycle.cjs")({browser,base,output,report,createIdentity});}
     else if(env.QA_SCOPE==="student-progress"){await require("./qa-student-progress.cjs")({browser,base,output,report,createIdentity});}
+    else if(env.QA_SCOPE==="service-continuity"){await require("./qa-service-continuity.cjs")({browser,base,output,report,createIdentity});}
     else if(env.QA_SCOPE==="education-journey"){await require("./qa-education-journey.cjs")({browser,base,output,report,createIdentity});}
     else if(env.QA_SCOPE==="academic-development"){await require("./qa-academic-development.cjs")({browser,base,output,report,createIdentity});}
     else if(env.QA_SCOPE==="student-360"){await require("./qa-student-360.cjs")({browser,base,output,report,createIdentity});}
