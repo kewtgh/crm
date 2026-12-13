@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ApiError, apiRoute, parsePagination, parseUuid, requireApiAal2, requireApiCapability, requireApiRole } from "@/lib/api";
 import { mutationIsTrusted } from "@/lib/request-security";
+import { academicPlacementFields, placementDatesValid, saveAcademicPlacementSchema } from "@/lib/academic-placement-contract";
+import { DatabaseRequestError } from "@/lib/db/gateway";
 import { studentLifecyclePage } from "@/lib/student-lifecycle-repository";
 import {
   applyProgression,
@@ -26,6 +28,7 @@ import {
   saveProgressionRule,
   saveStudentGuardian,
   updateHousehold,
+  saveAcademicPlacement,
   updateProgressionItem,
   updateStudent,
 } from "@/lib/v200-repository";
@@ -36,7 +39,8 @@ const schema = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("createStudent"), personId: z.uuid().optional(), nameZh:z.string().trim().max(120).optional(),nameEn:z.string().trim().max(160).optional(),requestKey:z.string().min(8).max(160).optional(), householdId: z.uuid().nullable().optional(), studentNumber: z.string().trim().max(60).optional(),birthDate:z.iso.date().nullable().optional(), grade: z.string().trim().min(1).max(40),currentClass:z.string().trim().max(80).default(""), academicYear: z.string().trim().min(4).max(20),personalityMarkdown:z.string().max(10000).default(""),learningExpectationsMarkdown:z.string().max(10000).default(""),strengthsMarkdown:z.string().max(10000).default(""),supportNeedsMarkdown:z.string().max(10000).default(""),interests:z.array(z.string().trim().min(1).max(80)).max(30).default([]),preferredLearningStyle:z.enum(["UNSPECIFIED","VISUAL","AUDITORY","READ_WRITE","KINESTHETIC","MIXED"]).default("UNSPECIFIED") }),
   z.object({ operation: z.literal("updateStudent"), id: z.uuid(), expectedUpdatedAt: z.iso.datetime({offset:true}), householdId: z.uuid().nullable().optional(),studentNumber:z.string().trim().max(60).default(""),birthDate:z.iso.date().nullable().optional(), grade: z.string().trim().min(1).max(40),currentClass:z.string().trim().max(80).default(""), academicYear: z.string().trim().min(4).max(20), status: z.enum(["ACTIVE","ON_LEAVE","ALUMNI","WITHDRAWN","ARCHIVED"]),personalityMarkdown:z.string().max(10000).default(""),learningExpectationsMarkdown:z.string().max(10000).default(""),strengthsMarkdown:z.string().max(10000).default(""),supportNeedsMarkdown:z.string().max(10000).default(""),interests:z.array(z.string().trim().min(1).max(80)).max(30).default([]),preferredLearningStyle:z.enum(["UNSPECIFIED","VISUAL","AUDITORY","READ_WRITE","KINESTHETIC","MIXED"]).default("UNSPECIFIED") }),
   z.object({ operation: z.literal("updateHousehold"), id: z.uuid(), expectedUpdatedAt: z.iso.datetime({offset:true}), nameZh: z.string().trim().max(120).default(""), nameEn: z.string().trim().max(160).default(""), address: z.string().trim().max(1000), status: z.enum(["ACTIVE","INACTIVE","ARCHIVED"]),primaryParentOccupation:z.string().trim().max(160).default(""),secondaryParentOccupation:z.string().trim().max(160).default(""),annualIncomeAmount:z.number().nonnegative().nullable().optional(),incomeCurrency:z.string().regex(/^[A-Z]{3}$/).default("CNY"),preferredContactMethod:z.enum(["EMAIL","PHONE","SMS","WECHAT","WHATSAPP","IN_PERSON"]).default("EMAIL"),preferredLanguage:z.string().trim().max(80).default(""),educationExpectationsMarkdown:z.string().max(10000).default(""),familyBackgroundMarkdown:z.string().max(10000).default("") }),
-  z.object({ operation: z.literal("addAcademic"), studentId: z.uuid(), schoolId: z.uuid().nullable().optional(), curriculum: z.string().trim().min(1).max(120), grade: z.string().trim().min(1).max(40), academicYear: z.string().trim().min(4).max(20), validFrom: z.iso.date(), validTo: z.iso.date().nullable().optional(), status: z.enum(["CURRENT","COMPLETED","PLANNED"]) }).refine((value) => !value.validTo || value.validTo >= value.validFrom, { path: ["validTo"] }),
+  z.object({ operation: z.literal("addAcademic"), ...academicPlacementFields }).refine(placementDatesValid, { path: ["validTo"] }),
+  saveAcademicPlacementSchema,
   z.object({ operation: z.literal("previewProgression"), fromYear: z.string().trim().min(4).max(20), toYear: z.string().trim().min(4).max(20), requestKey: z.string().trim().min(8).max(160) }),
   z.object({ operation: z.literal("applyProgression"), id: z.uuid(), requestKey: z.string().trim().min(8).max(160) }),
   z.object({ operation: z.literal("updateProgressionItem"), id: z.uuid(), selected: z.boolean(), toGrade: z.string().trim().min(1).max(40), action: z.enum(["ADVANCE","GRADUATE","HOLD"]), reason: z.string().trim().max(500).default("") }),
@@ -130,6 +134,15 @@ async function post(request: Request) {
   if (parsed.data.operation === "addAcademic") {
     await requireApiCapability("education.manage");
     return NextResponse.json({ item: await addStudentAcademicRecord(parsed.data) }, { status: 201 });
+  }
+  if (parsed.data.operation === "saveAcademicPlacement") {
+    await requireApiCapability("education.manage");
+    try { return NextResponse.json({ item: await saveAcademicPlacement(parsed.data) }); }
+    catch (error) {
+      if (error instanceof DatabaseRequestError && error.code === "RECORD_CONFLICT") throw new ApiError(error.code, 409);
+      if (error instanceof DatabaseRequestError && error.code === "ACADEMIC_PLACEMENT_NOT_FOUND") throw new ApiError(error.code, 404);
+      throw error;
+    }
   }
   if (parsed.data.operation === "saveHouseholdMember") {
     await requireApiCapability("education.manage");

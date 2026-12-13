@@ -18,6 +18,7 @@ import { UiIcon } from "./ui-icon";
 import { ResponsiveDetailLayout, SectionHeader } from "./responsive-detail-layout";
 import { StudentFamilySummary, StudentJourney, StudentActivitySummary, StudentSupportSummary } from "./student-record-context";
 import { StudentLifecycleOverview } from "./student-lifecycle-overview";
+import { StudentAcademicPlacements } from "./student-academic-placements";
 import { StudentProgress } from "./student-progress";
 import { EducationBusinessWorkspace } from "./education-business-workspace";
 import { HouseholdContext } from "./household-record-context";
@@ -29,7 +30,7 @@ import { studentWorkspaceTabs, studentUpdateInput, recordFocusHref, safeRecordRe
 import { SOURCE_OPTIONS } from "@/lib/structured-inputs";
 import { BilingualNameHint } from "@/components/structured-inputs";
 import { DateInput, OptionInput, AcademicYearInput, TagsInput, MoneyInput, CurrencySelect } from "@/components/structured-inputs";
-import { GRADE_OPTIONS, CURRICULUM_OPTIONS, LANGUAGE_OPTIONS } from "@/lib/structured-inputs";
+import { GRADE_OPTIONS, LANGUAGE_OPTIONS } from "@/lib/structured-inputs";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BrainCircuit, CheckCircle2, GraduationCap, History, Home, Pencil, Plus, RefreshCw, Save, Settings2, Sparkles, Target, Trash2, XCircle } from "lucide-react";
@@ -91,8 +92,6 @@ export function StudentsWorkspace({ initial, initialDetail = null }: { initial: 
   const [pending, setPending] = useState(false);
   const [detail, setDetail] = useState<StudentDetail | null>(initialDetail);
   const [guardianContact,setGuardianContact]=useState("");
-  const [school, setSchool] = useState("");
-  const [schools, setSchools] = useState<Array<{ value: string; label: string; detail?: string }>>([]);
   const [confirmation,setConfirmation]=useState<{kind:"archive"}|{kind:"guardian";id:string}|null>(null);
   const returnToDirectory=()=>{const url=new URL(window.location.href);for (const key of ["focus","view","trackingId","reviewEnrollment"]) url.searchParams.delete(key);window.history.pushState({},"",url.pathname+url.search);setDetail(null);setEditing(false);};
   const pages = Math.max(1, Math.ceil(data.total / data.pageSize));
@@ -111,10 +110,6 @@ export function StudentsWorkspace({ initial, initialDetail = null }: { initial: 
   const searchHouseholds = useCallback(async (q: string) => {
     const result = await apiFetch<PageResult<HouseholdRecord>>(`/api/education?resource=households&page=1&pageSize=20&q=${encodeURIComponent(q)}`).catch(() => ({ items: [], total: 0, page: 1, pageSize: 20 }));
     setHouseholds(result.items.map((item) => ({ value: item.id, label: locale === "zh-CN" ? item.nameZh : item.nameEn, detail: t("nav.households") })));
-  }, [locale, t]);
-  const searchSchools = useCallback(async (q: string) => {
-    const result = await apiFetch<{ items: Array<{ value: string; labelZh: string; labelEn: string; type: string }> }>(`/api/search/related?types=ORGANIZATION&q=${encodeURIComponent(q)}`).catch(() => ({ items: [] }));
-    setSchools(result.items.filter((item) => item.type === "ORGANIZATION").map((item) => ({ value: item.value.split(":")[1] ?? "", label: locale === "zh-CN" ? item.labelZh : item.labelEn, detail: t("nav.schools") })));
   }, [locale, t]);
   const openDetail = useCallback(async (item: StudentRecord, navigate = true) => {
     setPending(true); setError("");
@@ -170,18 +165,6 @@ export function StudentsWorkspace({ initial, initialDetail = null }: { initial: 
       returnToDirectory();const refreshed=await load(1);setToast(t(refreshed?"education.studentArchived":"audit.savedRefreshFailed"));
     } catch (caught) { setError(presentApiError(caught, t, "education.saveFailed").message); } finally { setPending(false); setConfirmation(null); }
   };
-  const addAcademic = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault(); if (!detail) return;
-    const formElement = event.currentTarget; const form = new FormData(formElement); setPending(true); setError("");
-    try {
-      await apiFetch("/api/education", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
-        operation: "addAcademic", studentId: detail.id, schoolId: school || null,
-        curriculum: form.get("curriculum"), grade: form.get("grade"), academicYear: form.get("academicYear"),
-        validFrom: form.get("validFrom"), validTo: form.get("validTo") || null, status: form.get("status"),
-      }) });
-      formElement.reset(); setSchool(""); const refreshed=await openDetail(detail,false);setToast(t(refreshed?"education.academicAdded":"audit.savedRefreshFailed"));
-    } catch (caught) { setError(presentApiError(caught, t, "education.saveFailed").message); } finally { setPending(false); }
-  };
   const saveGuardian = async (event:React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();if(!detail||!guardianContact){setError(t("education.guardianRequired"));return;}
     const form=new FormData(event.currentTarget);setPending(true);setError("");
@@ -229,7 +212,7 @@ export function StudentsWorkspace({ initial, initialDetail = null }: { initial: 
       </fieldset>{studentMutation.error&&<InlineMessage type="error">{studentMutation.error}</InlineMessage>}{error && <InlineMessage type="error">{error}</InlineMessage>}<div className="drawer-actions"><button className="secondary-button" type="button" disabled={pending||studentMutation.uncertain} data-drawer-dismiss onClick={() => setOpen(false)}>{t("common.cancel")}</button><button className="primary-button" disabled={pending}>{pending ? t("common.saving") : t(studentMutation.uncertain?"enrollments.retry":"common.create")}</button></div>
     </form></AccessibleDrawer>}
     {detail&&<section className="ux-record-workspace" data-testid="student-workspace"><RecordHeader nameZh={detail.nameZh} nameEn={detail.nameEn} avatar={<GraduationCap size={28}/>} breadcrumb={<><button className="text-button" onClick={returnToDirectory}>{t("ux.record.backStudents")}</button><span>›</span><span>{t("workspace.studentOverview")}</span>{recordReturn&&<Link href={recordReturn}>{t("ux.record.openFamily")}</Link>}</>}
-      context={<><span className="ux-icon-label"><UiIcon name="student" size={16}/>{t("education.grade")}: {detail.grade}</span><span className="ux-icon-label"><UiIcon name="calendar" size={16}/>{t("education.academicYear")}: {detail.academicYear}</span></>} status={<StatusBadge tone={statusTone(detail.status)}>{enumLabel(`education.status.${detail.status.toLowerCase()}`).label}</StatusBadge>}
+      context={<><span className="ux-icon-label"><UiIcon name="student" size={16}/>{t("education.rosterGrade")}: {detail.grade}</span><span className="ux-icon-label"><UiIcon name="calendar" size={16}/>{t("education.rosterAcademicYear")}: {detail.academicYear}</span></>} status={<StatusBadge tone={statusTone(detail.status)}>{enumLabel(`education.status.${detail.status.toLowerCase()}`).label}</StatusBadge>}
       secondaryActions={canManage&&<button className="secondary-button" onClick={()=>setEditing(true)}>{t("crm.edit")}</button>}
       moreActions={<MoreActions label={t("ui.moreActionsFor",{name:detail.nameZh||detail.nameEn})}>{canManage&&<button role="menuitem" className="ux-mobile-actions" onClick={()=>setEditing(true)}><Pencil size={16}/>{t("crm.edit")}</button>}<Link role="menuitem" href={`/education-business?subject=STUDENT&subjectId=${detail.id}`}><Settings2 size={16}/>{t("ux.record.moreOperations")}</Link>{canManage&&<RecordDeleteAction menuItem kind="STUDENT" id={detail.id} label={detail.nameZh||detail.nameEn} onDeleted={returnToDirectory}/>}</MoreActions>}/>
       {error&&<InlineMessage type="error">{error}<button className="text-button" onClick={()=>void openDetail(detail,false)}>{t("common.retry")}</button></InlineMessage>}
@@ -251,7 +234,7 @@ export function StudentsWorkspace({ initial, initialDetail = null }: { initial: 
         {detailTab==="tracking"&&<StudentProgress key={detail.id+":"+(recordParams.get("trackingId")??"")} student={detail} recordId={recordParams.get("trackingId")??undefined} reviewEnrollmentId={recordParams.get("reviewEnrollment")??undefined}/>}
         {detailTab==="support"&&<StudentSupportSummary student={detail}/>}
         {detailTab==="activity"&&<CustomerOperationsPanel subject="CONTACT" id={detail.personId} contentTab="followUp"/>}
-        {detailTab==="academic"&&<section className="settings-subform"><h3>{t("education.academicTimeline")}</h3><div className="v200-list">{detail.academicRecords.map((item) => <article key={item.id} id={"academic-"+item.id}><div><b>{item.academicYear} · {item.grade}</b><small>{item.curriculum}{item.schoolZh ? ` · ${locale === "zh-CN" ? item.schoolZh : item.schoolEn}` : ""} · {item.validFrom}{item.validTo ? ` → ${item.validTo}` : ""}</small></div><StatusBadge tone={item.status === "CURRENT" ? "green" : "amber"}>{t(`education.academic.${item.status.toLowerCase()}`)}</StatusBadge>{canManage&&<RecordDeleteAction kind="ACADEMIC_RECORD" id={item.id} onDeleted={async()=>{await openDetail(detail);}}/>}</article>)}</div>{!detail.academicRecords.length && <p className="select-empty">{t("education.noAcademicRecords")}</p>}{canManage && <form onSubmit={addAcademic}><SearchableSelect label={t("education.schoolOptional")} value={school} options={schools} onChange={setSchool} onSearch={searchSchools}/><div className="form-grid two-column"><label className="field"><span>{t("education.curriculum")}</span><OptionInput name="curriculum" required options={CURRICULUM_OPTIONS}/></label><label className="field"><span>{t("education.grade")}</span><OptionInput name="grade" required options={GRADE_OPTIONS}/></label></div><div className="form-grid two-column"><label className="field"><span>{t("education.academicYear")}</span><AcademicYearInput name="academicYear" required/></label><label className="field"><span>{t("common.status")}</span><select name="status" required><option value="CURRENT">{t("education.academic.current")}</option><option value="COMPLETED">{t("education.academic.completed")}</option><option value="PLANNED">{t("education.academic.planned")}</option></select></label></div><div className="form-grid two-column"><label className="field"><span>{t("education.validFrom")}</span><DateInput name="validFrom" type="date" required/></label><label className="field"><span>{t("education.validTo")}</span><DateInput name="validTo" type="date"/></label></div><button className="secondary-button" disabled={pending}>{t("education.addAcademic")}</button></form>}</section>}
+        {detailTab==="academic"&&<StudentAcademicPlacements key={detail.id} student={detail} editable={canManage} onChanged={()=>openDetail(detail,false)}/>}
         </div></ResponsiveDetailLayout>
       </DetailTabs>
       {editing&&<AccessibleDrawer guardChanges pending={pending} title={t("crm.edit")} onClose={()=>setEditing(false)}><form onSubmit={saveStudent}>
@@ -399,7 +382,8 @@ function ProgressionItem({item, editable, pending, onSave}: {
     <StatusBadge tone={statusTone(item.status)}>{t(`progression.itemStatus.${item.status.toLowerCase()}`)}</StatusBadge>
   </div>;
   const message=item.errorCode==="STUDENT_UNAVAILABLE"?unavailable||t("education.studentUnavailable")
-    : item.errorCode==="STUDENT_VERSION_CONFLICT"?t("progression.placementChanged"):item.errorCode;
+    : item.errorCode==="STUDENT_VERSION_CONFLICT"?t("progression.placementChanged")
+    : item.errorCode==="PARALLEL_PLACEMENTS_PRESERVED"?t("progression.parallelPlacementsPreserved"):item.errorCode;
   if (!editable) return <article className="progression-item">
     {heading}
     <p>{t(`progression.action.${item.action.toLowerCase()}`)}{item.reason ? ` · ${item.reason}` : ""}</p>

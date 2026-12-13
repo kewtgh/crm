@@ -7,7 +7,7 @@ const { Client } = require("pg");
 module.exports = async function verifyStudent360({ browser, base, output, report, createIdentity }) {
   const database = new URL(process.env.DATABASE_ADMIN_URL);
   assert.equal(database.hostname, "127.0.0.1");
-  assert.equal(database.pathname, "/lumina_student_progress_qa");
+  assert.match(database.pathname, /^\/lumina_student_progress_qa(?:_final)?$/);
   assert.ok(["localhost", "127.0.0.1"].includes(new URL(base).hostname));
   const client = new Client({ connectionString: database.href });
   const workspace = process.env.CRM_WORKSPACE_ID;
@@ -155,6 +155,48 @@ module.exports = async function verifyStudent360({ browser, base, output, report
     await progress.getByTestId("tracking-actual-entry").waitFor();
     assert.equal(await progress.getByTestId("tracking-actual-entry").count(), 1);
     report.pages.push({ label: "student-360-actual-entry", screenshot, route: "/students", viewport: { width: 1366, height: 900 }, realWrite: true, readBack: true });
+    console.log("[QA] Student 360: selected an application past the first page and confirmed the actual entry.");
+
+    await page.getByRole("tab", { name: "Academic", exact: true }).click();
+    const placements = page.getByRole("region", { name: "Academic timeline" });
+    const firstPlacement = (await api(`/api/education?resource=studentDetail&id=${student}`)).item.academicRecords.find(item => item.status === "CURRENT");
+    assert.equal(firstPlacement.validFrom, "2026-09-01");
+    await placements.locator(`#academic-${firstPlacement.id}`).getByRole("button", { name: "Edit", exact: true }).click();
+    const placementDrawer = page.getByRole("dialog");
+    await placementDrawer.getByRole("combobox", { name: "Status", exact: true }).selectOption("ON_LEAVE");
+    await placementDrawer.getByLabel("Placement end date", { exact: true }).fill("2026-10-15");
+    await placementDrawer.getByLabel("Change reference").fill("QA-PLACEMENT-LEAVE");
+    const savePlacement = async () => {
+      const invalid = await placementDrawer.locator("form").evaluate(form => Array.from(form.elements)
+        .filter(control => control.willValidate && !control.validity.valid).map(control => `${control.name}: ${control.validationMessage}`));
+      assert.deepEqual(invalid, []);
+      const posted = page.waitForResponse(value => value.url() === base + "/api/education" && value.request().method() === "POST", { timeout: 8000 });
+      await placementDrawer.getByRole("button", { name: "Save", exact: true }).click();
+      const outcome = await posted;
+      const body = await outcome.json();
+      assert.equal(outcome.status(), 200, body.code);
+      await placementDrawer.waitFor({ state: "hidden" });
+      return body.item.id;
+    };
+    assert.equal(await savePlacement(), firstPlacement.id);
+    console.log("[QA] Academic placement: leave and change reference saved through the versioned command.");
+    await placements.getByRole("button", { name: "Add academic record" }).click();
+    await placementDrawer.getByRole("button", { name: "School (optional)", exact: true }).click();
+    await placementDrawer.getByRole("combobox", { name: "School (optional)", exact: true }).fill(key);
+    await placementDrawer.getByRole("option", { name: `Fictional Foundation Academy ${key}`, exact: true }).click();
+    await placementDrawer.getByLabel("Curriculum", { exact: true }).fill("Fictional Resumption");
+    await placementDrawer.getByLabel("Valid from", { exact: true }).fill("2026-11-01");
+    const resumedId = await savePlacement();
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await placements.locator(`#academic-${resumedId}`).getByText(/Fictional Resumption/).waitFor();
+    await placements.locator(`#academic-${firstPlacement.id}`).getByText("On leave", { exact: true }).waitFor();
+    const readBack = (await api(`/api/education?resource=studentDetail&id=${student}`)).item.academicRecords;
+    assert.equal(readBack.find(item => item.id === firstPlacement.id).validTo, "2026-10-15");
+    assert.equal(readBack.find(item => item.id === resumedId).schoolId, program.origin);
+    assert.ok((await readTimeline()).items.some(item => item.source_id === firstPlacement.id && item.event_kind === "PLACEMENT_ENDED" && item.event_on === "2026-10-15"));
+    const placementShot = "candidate-academic-leave-and-resumption-1366.png";
+    await placements.screenshot({ path: path.join(output, placementShot), animations: "disabled" });
+    report.pages.push({ label: "student-academic-leave-and-resumption", screenshot: placementShot, route: "/students", viewport: { width: 1366, height: 900 }, realWrite: true, readBack: true });
 
     const viewer = await createIdentity("CUSTOMER_SUCCESS_SPECIALIST", "student-360-viewer");
     accounts.push(viewer.id);

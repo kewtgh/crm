@@ -8,7 +8,7 @@ export const studentRecord: StudentDetail = {
   householdId: recordId(5), householdZh: "示例家庭甲", householdEn: "Example Household A", studentNumber: "TEST-STUDENT-A", grade: "G8", academicYear: "2026-2027", status: "ACTIVE", updatedAt: recordStamp,
   birthDate: "2013-04-12", currentClass: "示例班级 A", personalityMarkdown: "喜欢分享想法。", learningExpectationsMarkdown: "提升学术表达能力。", strengthsMarkdown: "科学探索与协作。", supportNeedsMarkdown: "合成示例：时间管理支持。", interests: ["科学"], preferredLearningStyle: "VISUAL",
   familyMembers: [{ contactId: recordId(6), relationship: "PARENT", nameZh: "家长甲", nameEn: "Parent A" }],
-  academicRecords: [{ id: recordId(31), curriculum: "IB", grade: "G8", academicYear: "2026-2027", validFrom: "2026-09-01", validTo: "2027-08-31", status: "CURRENT", schoolZh: "示例国际学校", schoolEn: "Example International School" }],
+  academicRecords: [{ id: recordId(31), curriculum: "IB", grade: "G8", academicYear: "2026-2027", validFrom: "2026-09-01", validTo: "2027-08-31", status: "CURRENT", schoolId: recordId(30), schoolZh: "示例国际学校", schoolEn: "Example International School", revision: 1 }],
   guardians: [{ id: recordId(32), contactId: recordId(6), relationship: "OTHER", primary: true, emergency: true, legalAuthority: false, nameZh: "家长甲", nameEn: "Parent A" }],
 };
 export const householdRecord: HouseholdDetail = {

@@ -159,6 +159,7 @@ async function hydrateRelations(
   table: string,
   rows: Array<Record<string, unknown>>,
   selections: NestedSelection[],
+  dateOnly = false,
 ) {
   if (!rows.length || !selections.length) return rows;
   for (const selection of selections) {
@@ -172,12 +173,11 @@ async function hydrateRelations(
       for (const row of rows) row[selection.alias] = baseIsChild || relation.childUnique ? null : [];
       continue;
     }
-    const targetRows = (await client.query<Record<string, unknown>>(
-      `select * from public.${quoteIdentifier(selection.table)}
-       where ${quoteIdentifier(targetColumn)} = any($1)`,
-      [values],
-    )).rows;
-    await hydrateRelations(client, selection.table, targetRows, selection.children);
+    const targetRows = (await client.query<Record<string, unknown>>({
+      text: `select * from public.${quoteIdentifier(selection.table)} where ${quoteIdentifier(targetColumn)} = any($1)`,
+      values: [values], types: dateOnly ? dateOnlyDatabaseTypes : undefined,
+    })).rows;
+    await hydrateRelations(client, selection.table, targetRows, selection.children, dateOnly);
     const grouped = new Map<unknown, Array<Record<string, unknown>>>();
     for (const target of targetRows) {
       const key = target[targetColumn];
@@ -330,7 +330,7 @@ async function selectRows(
     values,
     types: dateOnly ? dateOnlyDatabaseTypes : preciseTimestampTypes,
   })).rows;
-  await hydrateRelations(client, table, rows, nestedSelections(searchParams.get("select")));
+  await hydrateRelations(client, table, rows, nestedSelections(searchParams.get("select")), dateOnly);
   const responseHeaders = new Headers();
   if (headers.get("prefer")?.toLowerCase().includes("count=exact")) {
     const countResult = await client.query<{ count: string }>(
@@ -535,7 +535,7 @@ export async function databaseRequest(
 
 export async function databaseJson<T>(
   path: string,
-  init: RequestInit = {},
+  init: DatabaseRequestInit = {},
   token?: string | null,
 ): Promise<T> {
   const response = await databaseRequest(path, init, token);

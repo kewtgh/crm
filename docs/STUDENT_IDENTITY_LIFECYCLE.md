@@ -63,6 +63,19 @@ reference to reverse the decision. If prior progression has written an incorrect
 the academic correction flow only after identifying the affected record and correct placement. Review
 the original batch and resulting academic records first. An applied batch is never rewritten.
 
+In **Students → Academic**, authorized staff create or correct individual school placements with
+their effective dates. A correction requires a reference and the visible row revision. Leave,
+withdrawal, transfer out and graduation explicitly record the end date for that episode. Resume
+study by creating a new current placement. The older leave record keeps its dates and audit trail.
+Current records visible on the Student profile come from their own educational placements.
+
+Annual progression changes the verified roster placement. It also carries forward a single current
+academic record when the source year and grade match and the placement has begun. If several
+eligible school records exist, the roster advances and every school record is retained for separate
+review. With no matching record, the generated progression record has no school. An archived record
+or future plan supplies no school to the new academic year. Prior batches and pre-existing business
+data are preserved when migration 153 is applied.
+
 For a manual review, the following can run from the browser console on the signed-in CRM origin.
 Start with the read-only request. Review the evidence before issuing the separate POST.
 

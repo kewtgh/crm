@@ -1,4 +1,5 @@
 import { databaseJson, databaseRequest } from "./db/gateway";
+import type { SaveAcademicPlacement } from "./academic-placement-contract";
 
 type PageOptions = { page?: number; pageSize?: number; query?: string; status?: string; grade?: string; academicYear?: string };
 export type PageResult<T> = { items: T[]; total: number; page: number; pageSize: number };
@@ -107,7 +108,7 @@ export type StudentDetail = StudentRecord & {
   strengthsMarkdown:string;supportNeedsMarkdown:string;interests:string[];preferredLearningStyle:string;
   academicRecords: Array<{
     id: string; curriculum: string; grade: string; academicYear: string; validFrom: string;
-    validTo: string; status: string; schoolZh: string; schoolEn: string;
+    validTo: string; status: string; schoolId: string; schoolZh: string; schoolEn: string; revision: number;
   }>;
   guardians: Array<{
     id: string; contactId: string; relationship: string; primary: boolean; emergency: boolean;
@@ -119,7 +120,7 @@ type StudentDetailRow = StudentRow & {
   learning_expectations_markdown:string;strengths_markdown:string;support_needs_markdown:string;interests:string[];preferred_learning_style:string;
   student_academic_records?: Array<{
     id: string; curriculum: string; grade: string; academic_year: string; valid_from: string;
-    valid_to: string | null; status: string; organizations: { name_zh: string; name_en: string } | null;
+    valid_to: string | null; status: string; revision: number; organizations: { id: string; name_zh: string; name_en: string } | null;
   }>;
   student_guardian_relationships?: Array<{
     id: string; guardian_contact_id: string; relationship_type: string; primary_guardian: boolean; emergency_contact: boolean;
@@ -128,7 +129,7 @@ type StudentDetailRow = StudentRow & {
 };
 
 export async function getStudentDetail(id: string): Promise<StudentDetail | null> {
-  const rows = await databaseJson<StudentDetailRow[]>(`/db/table/students?select=id,person_id,student_number,birth_date,household_id,current_grade,current_class,academic_year,status,personality_markdown,learning_expectations_markdown,strengths_markdown,support_needs_markdown,interests,preferred_learning_style,updated_at,contacts:contacts!students_person_id_fkey(name_zh,name_en),households:households!students_household_id_fkey(name_zh,name_en),student_academic_records:student_academic_records!student_academic_records_student_id_fkey(id,curriculum,grade,academic_year,valid_from,valid_to,status,organizations:organizations!student_academic_records_school_id_fkey(name_zh,name_en)),student_guardian_relationships:student_guardian_relationships!student_guardian_relationships_student_id_fkey(id,guardian_contact_id,relationship_type,primary_guardian,emergency_contact,legal_authority,contacts:contacts!student_guardian_relationships_guardian_contact_id_fkey(name_zh,name_en))&id=eq.${encodeURIComponent(id)}&limit=1`);
+  const rows = await databaseJson<StudentDetailRow[]>(`/db/table/students?select=id,person_id,student_number,birth_date,household_id,current_grade,current_class,academic_year,status,personality_markdown,learning_expectations_markdown,strengths_markdown,support_needs_markdown,interests,preferred_learning_style,updated_at,contacts:contacts!students_person_id_fkey(name_zh,name_en),households:households!students_household_id_fkey(name_zh,name_en),student_academic_records:student_academic_records!student_academic_records_student_id_fkey(id,curriculum,grade,academic_year,valid_from,valid_to,status,revision,organizations:organizations!student_academic_records_school_id_fkey(id,name_zh,name_en)),student_guardian_relationships:student_guardian_relationships!student_guardian_relationships_student_id_fkey(id,guardian_contact_id,relationship_type,primary_guardian,emergency_contact,legal_authority,contacts:contacts!student_guardian_relationships_guardian_contact_id_fkey(name_zh,name_en))&id=eq.${encodeURIComponent(id)}&limit=1`, { dateOnly: true });
   const row = rows[0];
   if (!row?.contacts) return null;
   return {
@@ -142,7 +143,7 @@ export async function getStudentDetail(id: string): Promise<StudentDetail | null
     academicRecords: (row.student_academic_records ?? []).map((item) => ({
       id: item.id, curriculum: item.curriculum, grade: item.grade, academicYear: item.academic_year,
       validFrom: item.valid_from, validTo: item.valid_to ?? "", status: item.status,
-      schoolZh: item.organizations?.name_zh ?? "", schoolEn: item.organizations?.name_en ?? "",
+      revision: item.revision, schoolId: item.organizations?.id ?? "", schoolZh: item.organizations?.name_zh ?? "", schoolEn: item.organizations?.name_en ?? "",
     })),
     guardians: (row.student_guardian_relationships ?? []).map((item) => ({
       id: item.id, contactId: item.guardian_contact_id, relationship: item.relationship_type, primary: item.primary_guardian,
@@ -177,6 +178,20 @@ export function addStudentAcademicRecord(input: {
       student_id: input.studentId, school_id: input.schoolId || null, curriculum: input.curriculum,
       grade: input.grade, academic_year: input.academicYear, valid_from: input.validFrom,
       valid_to: input.validTo || null, status: input.status,
+    }),
+  });
+}
+
+export function saveAcademicPlacement(input: SaveAcademicPlacement) {
+  return databaseJson<{ id: string; revision: number }>("/db/rpc/save_student_academic_placement", {
+    method: "POST",
+    body: JSON.stringify({
+      target_student: input.studentId, record_id: input.id, expected_revision: input.expectedRevision,
+      change_reason: input.changeReference, p_request_key: input.requestKey,
+      data: {
+        school_id: input.schoolId, curriculum: input.curriculum, grade: input.grade, academic_year: input.academicYear,
+        valid_from: input.validFrom, valid_to: input.validTo ?? null, status: input.status,
+      },
     }),
   });
 }

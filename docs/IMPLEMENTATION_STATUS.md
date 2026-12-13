@@ -1,4 +1,8 @@
-# Implementation status — v3.51.3 release candidate
+# Implementation status — v3.51.4 release candidate
+
+## v3.51.4 — Academic placement history
+
+Migration 153 makes academic placements revision-aware and adds an authorized, receipt-backed edit command with a change reference. School episodes record leave, withdrawal, transfer out, graduation and planned cancellation. Annual progression preserves simultaneous placements without copying planned schooling into the new academic year. [Student Lifecycle V4.0](STUDENT_LIFECYCLE_V4.md#phase-2-学籍经历)
 
 ## v3.51.3 — Student lifecycle overview
 

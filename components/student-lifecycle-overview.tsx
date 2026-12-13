@@ -17,7 +17,7 @@ const timelineResponse = (value: unknown) => studentTimelineSchema.parse(value);
 const followupsResponse = (value: unknown) => studentFollowupsSchema.parse(value);
 
 function lifecycleHref(student: string, id: string, kind: StudentTimeline["items"][number]["event_kind"] | StudentFollowups["items"][number]["work_kind"]) {
-  if (kind === "PLACEMENT") return `/students?focus=${student}&view=academic#academic-${id}`;
+  if (kind === "PLACEMENT" || kind === "PLACEMENT_ENDED") return `/students?focus=${student}&view=academic#academic-${id}`;
   if (kind.startsWith("ENROLLMENT")) return `/enrollments?focus=${id}`;
   if (kind.startsWith("APPLICATION")) return `/applications?focus=${id}`;
   if (kind.startsWith("SUPPORT")) return `/student-success?focus=${id}`;
@@ -53,7 +53,7 @@ export function StudentLifecycleOverview({ student }: { student: StudentDetail }
   const name = (zh?: string | null, en?: string | null) => businessIdentityName(locale === "zh-CN" ? zh : en) || businessIdentityName(locale === "zh-CN" ? en : zh);
   const factStatus = (row: StudentTimeline["items"][number]) => {
     if (!row.fact_status) return null;
-    if (row.event_kind === "PLACEMENT") return t(`education.academic.${row.fact_status.toLowerCase()}`);
+    if (row.event_kind === "PLACEMENT" || row.event_kind === "PLACEMENT_ENDED") return t(`education.academic.${row.fact_status.toLowerCase()}`);
     if (row.event_kind === "APPLICATION_DECIDED") return enumLabel(`applications.decision.${row.fact_status}`).label;
     if (row.event_kind === "SUPPORT_OUTCOME") return t(`successOutcome.result.${row.fact_status}`);
     return t(`tracking.status.${row.fact_status}`);

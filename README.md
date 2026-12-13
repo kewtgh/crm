@@ -1,6 +1,10 @@
 # ewaya CRM
 
-Current release candidate: **v3.51.3**
+Current release candidate: **v3.51.4**
+
+## v3.51.4 — Academic placement history
+
+Staff can record and correct individual academic placements with a change reference. Annual progression retains parallel school placements and uses the student's source-year placement when it is uniquely identified. See [Student Lifecycle V4.0](docs/STUDENT_LIFECYCLE_V4.md#phase-2-学籍经历).
 
 ## v3.51.3 — Student lifecycle overview
 

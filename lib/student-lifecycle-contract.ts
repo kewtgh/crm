@@ -9,7 +9,7 @@ export const studentTimelineSchema = z.object({
   items: z.array(z.object({
     ...record, record_id: z.uuid(), event_on: z.iso.date(), fact_status: z.string().nullable(),
     event_kind: z.enum([
-      "PLACEMENT", "ENROLLMENT_STARTED", "ENROLLMENT_COMPLETED", "ENROLLMENT_WITHDRAWN",
+      "PLACEMENT", "PLACEMENT_ENDED", "ENROLLMENT_STARTED", "ENROLLMENT_COMPLETED", "ENROLLMENT_WITHDRAWN",
       "APPLICATION_SUBMITTED", "APPLICATION_DECIDED", "APPLICATION_WITHDRAWN", "VISA_REVIEWED",
       "VISA_ISSUED", "ENTRY_CONFIRMED", "TRANSFER_COMPLETED", "SUPPORT_OUTCOME",
     ]),
