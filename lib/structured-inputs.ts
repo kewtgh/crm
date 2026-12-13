@@ -25,9 +25,9 @@ export const GRADE_OPTIONS=["Nursery","Pre-K","Kindergarten",...Array.from({leng
 export const CHANNEL_OPTIONS=["Teams","Zoom","Google Meet","电话","面谈","微信","WhatsApp","Email"];
 export const SOURCE_OPTIONS=["官网","广告","活动","转介绍","社交媒体","合作伙伴","其他"];
 
-export function academicYearOptions(value=""):string[] {
+export function academicYearOptions(value="",pastYears=15):string[] {
   const year=new Date().getUTCFullYear();
-  return [...new Set([...(value?[value]:[]),...Array.from({length:31},(_,i)=>`${year-15+i}-${year-14+i}`)])].sort();
+  return [...new Set([...(value?[value]:[]),...Array.from({length:pastYears+16},(_,i)=>`${year-pastYears+i}-${year-pastYears+i+1}`)])].sort();
 }
 
 export function parseTokens(value:string,max=30):string[] {

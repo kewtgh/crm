@@ -8,6 +8,7 @@ import { businessIdentityName } from "@/lib/ux-presentation";
 import type { StudentDetail } from "@/lib/v200-repository";
 import { useI18n } from "./i18n-provider";
 import { SectionHeader } from "./responsive-detail-layout";
+import { AcademicHighlights } from "./academic-development";
 import { StudentEnrollmentsSection } from "./student-enrollments-section";
 import { InlineMessage, Pagination } from "./ui";
 import { UiIcon } from "./ui-icon";
@@ -81,6 +82,7 @@ export function StudentLifecycleOverview({ student }: { student: StudentDetail }
         </li>)}
       </LifecycleRows>
     </section>
+    <AcademicHighlights compact studentId={student.id}/>
     <StudentEnrollmentsSection compact activeOnly studentId={student.id} studentLabel={name(student.nameZh, student.nameEn)}/>
     <section className="detail-section" aria-label={t("student360.timeline")}>
       <SectionHeader title={t("student360.timeline")} icon={<UiIcon name="activity"/>}/>

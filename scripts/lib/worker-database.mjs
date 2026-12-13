@@ -278,7 +278,7 @@ async function table(client, name, searchParams, options) {
     }).join(",")})`);
     const result = await client.query(
       `insert into public.${quoteIdentifier(name)}(${columns.map(quoteIdentifier).join(",")})
-       values ${tuples.join(",")} returning *`,
+       values ${tuples.join(",")}${headers.get("prefer")?.includes("return=minimal") ? "" : " returning *"}`,
       values,
     );
     return headers.get("prefer")?.includes("return=minimal") ? undefined : result.rows;
@@ -330,6 +330,11 @@ export async function workerJson(path, options = {}) {
       const businessTimezone = timezone.rows[0]?.business_timezone;
       if (!businessTimezone) throw new Error("WORKER_WORKSPACE_TIMEZONE_NOT_FOUND");
       await client.query("select set_config('TimeZone',$1,true)", [businessTimezone]);
+    }
+    // These legacy SECURITY DEFINER routines check the original service identity.
+    // Scope it to this RPC transaction and the authenticated worker role only.
+    if (rpcMatch && ["complete_privacy_export_execution", "fail_privacy_export_execution"].includes(rpcMatch[1])) {
+      await client.query("select set_config('app.system','true',true) where current_user='crm_worker'");
     }
     const result = rpcMatch
       ? await rpc(client, rpcMatch[1], options)

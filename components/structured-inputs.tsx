@@ -67,10 +67,10 @@ export function OptionInput({options,...props}:InputProps&{options:readonly stri
   return <><input {...props} list={id}/><datalist id={id}>{options.map(option=><option key={option} value={option}/>)}</datalist></>;
 }
 
-export function AcademicYearInput({value,defaultValue="",onChange,placeholder,...props}:React.SelectHTMLAttributes<HTMLSelectElement>&{placeholder?:string}) {
+export function AcademicYearInput({value,defaultValue="",onChange,placeholder,pastYears,...props}:React.SelectHTMLAttributes<HTMLSelectElement>&{placeholder?:string;pastYears?:number}) {
   const {t}=useI18n();
   const current=String(value??defaultValue??"");
-  return <select {...props} onChange={onChange} {...(value===undefined?{defaultValue}:{value})}><option value="">{placeholder??t("input.chooseAcademicYear")}</option>{academicYearOptions(current).map(year=><option value={year} key={year}>{year}</option>)}</select>;
+  return <select {...props} onChange={onChange} {...(value===undefined?{defaultValue}:{value})}><option value="">{placeholder??t("input.chooseAcademicYear")}</option>{academicYearOptions(current,pastYears).map(year=><option value={year} key={year}>{year}</option>)}</select>;
 }
 
 export function YearInput(props:Omit<InputProps,"type">) {

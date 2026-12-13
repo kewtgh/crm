@@ -1,5 +1,9 @@
 # Student Success architecture — v3.22
 
+## Academic development integration · v3.52.0
+
+[Academic development](ACADEMIC_DEVELOPMENT.md) uses the existing Case, Goal, academic Check-in, Task link and Outcome commands. The Goal description holds the individual learning plan. The Case owns the next review date. Migration 154 associates a Goal with one versioned assessment baseline and annotates a Check-in with its source and optional evidence. A staff review can explicitly create a student Task for the reviewer in the same transaction. Neither a numeric result nor a completed Task changes Goal attainment, Case health or Outcome. The collection API uses the submitted Case context while the individual route continues to verify its path ID.
+
 ## Scoped gap analysis
 
 `progression_batches` and `progression_batch_items` preview/apply Student grade advancement

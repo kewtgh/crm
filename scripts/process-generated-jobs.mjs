@@ -128,7 +128,7 @@ async function artifact(rows,format){
       type:String,
       wrap:true,
       fontWeight:rowIndex===0?"bold":undefined,
-      backgroundColor:rowIndex===0?"E8EEF7":undefined,
+      backgroundColor:rowIndex===0?"#E8EEF7":undefined,
     })));
     return writeXlsxFile(sheet,{orientation:"landscape",stickyRowsCount:1,columns:rows[0]?.map(()=>({width:24}))??[]}).toBuffer();
   }
@@ -212,12 +212,16 @@ async function privacyExport(job){
   appendPrivacyRecords(rows,"uploaded_contract_document",await request("/db/rpc/upload_privacy_records",{method:"POST",body:JSON.stringify({job_id:job.id,token:job.lease_token})}));
   appendPrivacyRecords(rows,"generated_contract_document",await request("/db/rpc/document_privacy_records",{method:"POST",body:JSON.stringify({job_id:job.id,token:job.lease_token})}));
   appendPrivacyRecords(rows,"import_lineage",await request("/db/rpc/import_privacy_records",{method:"POST",body:JSON.stringify({job_id:job.id,token:job.lease_token})}));
-  const leadContext=await leadPoolPrivacyRecords(requestAll,job.workspace_id,[...new Set(memberships.map(m=>m.household_id))],contactId);
+  const customer=await request("/db/rpc/privacy_customer_records",{
+    method:"POST",body:JSON.stringify({job_id:job.id,token:job.lease_token}),
+  });
+  if(!Array.isArray(customer.leads)||!Array.isArray(customer.opportunities))throw new Error("Invalid privacy customer scope");
+  const leadContext=await leadPoolPrivacyRecords(requestAll,job.workspace_id,[...new Set(memberships.map(m=>m.household_id))],contactId,customer.leads);
   appendPrivacyRecords(rows,"household_lead",leadContext.leads.filter(lead=>lead.subject_type==="HOUSEHOLD"));
   appendPrivacyRecords(rows,"individual_lead",leadContext.leads.filter(lead=>lead.subject_type==="CONTACT"));
   appendPrivacyRecords(rows,"lead_assignment_history",leadContext.assignments);
   const [personalOpportunities,payerLinks]=await Promise.all([
-    requestAll(`/db/table/opportunities?buyer_contact_id=eq.${encodeURIComponent(contactId)}&workspace_id=eq.${job.workspace_id}&order=created_at`),
+    customer.opportunities,
     requestAll(`/db/table/trade_payment_payers?payer_contact_id=eq.${encodeURIComponent(contactId)}&workspace_id=eq.${job.workspace_id}&order=payment_id`),
   ]);
   appendPrivacyRecords(rows,"individual_opportunity",personalOpportunities.map(({id,title_zh,title_en,stage,created_at})=>({id,title_zh,title_en,stage,created_at})));
@@ -234,6 +238,12 @@ async function privacyExport(job){
   appendPrivacyRecords(rows,"household_membership",memberships);
   appendPrivacyRecords(rows,"guardian_relationship",guardianRelations);
   appendPrivacyRecords(rows,"student",students);
+  const academic=await request("/db/rpc/academic_privacy_records",{
+    method:"POST",body:JSON.stringify({job_id:job.id,token:job.lease_token}),
+  });
+  appendPrivacyRecords(rows,"academic_assessment_version",academic.versions);
+  appendPrivacyRecords(rows,"academic_goal_measure",academic.measures);
+  appendPrivacyRecords(rows,"academic_review_context",academic.reviews);
   const enrollmentRecords=await enrollmentPrivacyRecords(requestAll,job.workspace_id,students.map(item=>item.id));
   appendPrivacyRecords(rows,"student_enrollment",enrollmentRecords.enrollments);
   appendPrivacyRecords(rows,"commission_accrual",await commissionPrivacyRecords(requestAll,job.workspace_id,enrollmentRecords.enrollments.map(item=>item.id)));

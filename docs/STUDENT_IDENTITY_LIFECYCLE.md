@@ -3,6 +3,10 @@
 Migration `202612030147_student_identity_lifecycle.sql` applies through the normal Bash release.
 It installs lifecycle and access checks. It makes no automatic changes to existing business rows.
 
+## Academic evidence · migration 154
+
+[Academic development](ACADEMIC_DEVELOPMENT.md) counts distinct assessment sittings in identity evidence, including results recorded without an Enrollment. Normal archive and restore preserve revisions. Reads and receipt replays require current authority over the live subject and applicable links. Approved privacy export includes assessment versions, Goal measures and review provenance. Privacy erasure also covers stand-alone results on a retained, redacted Student. Graduation and the end of a placement have no erasure effect.
+
 ## Normal operations
 
 A Student is an independently created education record linked to a Contact in the same workspace.

@@ -41,3 +41,6 @@ db/migrations/202610080117_revenue_candidates.sql -text whitespace=cr-at-eol
 db/migrations/202610080118_revenue_facts.sql -text whitespace=-blank-at-eof,cr-at-eol
 db/migrations/202610080119_cash_applications.sql -text whitespace=cr-at-eol
 db/migrations/202610080120_revenue_workspace_reads.sql -text whitespace=cr-at-eol
+
+# Keep the new assessment migration checksum identical on Windows and Linux.
+db/migrations/202612130154_academic_development.sql text eol=lf

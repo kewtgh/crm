@@ -1,4 +1,8 @@
-# Implementation status — v3.51.4 release candidate
+# Implementation status — v3.52.0 release candidate
+
+## v3.52.0 — Academic development
+
+Students → Academic supports historical results, comparable exam series, learning plans, staff reviews and follow-up tasks. Migration 154 preserves assessment revisions, connects existing Student Support records and extends privacy export and erasure. See [Student Lifecycle V4.0](STUDENT_LIFECYCLE_V4.md).
 
 ## v3.51.4 — Academic placement history
 

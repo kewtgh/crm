@@ -1,4 +1,5 @@
 import {privacyCalendarZh} from "./privacy-calendar";
+import {academicDevelopmentZh} from "./academic-development";
 import {studentProgressZh} from "./student-progress";
 import {aiIntegrationZh} from "./ai-integration";
 import {personalSettingsZh} from "./personal-settings";
@@ -556,6 +557,7 @@ export const zhCN: Messages = {
   ...globalDiscoveryZh,
   ...privacyCalendarZh,
   ...studentProgressZh,
+  ...academicDevelopmentZh,
   ...aiIntegrationZh,
   "datePicker.title": "日期选择器",
   "datePicker.rangeTitle": "选择日期范围",

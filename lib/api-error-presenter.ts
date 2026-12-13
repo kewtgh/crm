@@ -3,6 +3,8 @@ import { ApiClientError } from "./api-client";
 type Translator = (key: string, values?: Record<string, string | number>) => string;
 
 const codeKeys: Record<string, string> = {
+  ACADEMIC_INVALID:"academic.invalid",
+  ACADEMIC_SCALE_CHANGED:"academic.same",
   PRIVACY_SNAPSHOT_CONFLICT:"privacyFlow.reloadReview",
   PRIVACY_REQUEST_CONFLICT:"privacyFlow.conflict",
   PRIVACY_INPUT_INVALID:"privacyFlow.invalid",

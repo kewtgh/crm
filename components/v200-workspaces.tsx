@@ -18,6 +18,7 @@ import { UiIcon } from "./ui-icon";
 import { ResponsiveDetailLayout, SectionHeader } from "./responsive-detail-layout";
 import { StudentFamilySummary, StudentJourney, StudentActivitySummary, StudentSupportSummary } from "./student-record-context";
 import { StudentLifecycleOverview } from "./student-lifecycle-overview";
+import { AcademicDevelopment } from "./academic-development";
 import { StudentAcademicPlacements } from "./student-academic-placements";
 import { StudentProgress } from "./student-progress";
 import { EducationBusinessWorkspace } from "./education-business-workspace";
@@ -234,7 +235,10 @@ export function StudentsWorkspace({ initial, initialDetail = null }: { initial: 
         {detailTab==="tracking"&&<StudentProgress key={detail.id+":"+(recordParams.get("trackingId")??"")} student={detail} recordId={recordParams.get("trackingId")??undefined} reviewEnrollmentId={recordParams.get("reviewEnrollment")??undefined}/>}
         {detailTab==="support"&&<StudentSupportSummary student={detail}/>}
         {detailTab==="activity"&&<CustomerOperationsPanel subject="CONTACT" id={detail.personId} contentTab="followUp"/>}
-        {detailTab==="academic"&&<StudentAcademicPlacements key={detail.id} student={detail} editable={canManage} onChanged={()=>openDetail(detail,false)}/>}
+        {detailTab==="academic"&&<div className="workspace-main-stack" key={detail.id}>
+          <AcademicDevelopment student={detail} editable={canManage}/>
+          <StudentAcademicPlacements student={detail} editable={canManage} onChanged={()=>openDetail(detail,false)}/>
+        </div>}
         </div></ResponsiveDetailLayout>
       </DetailTabs>
       {editing&&<AccessibleDrawer guardChanges pending={pending} title={t("crm.edit")} onClose={()=>setEditing(false)}><form onSubmit={saveStudent}>
