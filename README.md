@@ -1,6 +1,10 @@
 # ewaya CRM
 
-Current release candidate: **v3.54.0**
+Current release candidate: **v3.55.0**
+
+## v3.55.0 — Student lifecycle actions
+
+Staff can filter authorized student work by responsibility, business day and source, open the specific record and complete linked CRM tasks. [Student actions](docs/STUDENT_LIFECYCLE_ACTIONS.md) and Student 360 share one read model. Only the source workflow confirms the result.
 
 ## v3.54.0 — Student Success service reviews and handover
 

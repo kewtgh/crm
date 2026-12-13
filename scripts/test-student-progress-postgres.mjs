@@ -94,6 +94,9 @@ async function main() {
     assert.equal((await read(visaA)).progress_status,"APPROVED");
     assert.equal((await read(visaA)).issued_on,null);
     assert.equal((await read(visaB)).visa_result,null);
+    const actions=async origins=>(await scalar(app,"select public.student_lifecycle_actions($1)",[{student,origins}]))?.items??[];
+    assert.ok((await actions("VISA")).some(r=>r.source_id===visaA&&r.work_kind==="VISA_REVIEW"));
+    assert.ok(!(await actions("VISA")).some(r=>r.source_id===visaB&&r.work_kind==="VISA_REVIEW"));
     await save(visaA,2,{...visa,result_id:resultId,issued_on:"2024-02-02",valid_until:"2025-02-02",confirmation_reference:"QA-148-VISA"},true);
     assert.equal((await read(visaA)).progress_status,"EXPIRED");
     assert.ok((await read(visaA)).confirmed_at);
@@ -159,10 +162,16 @@ async function main() {
     await Promise.all([runWorker(),runWorker()]);
     const appointmentTask=await scalar(admin,"select task_id from public.student_progress_task_links where tracking_id=$1 and checkpoint='VISA_APPOINTMENT'",[visaB]);
     assert.ok(appointmentTask);
+    assert.equal((await actions("VISA")).find(r=>r.source_id===visaB&&r.cycle==="VISA_APPOINTMENT").tasks[0].id,appointmentTask);
     await scalar(app,"select (public.save_admission_milestone($1,1,$2,$3,'')).id",
       [appointment,{...appointmentData,status:"COMPLETED",completed_at:"2026-11-10T15:00:00Z"},id()]);
     const first=await counts();
     assert.equal(first.length,4);
+    const transferWork=async()=>(await actions("TRANSFER")).filter(r=>r.source_id===transferId);
+    const checkpoints=await transferWork();
+    assert.equal(checkpoints.length,4);
+    assert.equal(new Set(checkpoints.map(r=>r.action_id)).size,4);
+    for(const task of first)assert.deepEqual(checkpoints.find(r=>r.cycle===task.checkpoint).tasks.map(t=>t.id),[task.task_id]);
     assert.match(first[3].due,/2026-02-28 14:00:00/);
     await runWorker();
     assert.ok(await scalar(admin,"select archived_at is not null from public.crm_tasks where id=$1",[appointmentTask]));
@@ -179,6 +188,8 @@ async function main() {
     assert.equal(revised[3].owner_id,other);
     assert.match(revised[3].due,/2026-01-31 14:00:00/);
     assert.equal(revised[3].task_id,first[3].task_id);
+    assert.equal((await transferWork()).find(row=>row.cycle===first[0].checkpoint).tasks[0].status,"DONE");
+    assert.equal((await transferWork()).find(row=>row.cycle===first[3].checkpoint).due_on,"2026-01-31");
     await save(transferId,2,{...transfer,status:"DEFERRED",note:"Fictional date review"});
     await runWorker();
     assert.ok((await counts()).slice(1).every(task=>task.archived_at!==null));
@@ -214,6 +225,8 @@ async function main() {
     await save(transferId,4,{...transfer,application_id:destinationApplication,actual_on:"2026-02-25",destination_id:targetId});
     assert.equal((await read(transferId)).progress_status,"COMPLETED");
     assert.equal(await field(transferId,"destination_actual_on"),"2026-02-28");
+    assert.equal((await transferWork()).length,0);
+    pass("E live action checkpoints and tasks, replan, distinct visa evidence and destination entry resolution");
     assert.equal((await read(entryId)).school_id,fixture.origin);
     assert.equal((await read(targetId)).school_id,fixture.target);
     await save(unknownTransfer,1,{...draftTransfer,source_id:unknownEntry,status:"NOT_REQUIRED",note:"Fictional opt-out"});

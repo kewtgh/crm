@@ -828,3 +828,34 @@ select:not([multiple]) { appearance:none; background-image:url("data:image/svg+x
   .calendar-toolbar:has(.crm-month-jump) { grid-template-columns:1fr; }
   .calendar-toolbar:has(.crm-month-jump) h2 { text-align:left; }
 }
+
+/* Student actions keep business context and linked work in one reading order. */
+.student-action-filters, .student-action-list { padding:var(--space-16); }
+.student-action-tools, .student-action-totals, .student-action-tags, .student-action-links {
+  display:flex; align-items:center; gap:var(--space-8); flex-wrap:wrap; min-width:0;
+}
+.student-action-tools { justify-content:space-between; }
+.student-action-fields, .student-action-main {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--space-16); min-width:0;
+}
+.student-action-main { grid-template-columns:minmax(0,1.45fr) minmax(0,1fr) minmax(9rem,auto); align-items:start; }
+.student-action-fields { margin-block:var(--space-12); }
+.student-action-fields > *, .student-action-editor fieldset { min-width:0; }
+.student-action-filters summary { cursor:pointer; font-weight:600; padding-block:var(--space-8); }
+.student-action-totals { gap:var(--space-12); color:var(--muted); font-size:.875rem; }
+.student-action-totals strong { font-variant-numeric:tabular-nums; color:var(--text); }
+.student-action-row { border-top:1px solid var(--line); padding:var(--space-16) 0; overflow-wrap:anywhere; }
+.student-action-row h3 { font-size:1rem; margin:var(--space-4) 0; }
+.student-action-row small { display:block; color:var(--muted); line-height:1.5; margin-top:var(--space-4); }
+.student-action-main strong { display:block; font-variant-numeric:tabular-nums; }
+.student-action-tags, .student-action-tasks { margin-top:var(--space-8); }
+.student-action-links { flex-direction:column; align-items:flex-end; }
+.student-action-tasks { border-left:3px solid var(--line); padding-left:var(--space-12); }
+.student-action-task { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:var(--space-12); padding-block:var(--space-4); }
+.student-action-editor > fieldset { display:grid; gap:var(--space-16); padding:0; border:0; margin:0; }
+@media (max-width: 860px) {
+  .student-action-fields, .student-action-main { grid-template-columns:minmax(0,1fr); gap:var(--space-8); }
+  .student-action-links { flex-direction:row; align-items:center; }
+  .student-action-task { grid-template-columns:minmax(0,1fr); justify-items:start; gap:var(--space-4); }
+  .student-actions :is(.text-button,summary) { min-height:44px; }
+}

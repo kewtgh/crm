@@ -81,8 +81,15 @@ async function main() {
     const old=await read();
     await app.query("select public.save_student_success_outcome($1,null,$2,$3)",[id(),{case_id:c,goal_id:goal,outcome_type:"LANGUAGE",result:"OBSERVED",occurred_on:"2024-07-01",title:"Fictional participation",summary:null,owner_id:other},id()]);
     await assert.rejects(save(3,review(old,"TRANSITION",{conclusion:"PAUSED"})),/VERSION_CONFLICT/);
-    await save(3,review(await read(),"TRANSITION",{conclusion:"PAUSED"}));
+    const serviceActions=async()=> (await scalar(app,"select public.student_lifecycle_actions($1)",[{student}])).items;
+    const pause=review(await read(),"TRANSITION",{conclusion:"PAUSED"});
+    pause.decisions["INTERVENTION:"+intervention]="DEFER";
+    pause.decisions["TASK:"+support.taskId]="DEFER";
+    await save(3,pause);
+    assert.ok(!(await serviceActions()).some(row=>row.source_id===intervention||row.source_id===support.taskId));
+    assert.ok((await serviceActions()).some(row=>row.source_id===first.taskId));
     await save(4,review(await read(),"TRANSITION",{conclusion:"ACTIVE"}));
+    assert.ok((await serviceActions()).some(row=>row.source_id===intervention&&row.task_count===1));
     const pending=await read();
     assert.equal(pending.work.filter(x=>x.kind==="TASK").length,3);
     const delegate=review(pending,"ASSIGN",{recipientId:other,changeCaseOwner:false});
@@ -143,6 +150,7 @@ async function main() {
       assert.equal(concurrent.filter(x=>x.status==="fulfilled").length,1);
       assert.match(concurrent.find(x=>x.status==="rejected").reason.message,/VERSION_CONFLICT/);
     }finally{await peer.end()}
+    assert.ok((await serviceActions()).some(row=>row.source_id===intervention&&!row.can_create));
     await assert.rejects(saveGoal(3),/SERVICE_REVIEW_REQUIRED/);
     await save(7,review(await read(),"TRANSITION",{conclusion:"ACTIVE"}));
     await admin.query("update public.contacts set archived_at=now() where id=$1",[contact]);

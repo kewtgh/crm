@@ -1,5 +1,10 @@
 # Student progress tracking
 
+## Action Center · v3.55.0
+
+[Student actions](STUDENT_LIFECYCLE_ACTIONS.md) uses the same reminder schedule and exact tracking ID and checkpoint as the Worker. The schedule now executes under its caller. The Worker retains its existing rights. A staff member must be able to read both the tracking record and the task to see the link. The date shown for advance action can precede the actual appointment or validity end. Correcting dates preserves the completed task and its owner. A linked task can lead back to the exact episode. Recycle, withdrawal and changes of access are rechecked before dispatch.
+
+
 Open **Students → Progress tracking** for the follow-up queue and transfer policies. On an individual
 Student, open **Progress tracking** to add or review a visa attempt, school entry or transfer. Each
 record links to its Enrollment and any selected school Application. The queue links to the exact

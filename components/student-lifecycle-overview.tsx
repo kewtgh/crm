@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useScopeQuery } from "@/hooks/use-scope-query";
 import { studentFollowupsSchema, studentTimelineSchema, type StudentFollowups, type StudentTimeline } from "@/lib/student-lifecycle-contract";
+import {studentActionHref} from "@/lib/student-actions";
 import { businessIdentityName } from "@/lib/ux-presentation";
 import type { StudentDetail } from "@/lib/v200-repository";
 import { useI18n } from "./i18n-provider";
@@ -17,7 +18,7 @@ import { useUserPreferences } from "./user-preferences-context";
 const timelineResponse = (value: unknown) => studentTimelineSchema.parse(value);
 const followupsResponse = (value: unknown) => studentFollowupsSchema.parse(value);
 
-function lifecycleHref(student: string, id: string, kind: StudentTimeline["items"][number]["event_kind"] | StudentFollowups["items"][number]["work_kind"]) {
+function lifecycleHref(student: string, id: string, kind: StudentTimeline["items"][number]["event_kind"]) {
   if (kind === "PLACEMENT" || kind === "PLACEMENT_ENDED") return `/students?focus=${student}&view=academic#academic-${id}`;
   if (kind.startsWith("ENROLLMENT")) return `/enrollments?focus=${id}`;
   if (kind.startsWith("APPLICATION")) return `/applications?focus=${id}`;
@@ -73,12 +74,12 @@ export function StudentLifecycleOverview({ student }: { student: StudentDetail }
     </section>
     <section className="detail-section" aria-label={t("student360.followups")}>
       <SectionHeader title={t("student360.followups")} icon={<UiIcon name="calendar"/>}
-        action={<Link className="text-button" href={trackingHref}>{t("tracking.title")}</Link>}/>
+        action={<div className="detail-actions"><Link className="text-button" href={"/action-center?view=students&student="+student.id}>{t("actions.title")}</Link><Link className="text-button" href={trackingHref}>{t("tracking.title")}</Link></div>}/>
       <LifecycleRows query={work} onPage={setWorkPage} empty={t("student360.noFollowups")}>
-        {work.data?.items.map(row => <li key={`${row.work_kind}:${row.source_id}`}>
+        {work.data?.items.map(row => <li key={row.action_id}>
           <span className="student-lifecycle-date">{row.due_on ? date(row.due_on) : t("student360.noDueDate")}</span>
-          <div><Link href={lifecycleHref(student.id, row.source_id, row.work_kind)}>{t(`student360.work.${row.work_kind}`)}</Link>
-            <small>{[name(row.name_zh, row.name_en), name(row.owner_name_zh, row.owner_name_en) || t("student360.noOwner")].filter(Boolean).join(" · ")}</small></div>
+          <div><Link href={studentActionHref(row)}>{t(`actions.kind.${row.work_kind}`)}</Link>
+            <small>{[name(row.name_zh, row.name_en), row.owner_missing?t("actions.unassigned"):name(row.owner_name_zh, row.owner_name_en) || t("actions.unnamed"),row.task_count?t("actions.openCount",{count:row.open_count}):null].filter(Boolean).join(" · ")}</small></div>
         </li>)}
       </LifecycleRows>
     </section>

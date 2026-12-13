@@ -64,9 +64,11 @@ try {
   pass("canonical Student, mixed roles, namesakes, alumni and cross-workspace RLS");
 
   assert.equal(await scalar(admin,"select count(*)::integer from public.grade_progression_rules where workspace_id=$1 and from_grade='G5' and active",[ws]),1);
+  const conflict=await student(await contact("Fictional grade correction"));
   const batch=await scalar(app,"select (public.preview_student_progression('2040-2041','2041-2042',$1)).id",[uuid()]);
   const items=async()=>(await app.query("select * from public.read_progression_batch_items($1)",[batch])).rows;
   assert.equal((await items()).some(row=>row.student_id===alumni||row.student_id===foreign),false);
+  await admin.query("update public.students set current_grade='G6',updated_at=clock_timestamp() where id=$1",[conflict]);
   const childItem=(await items()).find(row=>row.student_id===child);
   const revokedItem=(await items()).find(row=>row.student_id===erroneous);
   assert.ok(childItem?.eligible&&revokedItem?.eligible);
@@ -111,6 +113,8 @@ try {
   assert.equal(await scalar(app,"select (public.apply_student_progression($1,$2)).status",[batch,key]),"PARTIAL_FAILED");
   assert.equal(await scalar(app,"select (public.apply_student_progression($1,$2)).status",[batch,key]),"PARTIAL_FAILED");
   const after=await items();
+  const exceptions=await scalar(app,"select public.student_lifecycle_actions($1)",[{origins:"PROGRESSION"}]);
+  assert.deepEqual(exceptions.items.map(r=>[r.student_id,r.state]),[[conflict,"STUDENT_VERSION_CONFLICT"]]);
   assert.ok(after.some(row=>row.student_id===namesake1&&row.status==="APPLIED"));
   assert.ok(after.some(row=>row.student_id===namesake2&&row.status==="APPLIED"));
   assert.ok(after.some(row=>row.id===childItem.id&&row.status==="FAILED"&&row.error_code==="STUDENT_UNAVAILABLE"));

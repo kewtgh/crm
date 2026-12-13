@@ -13,6 +13,7 @@ import { roleMessageKey } from "@/lib/roles";
 import { useUserPreferences } from "./user-preferences-context";
 import { useI18n } from "./i18n-provider";
 import { StatusBadge, InlineMessage } from "./ui";
+import {hasCapability} from "@/lib/capabilities";
 import { PageHeader } from "./workspace-heading";
 import { EmptyState } from "./data-state";
 import { FilterToolbar } from "./search-filter-bar";
@@ -39,8 +40,10 @@ export function ActionCenterPage({ snapshot: initial }: { snapshot: ActionCenter
     else { setSnapshot(result.value); setError(""); }
   };
 
+  const students=hasCapability(snapshot.role,"education.view");
   return <div className="page-stack action-center-page" aria-busy={pending}>
     <PageHeader eyebrow={t("actionCenter.eyebrow")} title={t("actionCenter.title")}
+      actions={students&&<Link className="primary-button" href="/action-center?view=students&scope=mine">{t("actions.title")} <ArrowRight size={16}/></Link>}
       description={t("actionCenter.description", { role: t(roleMessageKey[snapshot.role]) })}
       status={<StatusBadge tone={incomplete ? "amber" : snapshot.urgent ? "red" : "green"}>{t(incomplete ? "actionReview.incomplete" : snapshot.urgent ? "actionCenter.urgentCount" : "actionCenter.clear", { count: snapshot.urgent })}</StatusBadge>}/>
     {unavailable.length > 0 && <InlineMessage type="warning">{t("actionReview.unavailable", { sources: unavailable.map(source => t(`actionReview.source.${source}`)).join(" · ") })}</InlineMessage>}

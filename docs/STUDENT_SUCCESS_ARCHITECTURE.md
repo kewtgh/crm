@@ -1,5 +1,9 @@
 # Student Success architecture — v3.22
 
+## Student actions · v3.55.0
+
+[Student actions](STUDENT_LIFECYCLE_ACTIONS.md) shares the Case review date, intervention and goal task links and handover decisions. The latest transition controls outstanding work in a paused or ended case. KEEP continues the indicated item. DEFER omits it from this view while preserving CRM work and reminders. Changing a Case owner never silently changes a child owner. Action links select the specific Case child before pagination. A completed Task leaves an unresolved goal available for manual evaluation.
+
 ## School entry and service continuity · v3.53.0
 
 A confirmed school entry opens the authorized Case on its exact Enrollment. Without a visible Case, the link opens Student Success filtered by that Enrollment, where the existing eligibility and case command apply. Entry confirmation, a new destination or a completed transfer never starts or closes a Case, changes its owner, transfers tasks or copies support material. The source and destination can have different service plans. See [Student progress tracking](STUDENT_PROGRESS_TRACKING.md).

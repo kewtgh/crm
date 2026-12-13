@@ -1,5 +1,6 @@
 import {privacyCalendarZh} from "./privacy-calendar";
 import {academicDevelopmentZh} from "./academic-development";
+import {studentActionsZh} from "./student-actions";
 import {studentServiceZh} from "./student-service";
 import {studentProgressZh} from "./student-progress";
 import {aiIntegrationZh} from "./ai-integration";
@@ -559,6 +560,7 @@ export const zhCN: Messages = {
   ...privacyCalendarZh,
   ...studentProgressZh,
   ...studentServiceZh,
+  ...studentActionsZh,
   ...academicDevelopmentZh,
   ...aiIntegrationZh,
   "datePicker.title": "日期选择器",

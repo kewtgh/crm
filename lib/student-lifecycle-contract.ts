@@ -1,3 +1,4 @@
+import {actionPage} from "./student-actions";
 import { z } from "zod";
 
 const names = { name_zh: z.string().nullable(), name_en: z.string().nullable() };
@@ -16,13 +17,7 @@ export const studentTimelineSchema = z.object({
   })),
 });
 
-export const studentFollowupsSchema = z.object({
-  ...page,
-  items: z.array(z.object({
-    ...record, due_on: z.iso.date().nullable(), owner_name_zh: z.string().nullable(), owner_name_en: z.string().nullable(),
-    work_kind: z.enum(["APPLICATION_DEADLINE", "VISA_REVIEW", "VISA_FOLLOWUP", "ENTRY_FOLLOWUP", "TRANSFER_FOLLOWUP", "SUPPORT_REVIEW"]),
-  })),
-});
+export const studentFollowupsSchema = actionPage;
 
 export type StudentTimeline = z.infer<typeof studentTimelineSchema>;
 export type StudentFollowups = z.infer<typeof studentFollowupsSchema>;

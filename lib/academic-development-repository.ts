@@ -52,6 +52,7 @@ export async function readAcademicDevelopment(query:z.infer<typeof academicQuery
       search(["title","cohort_name_en","cohort_name_zh"]);
       return goalPage.parse(await readPage("student_academic_goals",params,page));
     case "feedback":
+      if(query.recordId)params.set("id","eq."+query.recordId);
       params.set("order","occurred_at.desc,id.asc");
       return feedbackPage.parse(await readPage("student_academic_feedback",params,page));
     case "history":
@@ -66,6 +67,7 @@ export async function readAcademicDevelopment(query:z.infer<typeof academicQuery
       search(["name","dimension","edition","scale","term"]);
       return optionPage.parse(await readPage("student_assessments",params,page));
     case "assessments":
+      if(query.recordId)params.set("id","eq."+query.recordId);
       params.set("order",assessmentOrder);
       search(["name","dimension","edition","scale","term"]);
       if(query.kind)params.set("kind","eq."+query.kind);

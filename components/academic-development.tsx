@@ -9,6 +9,7 @@ import type { StudentDetail } from "@/lib/v200-repository";
 import { useI18n } from "./i18n-provider";
 import { useUserPreferences } from "./user-preferences-context";
 import { AssessmentEditor, placementLabel, PlacementSelect } from "./academic-assessment-editor";
+import {useSearchParams} from "next/navigation";
 import { AcademicReview, caseForGoal } from "./academic-review";
 import { SuccessGoalEditor } from "./student-success-editor";
 import { SuccessOutcomeEditor } from "./student-success-outcomes-panel";
@@ -99,7 +100,9 @@ function Assessments({student,editable,onChanged}:{student:StudentDetail;editabl
   const {t}=useI18n();
   const {formatDate}=useUserPreferences();
   const [page,setPage]=useState(1);
-  const [filters,setFilters]=useState<Record<string,string>>({});
+  const params=useSearchParams();
+  const recordId=params.get("focus")===student.id?params.get("assessmentId"):null;
+  const [filters,setFilters]=useState<Record<string,string>>(recordId?{recordId}:{});
   const [placement,setPlacement]=useState("");
   const [invalid,setInvalid]=useState(false);
   const [epoch,reset]=useState(0);
@@ -232,8 +235,11 @@ function Feedback({studentId}:{studentId:string}){
   const {t,locale}=useI18n();
   const {formatDate}=useUserPreferences();
   const [page,setPage]=useState(1);
-  const reviews=useScopeQuery(endpoint,queryFor(studentId,"feedback",page),feedbackPage.parse);
+  const params=useSearchParams();
+  const [focus,choose]=useState(params.get("focus")===studentId?params.get("feedbackId"):null);
+  const reviews=useScopeQuery(endpoint,queryFor(studentId,"feedback",page,focus?{recordId:focus}:{}),feedbackPage.parse);
   return <ListState query={reviews} onPage={setPage}>
+    {focus&&<button type="button" className="text-button" onClick={()=>choose(null)}>{t("actions.reset")}</button>}
     {!reviews.data?.items.length&&<p className="detail-empty">{t("academic.noFeedback")}</p>}
     {reviews.data?.items.map(item=><article key={item.id} className="academic-row">
       <b>{item.review_kind?t("academic.type."+item.review_kind):t("academic.checkin")}</b> · {item.source?t("academic.source."+item.source):t("ux.record.notRecorded")}
@@ -252,7 +258,8 @@ function Feedback({studentId}:{studentId:string}){
 
 export function AcademicDevelopment({student,editable}:{student:StudentDetail;editable:boolean}){
   const {t}=useI18n();
-  const [section,show]=useState("results");
+  const params=useSearchParams();
+  const [section,show]=useState(params.get("focus")===student.id&&params.has("feedbackId")?"feedback":"results");
   const [revision,update]=useState(0);
   const [saved,setSaved]=useState(false);
   const refresh=(feedback=false)=>{if(feedback)show("feedback");update(r=>r+1);setSaved(true);};
