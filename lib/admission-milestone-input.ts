@@ -17,5 +17,11 @@ export const milestoneDataSchema=z.object({enrollment_id:z.uuid(),application_id
  if(!parsed.success)ctx.addIssue({code:"custom",path:["metadata"],message:"MILESTONE_METADATA_INVALID"});
 }).transform(data=>({...data,metadata:(milestoneMetadataSchemas[data.milestone_type as keyof typeof milestoneMetadataSchemas]??z.object({}).strict()).parse(data.metadata) as Record<string,unknown>}));
 export type MilestoneData=z.infer<typeof milestoneDataSchema>;
-export const milestoneSaveSchema=z.object({id:z.uuid(),expectedRevision:z.number().int().positive().max(2147483647).nullable(),requestKey:z.string().min(8).max(160),statusReason:z.string().trim().max(1000).default(""),data:milestoneDataSchema}).strict();
+export const visaOriginSchema=z.strictObject({
+  studentId:z.uuid(), enrollmentId:z.uuid(), applicationId:z.uuid().nullable(), applicationRevision:z.number().int().positive().nullable(),
+  attemptId:z.uuid(), attemptRevision:z.number().int().positive().nullable(), type:z.enum(["VISA_APPLICATION","VISA_APPOINTMENT","VISA_RESULT"]),
+}).refine(origin=>(origin.applicationId===null)===(origin.applicationRevision===null));
+export type VisaOrigin=z.infer<typeof visaOriginSchema>;
+export const milestoneSaveSchema=z.object({origin:visaOriginSchema.optional(),id:z.uuid(),expectedRevision:z.number().int().positive().max(2147483647).nullable(),requestKey:z.string().min(8).max(160),statusReason:z.string().trim().max(1000).default(""),data:milestoneDataSchema}).strict()
+  .refine(({data,origin})=>!origin||origin.type===data.milestone_type&&origin.applicationId===data.application_id&&origin.enrollmentId===data.enrollment_id);
 export const milestoneFiltersSchema=z.object({enrollmentId:z.uuid(),applicationId:z.uuid().optional(),page:z.coerce.number().int().min(1).max(100000).default(1),pageSize:z.coerce.number().int().min(1).max(50).default(20)});

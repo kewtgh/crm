@@ -31,6 +31,13 @@ export async function getProgressPage(input: Filters) {
   }
   if (review) return pageOf<ProgressReviewRow>("student_transfer_review", params, input.page);
   if (input.kind) params.set("kind", "eq." + input.kind);
+  if (input.live&&input.kind==="MATRICULATION") params.set("status","not.in.(CANCELLED,NO_SHOW)");
+  if (input.applicationId) params.set("application_id","eq."+input.applicationId);
+  if (input.enrollmentId) params.set("enrollment_id","eq."+input.enrollmentId);
+  if (input.milestoneId) {
+    params.set("kind","eq.VISA");
+    params.append("or","("+["submission_id","appointment_id","result_id"].map(key=>key+".eq."+input.milestoneId).join(",")+")");
+  }
   const filters = {
     ALL: {},
     TRANSFER_REVIEW: {},
@@ -47,7 +54,7 @@ export async function getProgressPage(input: Filters) {
   if (input.from && input.to) params.set("and", "(next_on.gte." + input.from + ",next_on.lte." + input.to + ")");
   else if (input.from) params.set("next_on", "gte." + input.from);
   else if (input.to) params.set("next_on", "lte." + input.to);
-  const page = await pageOf<ProgressRow & {business_dates: Partial<ProgressRow>}>("student_progress_records", params, input.page);
+  const page = await pageOf<ProgressRow & {business_dates: Partial<ProgressRow>}>(input.studentId ? "student_journey_records" : "student_progress_records", params, input.page);
   return {...page,items:page.items.map(({business_dates,...row})=>({...row,...business_dates}))};
 }
 
@@ -65,7 +72,7 @@ export async function listProgressOptions(input: ProgressOptionInput) {
   const params = new URLSearchParams({ student_id: `eq.${studentId}`, order: "updated_at.desc,id.asc" });
   const term = input.query?.replace(/[\\*,()%_]/g, " ").trim();
   const search = (columns: string[]) => {
-    if (term) params.set("or", `(${columns.map(column => `${column}.ilike.*${term}*`).join(",")})`);
+    if (term) params.append("or", `(${columns.map(column => `${column}.ilike.*${term}*`).join(",")})`);
   };
   const empty = { page, pageSize: size, total: 0, items: [] };
   const option = (id: string, enrollment: string): ProgressOption => ({
@@ -81,14 +88,14 @@ export async function listProgressOptions(input: ProgressOptionInput) {
   }
   if (optionKind === "APPLICATION") {
     if (enrollmentId) params.set("enrollment_id", `eq.${enrollmentId}`);
-    search(["target_name_zh", "target_name_en", "external_application_id", "product_name_zh", "product_name_en"]);
-    params.set("select", "id,enrollment_id,target_name_zh,target_name_en,external_application_id,deadline_on,status");
+    search(["target_name_zh", "target_name_en", "cohort_name_zh","cohort_name_en", "external_application_id", "product_name_zh", "product_name_en"]);
+    params.set("select", "id,revision,enrollment_id,cohort_name_zh,cohort_name_en,target_name_zh,target_name_en,external_application_id,deadline_on,status");
     const result = await pageOf<{
-      id: string; enrollment_id: string; target_name_zh: string | null; target_name_en: string | null;
+      id: string; enrollment_id: string; revision:number; cohort_name_en:string; cohort_name_zh:string; target_name_zh: string | null; target_name_en: string | null;
       external_application_id: string | null; deadline_on: string | null; status: string;
     }>("student_application_records", params, page, size, true);
     return progressOptionPageSchema.parse({ ...result, items: result.items.map(item => ({ ...option(item.id, item.enrollment_id),
-      nameZh: item.target_name_zh, nameEn: item.target_name_en, context: item.external_application_id, date: item.deadline_on, status: item.status })) });
+      revision:item.revision,contextZh:item.cohort_name_zh,contextEn:item.cohort_name_en,nameZh: item.target_name_zh, nameEn: item.target_name_en, context: item.external_application_id, date: item.deadline_on, status: item.status })) });
   }
   if (optionKind === "ENTRY_SOURCE" || optionKind === "ENTRY_DESTINATION") {
     params.set("kind", "eq.MATRICULATION");
@@ -97,14 +104,21 @@ export async function listProgressOptions(input: ProgressOptionInput) {
       params.set("status", "not.in.(CANCELLED,NO_SHOW)");
     } else {
       params.set("status", "eq.CONFIRMED");
-      if (sourceId) params.set("id", `neq.${sourceId}`);
+      if (!sourceId) return empty;
+      const source = (await databaseJson<Pick<ProgressRow,"school_id"|"actual_on">[]>("/db/table/student_progress_records?"+new URLSearchParams({
+        student_id:"eq."+studentId,id:"eq."+sourceId,kind:"eq.MATRICULATION",status:"eq.CONFIRMED",select:"school_id,actual_on",
+      }),{dateOnly:true}))[0];
+      if (!source?.school_id || !source.actual_on) return empty;
+      params.set("id", "neq."+sourceId);
+      params.set("school_id","neq."+source.school_id);
+      params.set("actual_on","gte."+source.actual_on);
       if (applicationId) params.set("application_id", `eq.${applicationId}`);
     }
     search(["school_name_zh", "school_name_en", "program", "cohort_name_zh", "cohort_name_en"]);
-    params.set("select", "id,enrollment_id,owner_id,school_name_zh,school_name_en,program,cohort_name_zh,cohort_name_en,actual_on,planned_on");
+    params.set("select", "id,revision,enrollment_id,owner_id,school_name_zh,school_name_en,program,cohort_name_zh,cohort_name_en,actual_on,planned_on");
     const result = await pageOf<ProgressRow>("student_progress_records", params, page, size, true);
     return progressOptionPageSchema.parse({ ...result, items: result.items.map(item => ({ ...option(item.id, item.enrollment_id),
-      ownerId: item.owner_id, nameZh: item.school_name_zh, nameEn: item.school_name_en, context: item.program,
+      revision:item.revision,ownerId: item.owner_id, nameZh: item.school_name_zh, nameEn: item.school_name_en, context: item.program,
       contextZh: item.cohort_name_zh, contextEn: item.cohort_name_en, date: item.actual_on ?? item.planned_on })) });
   }
   if (!enrollmentId) return empty;
@@ -115,20 +129,22 @@ export async function listProgressOptions(input: ProgressOptionInput) {
   params.delete("student_id");
   params.set("enrollment_id", `eq.${enrollmentId}`);
   params.set("application_id", applicationId ? `eq.${applicationId}` : "is.null");
+  if(input.attemptId) params.append("or","(attempt_id.is.null,attempt_id.eq."+input.attemptId+")");
+  else params.set("attempt_id","is.null");
   params.set("milestone_type", `eq.${optionKind}`);
   params.set("order", "sequence.asc,id.asc");
   if (term && /^\d{1,6}$/.test(term)) params.set("sequence", `eq.${Number(term)}`);
   else if (term) search(["external_reference"]);
-  params.set("select", "id,enrollment_id,sequence,status,scheduled_at,completed_at");
+  params.set("select", "id,revision,enrollment_id,sequence,status,scheduled_at,completed_at,external_reference");
   const result = await pageOf<{
-    id: string; enrollment_id: string; sequence: number; status: string; scheduled_at: string | null; completed_at: string | null;
-  }>("admission_milestone_records", params, page, size);
+    id: string; enrollment_id: string; revision:number; external_reference:string|null; sequence: number; status: string; scheduled_at: string | null; completed_at: string | null;
+  }>("student_visa_options", params, page, size);
   return progressOptionPageSchema.parse({ ...result, items: result.items.map(item => ({ ...option(item.id, item.enrollment_id),
-    sequence: item.sequence, status: item.status, date: (item.completed_at ?? item.scheduled_at)?.slice(0, 10) ?? null })) });
+    revision:item.revision,context:item.external_reference,sequence: item.sequence, status: item.status, date: (item.completed_at ?? item.scheduled_at)?.slice(0, 10) ?? null })) });
 }
 export function listProgressHistory(recordId: string, page: number) {
-  return pageOf<ProgressHistory>("student_progress_history",
-    new URLSearchParams({tracking_id:"eq."+recordId,select:"revision,status,milestone_result,changed_at",order:"revision.desc"}),page);
+  return pageOf<ProgressHistory>("student_journey_history",
+    new URLSearchParams({tracking_id:"eq."+recordId,order:"revision.desc"}),page);
 }
 export function getTransferPolicy(enrollmentId: string) {
   return databaseJson<TransferPolicy | null>("/db/rpc/student_transfer_policy", {
@@ -143,7 +159,7 @@ export function saveProgress(input: ProgressInput) {
   return databaseJson<{id: string; revision: number}>("/db/rpc/save_student_progress", {
     method:"POST",
     body: JSON.stringify({record_id:input.id,expected_revision:input.expectedRevision,p_request_key:input.requestKey,
-      data:input.data,confirm:input.confirm,start_transfer:input.startTransfer}),
+      data:{...input.data,journey:input.journey},confirm:input.confirm,start_transfer:input.startTransfer}),
   });
 }
 export function saveTransferPolicy(input: TransferPolicyInput) {

@@ -1,5 +1,14 @@
 # Admissions architecture — v3.20
 
+## Journey handoffs · v3.53.0
+
+The Enrollment and Application overview show linked progress before offering a new visa attempt or entry. Reverse lookups use the selected Application ID across authorized Enrollments of the same student. An Admissions milestone can return to a current attempt only through an actual submission, appointment or result reference. An unlinked node conveys no ownership. Multiple candidates require an explicit selection.
+
+The Admissions API accepts optional origin context for the [student progress editors](STUDENT_PROGRESS_TRACKING.md). Migration 155 verifies the live student, acting user, workspace, scope and revisions in the same transaction as the underlying save. `save_visa_milestone` checks the attempt or explicitly identified draft, Enrollment, optional Application and node type. `save_transfer_application` checks the transfer or draft, exact source and selected student's destination Enrollment before invoking the existing Application create command. Both retain the original receipt and bind it to the origin. Retry an uncertain save with the original payload and request key.
+
+Saving an Application or milestone commits that record independently. The staff member reviews and saves the parent to attach it. A change in access, revision or context blocks the affected save. The user can reopen the authorized record and reuse the saved child. Changing the school on an Application already used by confirmed entry or a transfer is blocked. Select a separate Application on the plan to preserve the original decision and attendance history.
+
+
 ```text
 Student → Enrollment → Application (1:N)
                        ├─ Application Tasks

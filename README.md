@@ -1,6 +1,10 @@
 # ewaya CRM
 
-Current release candidate: **v3.52.0**
+Current release candidate: **v3.53.0**
+
+## v3.53.0 — Education journey continuity
+
+Continue work from an enrollment, application, visa attempt or confirmed school entry. Staff can create and revisit Admissions milestones in context, link an existing academic placement, reuse a support case and manage a transfer across enrollments. Migration 155 preserves target changes and checks the referenced versions. See [Student progress tracking](docs/STUDENT_PROGRESS_TRACKING.md).
 
 ## v3.52.0 — Academic development
 

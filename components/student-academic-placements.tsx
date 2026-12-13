@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { academicPlacementStatuses, placementNeedsEndDate } from "@/lib/academic-placement-contract";
 import { useReceiptMutation } from "@/hooks/use-receipt-mutation";
 import { CURRICULUM_OPTIONS, GRADE_OPTIONS } from "@/lib/structured-inputs";
@@ -16,13 +16,17 @@ import { useUserPreferences } from "./user-preferences-context";
 
 type Placement = StudentDetail["academicRecords"][number];
 
-export function StudentAcademicPlacements({ student, editable, onChanged }: {
+export function StudentAcademicPlacements({ student, editable, onChanged, focusId }: {
+  focusId?:string|null;
   student: StudentDetail; editable: boolean; onChanged: () => Promise<boolean>;
 }) {
   const { locale, t } = useI18n();
   const { formatDate } = useUserPreferences();
   const [editor, setEditor] = useState<Placement | "create" | null>(null);
   const [notice, setNotice] = useState("");
+  useEffect(()=>{if(focusId&&student.academicRecords.some(row=>row.id===focusId)){
+    document.getElementById("academic-"+focusId)?.focus();
+  }},[focusId,student.academicRecords]);
   const schoolLabel = (record: Placement) => businessIdentityName(locale === "zh-CN" ? record.schoolZh : record.schoolEn)
     || businessIdentityName(locale === "zh-CN" ? record.schoolEn : record.schoolZh);
   const placementStatus = (status: string) => t(`education.academic.${status.toLowerCase()}`);
@@ -36,7 +40,7 @@ export function StudentAcademicPlacements({ student, editable, onChanged }: {
     <SectionHeader title={t("education.academicTimeline")} action={editable && <button className="secondary-button" type="button" onClick={() => open("create")}>{t("education.addAcademic")}</button>}/>
     {notice && <InlineMessage type={notice === "audit.savedRefreshFailed" ? "warning" : "success"}>{t(notice)}</InlineMessage>}
     <div className="detail-record-list">
-      {records.map(record => <article key={record.id} id={`academic-${record.id}`}>
+      {records.map(record => <article key={record.id} tabIndex={-1} className={record.id===focusId?"journey-focus":undefined} id={`academic-${record.id}`}>
         <div>
           <b>{schoolLabel(record) || t("student360.schoolUnrecorded")}</b>
           <small>{[record.academicYear, record.grade, record.curriculum].filter(Boolean).join(" · ")}</small>

@@ -51,10 +51,12 @@ async function post(request: Request) {
     await requireApiCapability("education.manage");
     const input = progressSaveSchema.safeParse(body);
     if (!input.success) throw new ApiError("TRACKING_INPUT_INVALID", 400);
-    return NextResponse.json({item:await saveProgress(input.data)});
+    const receipt=await saveProgress(input.data);
+    const item=z.object({id:z.literal(input.data.id),revision:z.literal((input.data.expectedRevision??0)+1)}).parse(receipt);
+    return NextResponse.json({item});
   } catch (error) {
     if (!(error instanceof DatabaseRequestError)) throw error;
-    if (["TRACKING_REQUEST_CONFLICT","TRACKING_VERSION_CONFLICT","TRACKING_CONTEXT_IMMUTABLE","TRACKING_DESTINATION_IN_USE","RECORD_CONFLICT"].includes(error.code)) throw new ApiError(error.code,409);
+    if (["TRACKING_TRANSFER_CONFLICT","TRACKING_ENTRY_CONFLICT","TRACKING_REQUEST_CONFLICT","TRACKING_VERSION_CONFLICT","TRACKING_CONTEXT_IMMUTABLE","TRACKING_DESTINATION_IN_USE","RECORD_CONFLICT"].includes(error.code)) throw new ApiError(error.code,409);
     if (error.code === "TRACKING_FORBIDDEN") throw new ApiError(error.code,403);
     if (error.code === "TRACKING_NOT_FOUND") throw new ApiError(error.code,404);
     if (error.code.startsWith("TRACKING_") || error.code === "CONSTRAINT_VIOLATION") throw new ApiError(error.code,400);

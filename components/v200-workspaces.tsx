@@ -77,6 +77,7 @@ export function StudentsWorkspace({ initial, initialDetail = null }: { initial: 
     const url = new URL(window.location.href);
     url.searchParams.delete("trackingId");
     url.searchParams.delete("reviewEnrollment");
+    url.searchParams.delete("placementId");
     if (view === "profile") url.searchParams.delete("view");
     else url.searchParams.set("view", view);
     window.history.pushState({}, "", url.pathname + url.search);
@@ -94,7 +95,7 @@ export function StudentsWorkspace({ initial, initialDetail = null }: { initial: 
   const [detail, setDetail] = useState<StudentDetail | null>(initialDetail);
   const [guardianContact,setGuardianContact]=useState("");
   const [confirmation,setConfirmation]=useState<{kind:"archive"}|{kind:"guardian";id:string}|null>(null);
-  const returnToDirectory=()=>{const url=new URL(window.location.href);for (const key of ["focus","view","trackingId","reviewEnrollment"]) url.searchParams.delete(key);window.history.pushState({},"",url.pathname+url.search);setDetail(null);setEditing(false);};
+  const returnToDirectory=()=>{const url=new URL(window.location.href);for (const key of ["focus","view","trackingId","reviewEnrollment","placementId"]) url.searchParams.delete(key);window.history.pushState({},"",url.pathname+url.search);setDetail(null);setEditing(false);};
   const pages = Math.max(1, Math.ceil(data.total / data.pageSize));
   const load = async (page = data.page, pageSize = data.pageSize, q = query, status = studentStatus, grade = studentGrade, academicYear = studentYear) => {
     setDirectoryLoading(true);
@@ -237,7 +238,7 @@ export function StudentsWorkspace({ initial, initialDetail = null }: { initial: 
         {detailTab==="activity"&&<CustomerOperationsPanel subject="CONTACT" id={detail.personId} contentTab="followUp"/>}
         {detailTab==="academic"&&<div className="workspace-main-stack" key={detail.id}>
           <AcademicDevelopment student={detail} editable={canManage}/>
-          <StudentAcademicPlacements student={detail} editable={canManage} onChanged={()=>openDetail(detail,false)}/>
+          <StudentAcademicPlacements focusId={recordParams.get("placementId")} student={detail} editable={canManage} onChanged={()=>openDetail(detail,false)}/>
         </div>}
         </div></ResponsiveDetailLayout>
       </DetailTabs>

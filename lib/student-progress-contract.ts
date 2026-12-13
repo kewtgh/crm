@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { transferOriginSchema, type TransferOrigin } from "./application-input";
 
 export const progressKinds = ["VISA", "MATRICULATION", "TRANSFER"] as const;
 export const visaStatuses = ["UNKNOWN", "PREPARING", "SUBMITTED", "AWAITING_APPOINTMENT", "UNDER_REVIEW", "MORE_DOCUMENTS", "CANCELLED"] as const;
@@ -38,11 +39,27 @@ const transfer = z.strictObject({
   planned_on: date, actual_on: date, departure_on: date,
   study_months: z.number().int().min(1).max(120), reminder_days: transferOffsetsSchema,
 });
+export const journeySchema = z.strictObject({
+  studentId: uuid, fromApplication: z.boolean(), transferOrigin: transferOriginSchema.optional(),
+  applicationRevision: z.number().int().positive().nullable(),
+  sourceRevision: z.number().int().positive().nullable(), destinationRevision: z.number().int().positive().nullable(),
+  policyId: uuid.nullable(), policyRevision: z.number().int().positive().nullable(),
+  placementId: uuid.nullable(), placementRevision: z.number().int().positive().nullable(),
+  submissionRevision: z.number().int().positive().nullable(), appointmentRevision: z.number().int().positive().nullable(),
+  resultRevision: z.number().int().positive().nullable(),
+});
 export const progressSaveSchema = z.strictObject({
-  operation: z.literal("progress"), id: uuid, expectedRevision: z.number().int().positive().nullable(),
+  operation: z.literal("progress"), journey: journeySchema.optional(), id: uuid, expectedRevision: z.number().int().positive().nullable(),
   requestKey: z.string().min(8).max(160), confirm: z.boolean(), startTransfer: z.boolean(),
   data: z.discriminatedUnion("kind", [visa, entry, transfer]),
-});
+}).refine(({data,journey})=>!journey||(
+  Boolean(data.application_id)===Boolean(journey.applicationRevision)
+  && (!journey.fromApplication||Boolean(data.application_id))
+  && (!journey.transferOrigin||(data.kind==="MATRICULATION"&&journey.fromApplication&&journey.transferOrigin.studentId===journey.studentId))
+  && (data.kind!=="TRANSFER"||journey.sourceRevision!==null&&Boolean(data.destination_id)===Boolean(journey.destinationRevision))
+  && (data.kind!=="VISA"||Boolean(data.submission_id)===Boolean(journey.submissionRevision)
+    &&Boolean(data.appointment_id)===Boolean(journey.appointmentRevision)&&Boolean(data.result_id)===Boolean(journey.resultRevision))
+));
 export const transferPolicySaveSchema = z.strictObject({
   operation: z.literal("policy"), id: uuid, expectedRevision: z.number().int().positive().nullable(),
   data: z.strictObject({
@@ -51,10 +68,11 @@ export const transferPolicySaveSchema = z.strictObject({
   }),
 });
 export const progressQuerySchema = z.object({
-  studentId: uuid.optional(), recordId: uuid.optional(), kind: z.enum(progressKinds).optional(),
+  studentId: uuid.optional(), recordId: uuid.optional(), applicationId: uuid.optional(), milestoneId: uuid.optional(), enrollmentId: uuid.optional(), kind: z.enum(progressKinds).optional(),
   filter: z.enum(progressFilters).default("ALL"), query: z.string().max(80).optional(),
   ownerId: uuid.optional(), cohortId: uuid.optional(), productId: uuid.optional(), schoolId: uuid.optional(),
   from: z.iso.date().optional(), to: z.iso.date().optional(),
+  live:z.literal("1").optional(),
   sort: z.enum(["followUp", "updated"]).default("followUp"),
   page: z.coerce.number().int().min(1).max(100000).default(1),
 }).refine(value => !(value.from && value.to && value.from > value.to));
@@ -63,7 +81,17 @@ export type ProgressKind = typeof progressKinds[number];
 export type ProgressInput = z.infer<typeof progressSaveSchema>;
 export type TransferPolicyInput = z.infer<typeof transferPolicySaveSchema>;
 
+export type JourneyAnchor = {
+  enrollmentId: string; label: string; ownerId?: string | null; transferOrigin?: TransferOrigin;
+  applicationId?: string; applicationRevision?: number; sourceId?: string; sourceRevision?: number;
+};
 export type ProgressRow = {
+  application_enrollment_id: string | null; application_revision: number | null;
+  source_revision: number | null; destination_revision: number | null;
+  transfer_id: string | null; success_case_id: string | null;
+  placement_id: string | null; placement_revision: number | null; placement_year: string | null; placement_grade: string | null;
+  policy_id: string | null; policy_cohort_id: string | null; policy_enabled: boolean | null;
+  policy_months: number | null; policy_days: number[] | null;
   id: string; kind: ProgressKind; revision: number; enrollment_id: string; application_id: string | null;
   student_id: string; student_name_en: string; student_name_zh: string; student_number: string | null;
   cohort_id: string; cohort_name_en: string; cohort_name_zh: string; product_id: string; product_name_en: string; product_name_zh: string;
@@ -84,7 +112,8 @@ export type ProgressRow = {
   expected_transfer_on: string | null; provisional: boolean;
 };
 export type ProgressReviewRow = Pick<ProgressRow, "student_id" | "enrollment_id" | "student_name_en" | "student_name_zh" | "student_number" | "product_name_en" | "product_name_zh" | "cohort_name_en" | "cohort_name_zh" | "owner_name_en" | "owner_name_zh">;
-export type ProgressHistory = { revision: number; status: string; milestone_result: string | null; changed_at: string };
+export type ProgressHistory = { revision: number; status: string; milestone_result: string | null; changed_at: string; target_changed: boolean | null;
+  former_zh:string|null; former_en:string|null; former_number:string|null; target_zh:string|null; target_en:string|null; target_number:string|null; appointment_sequence:number|null };
 export type TransferPolicy = TransferPolicyInput["data"] & {id: string; revision: number};
 export type ProgressPage<T = ProgressRow> = { items: T[]; page: number; pageSize: number; total: number };
 
@@ -92,13 +121,13 @@ export const progressOptionKinds = ["ENROLLMENT", "APPLICATION", "ENTRY_SOURCE",
   "VISA_APPLICATION", "VISA_APPOINTMENT", "VISA_RESULT"] as const;
 export const progressOptionSchema = z.object({
   optionKind: z.enum(progressOptionKinds), studentId: uuid, enrollmentId: uuid.optional(), applicationId: uuid.optional(),
-  sourceId: uuid.optional(), query: z.string().max(80).optional(), page: z.coerce.number().int().min(1).max(100000).default(1),
+  sourceId: uuid.optional(), attemptId: uuid.optional(), query: z.string().max(80).optional(), page: z.coerce.number().int().min(1).max(100000).default(1),
 });
 export type ProgressOptionInput = z.infer<typeof progressOptionSchema>;
 export const progressOptionPageSchema = z.object({
   page: z.number().int().positive(), pageSize: z.number().int().positive(), total: z.number().int().nonnegative(),
   items: z.array(z.object({
-    id: uuid, enrollmentId: uuid, ownerId: uuid.nullable(), nameZh: z.string().nullable(), nameEn: z.string().nullable(),
+    id: uuid, enrollmentId: uuid, revision: z.number().int().positive().optional(), ownerId: uuid.nullable(), nameZh: z.string().nullable(), nameEn: z.string().nullable(),
     context: z.string().nullable(), contextZh: z.string().nullable(), contextEn: z.string().nullable(),
     date: z.iso.date().nullable(), status: z.string().nullable(), sequence: z.number().int().nullable(),
   })),

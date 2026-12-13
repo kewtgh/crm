@@ -12,5 +12,11 @@ export const applicationDataSchema=z.object({enrollment_id:z.uuid(),target_organ
  if(data.withdrawn_at&&data.submitted_at&&Date.parse(data.withdrawn_at)<Date.parse(data.submitted_at))issue("withdrawn_at");
 });
 export type ApplicationData=z.infer<typeof applicationDataSchema>;
-export const applicationSaveSchema=z.object({id:z.uuid(),expectedRevision:z.number().int().positive().max(2147483647).nullable(),requestKey:z.string().min(8).max(160),statusReason:z.string().trim().max(1000).default(""),data:applicationDataSchema}).strict();
+export const transferOriginSchema=z.strictObject({
+  studentId:z.uuid(), sourceId:z.uuid(), sourceRevision:z.number().int().positive(),
+  transferId:z.uuid(), transferRevision:z.number().int().positive().nullable(),
+});
+export type TransferOrigin=z.infer<typeof transferOriginSchema>;
+export const applicationSaveSchema=z.object({origin:transferOriginSchema.optional(),id:z.uuid(),expectedRevision:z.number().int().positive().max(2147483647).nullable(),requestKey:z.string().min(8).max(160),statusReason:z.string().trim().max(1000).default(""),data:applicationDataSchema}).strict()
+  .refine(input=>!input.origin||input.expectedRevision===null);
 export const applicationFiltersSchema=z.object({page:z.coerce.number().int().min(1).max(100000).default(1),pageSize:z.coerce.number().int().min(1).max(50).default(20),query:z.string().max(80).optional(),enrollmentId:z.uuid().optional(),studentId:z.uuid().optional(),productId:z.uuid().optional(),cohortId:z.uuid().optional(),ownerId:z.uuid().optional(),targetOrganizationId:z.uuid().optional(),status:z.enum(applicationStatuses).optional(),decision:z.enum(applicationDecisions).optional(),deadlineFrom:z.iso.date().optional(),deadlineTo:z.iso.date().optional()}).refine(data=>!data.deadlineFrom||!data.deadlineTo||data.deadlineFrom<=data.deadlineTo,{path:["deadlineTo"],message:"APPLICATION_INPUT_INVALID"});

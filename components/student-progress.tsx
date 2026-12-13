@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useScopeQuery } from "@/hooks/use-scope-query";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
 import { defaultTransferOffsets, progressFilters, progressKinds, transferPolicySaveSchema,
-  type ProgressFilter, type ProgressHistory, type ProgressKind, type ProgressPage, type ProgressReviewRow, type ProgressRow } from "@/lib/student-progress-contract";
+  type JourneyAnchor, type ProgressFilter, type ProgressHistory, type ProgressKind, type ProgressPage, type ProgressReviewRow, type ProgressRow } from "@/lib/student-progress-contract";
 import type { NamedTransferPolicy } from "@/lib/student-progress-repository";
 import type { StudentDetail } from "@/lib/v200-repository";
 import { businessIdentityName } from "@/lib/ux-presentation";
@@ -17,6 +17,7 @@ import { PageHeader } from "./workspace-heading";
 import { SectionHeader } from "./responsive-detail-layout";
 import { AccessibleDrawer, InlineMessage, Pagination, StatusBadge } from "./ui";
 import { DateRangePicker } from "./structured-inputs";
+import { trackingPath } from "./education-journey";
 import { StudentProgressEditor, TrackingField, ReminderOffsets, progressEndpoint, readOffsets } from "./student-progress-editor";
 
 const readRows = (value: unknown) => value as ProgressPage<ProgressRow>;
@@ -50,35 +51,38 @@ export function StudentProgress({student,recordId,reviewEnrollmentId}: {student:
   const [page,setPage]=useState(1);
   const [refresh,setRefresh]=useState(0);
   const [saved,setSaved]=useState(false);
-  const [edit,setEdit]=useState<{kind:ProgressKind;row?:ProgressRow}|null>(null);
+  const [edit,setEdit]=useState<{kind:ProgressKind;row?:ProgressRow;initial?:JourneyAnchor}|null>(null);
   const params=new URLSearchParams({studentId:student.id,page:String(page),...(kind?{kind}:{}),...(record?{recordId:record}:{})});
   const result=useScopeQuery(progressEndpoint,params.toString(),readRows,refresh);
   const open=(next:ProgressKind)=>{setSaved(false);setEdit({kind:next});};
   return <section className="detail-section" aria-label={t("tracking.title")}>
-    <SectionHeader title={t("tracking.title")} help={t("tracking.summary")} action={<Link className="secondary-button" href="/students?view=tracking">{t("workspace.viewAll")}</Link>}/>
-    <div className="record-quick-actions student-progress-actions">
+    <SectionHeader title={t("tracking.title")} help={t("tracking.summary")} action={record?<Link className="secondary-button" href={"/students?focus="+student.id+"&view=tracking"}>{t("tracking.allForStudent")}</Link>:
+      <Link className="secondary-button" href="/students?view=tracking">{t("tracking.queue")}</Link>}/>
+    {!record&&<div className="record-quick-actions student-progress-actions">
       {canManage&&<><button type="button" className="secondary-button" onClick={()=>open("VISA")}>{t("tracking.addVisa")}</button>
         <button type="button" className="secondary-button" onClick={()=>open("MATRICULATION")}>{t("tracking.addEntry")}</button>
         <button type="button" className="secondary-button" onClick={()=>open("TRANSFER")}>{t("tracking.addTransfer")}</button></>}
-    </div>
+    </div>}
     {reviewEnrollmentId&&<p className="field-help"><Link href={"/enrollments?focus="+reviewEnrollmentId}>{t("tracking.enrollment")}</Link> · {t("tracking.reviewHelp")}</p>}
-    {record ? <button type="button" className="text-button" onClick={()=>{setRecord("");setPage(1);}}>{t("workspace.viewAll")}</button>
-      : <label className="field student-progress-kind"><span>{t("tracking.filter")}</span><select value={kind} onChange={event=>{setKind(event.target.value as ProgressKind|"");setPage(1);}}>
+    {!record&&<label className="field student-progress-kind"><span>{t("tracking.filter")}</span><select value={kind} onChange={event=>{setKind(event.target.value as ProgressKind|"");setPage(1);}}>
         <option value="">{t("tracking.filter.ALL")}</option>
         {progressKinds.map(value=><option key={value} value={value}>{t("tracking.kind."+value)}</option>)}
       </select></label>}
     {saved&&<InlineMessage type="success">{t("tracking.saved")}</InlineMessage>}
     <QueryFeedback {...result}/>
     {result.data&&!result.failure&&<>
-      <ProgressList rows={result.data.items} onEdit={row=>{setSaved(false);setEdit({kind:row.kind,row});}}/>
+      <ProgressList rows={result.data.items} onPlan={initial=>{setSaved(false);setEdit({kind:"TRANSFER",initial});}} onEdit={row=>{setSaved(false);setEdit({kind:row.kind,row});}}/>
       <PageControls data={result.data} onPage={setPage}/>
     </>}
-    {edit&&<StudentProgressEditor kind={edit.kind} row={edit.row} studentId={student.id} viewerId={viewer.id}
-      onClose={()=>setEdit(null)} onSaved={()=>{setEdit(null);setSaved(true);setRefresh(value=>value+1);}}/>}
+    {edit&&<StudentProgressEditor kind={edit.kind} row={edit.row} initial={edit.initial} placements={student.academicRecords} studentId={student.id} viewerId={viewer.id}
+      onClose={()=>setEdit(null)} onSaved={id=>{if(edit.initial){
+        const url=new URL(window.location.href);url.searchParams.set("trackingId",id);window.history.pushState({},"",url.pathname+url.search);
+        setRecord(id);setPage(1);
+      }setEdit(null);setSaved(true);setRefresh(value=>value+1);}}/>}
   </section>;
 }
 
-function ProgressList({rows,onEdit}: {rows:ProgressRow[];onEdit?:(row:ProgressRow)=>void}) {
+function ProgressList({rows,onEdit,onPlan}: {rows:ProgressRow[];onPlan?:(initial:JourneyAnchor)=>void;onEdit?:(row:ProgressRow)=>void}) {
   const {t}=useI18n();
   const name=useTrackingName();
   const {formatDate}=useUserPreferences();
@@ -106,7 +110,7 @@ function ProgressList({rows,onEdit}: {rows:ProgressRow[];onEdit?:(row:ProgressRo
               <div><dt>{t("tracking.submitted")}</dt><dd>{date(row.submitted_on)}</dd></div>
               <div><dt>{t("tracking.appointmentDate")}</dt><dd>{date(row.appointment_on)}</dd></div>
               <div><dt>{t("tracking.resultOn")}</dt><dd>{row.visa_result?t("tracking.status."+row.visa_result):t("tracking.noEvidence")}</dd></div>
-              {row.issued_on&&<div><dt>{t("tracking.issued")}</dt><dd>{date(row.issued_on)}</dd></div>}
+              {row.issued_on&&row.result_revision===row.confirmed_result_revision&&<div><dt>{t("tracking.issued")}</dt><dd>{date(row.issued_on)}</dd></div>}
               {row.valid_from&&<div><dt>{t("tracking.validityStart")}</dt><dd>{date(row.valid_from)}</dd></div>}
               {row.valid_until&&<div><dt>{t("tracking.validityEnd")}</dt><dd>{date(row.valid_until)}</dd></div>}
             </>}
@@ -124,11 +128,28 @@ function ProgressList({rows,onEdit}: {rows:ProgressRow[];onEdit?:(row:ProgressRo
           </dl>
           {row.kind==="VISA"&&row.confirmed_at&&row.result_revision!==row.confirmed_result_revision&&<p className="field-help">{t("tracking.resultChanged")}</p>}
           {row.kind==="MATRICULATION"&&<small>{[row.flight_confirmed&&t("tracking.flight"),row.arrival_recorded&&t("tracking.arrival"),row.orientation_recorded&&t("tracking.orientation")].filter(Boolean).join(" · ")}</small>}
+          {onEdit&&row.kind!=="VISA"&&<p className="field-help">
+            {row.kind==="TRANSFER"?[t("tracking.personalPolicy"),row.study_months+" "+t("tracking.monthsLabel"),row.reminder_days?.join(" / ")+" "+t("tracking.beforeDays")].join(" · "):
+            [row.policy_id&&t(row.policy_cohort_id?"tracking.cohortPolicy":"tracking.productPolicy"),
+              row.policy_enabled?row.policy_months+" "+t("tracking.monthsLabel")+" · "+row.policy_days?.join(" / ")+" "+t("tracking.beforeDays"):t("tracking.disabledPolicy")].filter(Boolean).join(" · ")}
+          </p>}
           {onEdit&&row.note&&<p>{row.note}</p>}
           {onEdit&&row.confirmed_at&&row.confirmation_reference&&(row.kind!=="VISA"||row.result_revision===row.confirmed_result_revision)&&<p>{t("tracking.reference")} · {row.confirmation_reference}</p>}
           <div className="student-progress-actions">
             <Link className="text-button" href={"/enrollments?focus="+row.enrollment_id+(row.kind==="VISA"?"&tab=admissions":"")}>{t(row.kind==="VISA"?"tracking.milestoneLink":"tracking.enrollment")}</Link>
             {row.application_id&&<Link className="text-button" href={"/applications?focus="+row.application_id}>{t("tracking.application")}{row.application_number&&" · "+row.application_number}{row.application_decision&&" · "+t("applications.decision."+row.application_decision)}</Link>}
+            {onEdit&&row.kind==="MATRICULATION"&&row.status==="CONFIRMED"&&<>
+              {row.transfer_id?<Link className="secondary-button" href={trackingPath(row.student_id,row.transfer_id)}>{t("tracking.openTransfer")}</Link>:
+                row.can_edit&&onPlan&&<button type="button" className="secondary-button" onClick={()=>onPlan({
+                  enrollmentId:row.enrollment_id,sourceId:row.id,sourceRevision:row.revision,ownerId:row.owner_id,
+                  label:[school,row.program,name(row.cohort_name_zh,row.cohort_name_en),date(row.actual_on)].filter(Boolean).join(" · ")})}>{t("tracking.startFromEntry")}</button>}
+              <Link className="text-button" href={"/students?focus="+row.student_id+"&view=academic"+(row.placement_id?"&placementId="+row.placement_id:"")}>
+                {row.placement_id?[t("tracking.placement"),row.placement_year,row.placement_grade].filter(Boolean).join(" · "):t("academic.title")}</Link>
+              <Link className="text-button" href={row.success_case_id?"/student-success?focus="+row.success_case_id:"/student-success?enrollmentId="+row.enrollment_id}>
+                {t(row.success_case_id?"tracking.support":"success.title")}</Link>
+            </>}
+            {onEdit&&row.source_id&&<Link className="text-button" href={trackingPath(row.student_id,row.source_id)}>{t("tracking.source")}</Link>}
+            {onEdit&&row.destination_id&&<Link className="text-button" href={trackingPath(row.student_id,row.destination_id)}>{t("tracking.destination")}</Link>}
             {onEdit&&row.can_edit&&<button type="button" className="secondary-button" onClick={()=>onEdit(row)}>{t("common.edit")}</button>}
             {onEdit&&<ProgressHistoryPanel recordId={row.id}/>}
           </div>
@@ -149,10 +170,13 @@ function ProgressHistoryRows({recordId}: {recordId:string}) {
   const {t}=useI18n();
   const {formatDate}=useUserPreferences();
   const [page,setPage]=useState(1);
+  const name=useTrackingName();
   const history=useScopeQuery(progressEndpoint,new URLSearchParams({resource:"history",recordId,page:String(page)}).toString(),readHistory);
   return <><QueryFeedback {...history}/>{history.data&&<>
     <ol>{history.data.items.map(row=><li key={row.revision}>{formatDate(row.changed_at,{includeTime:true})} · {t("tracking.status."+row.status)}
-      {row.milestone_result&&" · "+t("tracking.status."+row.milestone_result)}</li>)}</ol>
+      {row.milestone_result&&" · "+t("tracking.status."+row.milestone_result)}
+      {row.appointment_sequence&&" · "+t("tracking.appointment")+" "+row.appointment_sequence}
+      {row.target_changed&&<small>{t("tracking.targetChanged")} · {name(row.former_zh,row.former_en)} {row.former_number} → {name(row.target_zh,row.target_en)} {row.target_number}</small>}</li>)}</ol>
     <PageControls data={history.data} onPage={setPage}/>
   </>}</>;
 }

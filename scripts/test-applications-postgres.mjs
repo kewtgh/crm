@@ -92,15 +92,20 @@ try{
   await context(stranger,otherWs);assert.equal((await client.query("select count(*)::int n from public.student_applications")).rows[0].n,0);
   await assert.rejects(save(id,6,data),/application_enrollment_not_found/);
   await client.query("reset role");
-  await assert.rejects(client.query("insert into public.student_applications(workspace_id,enrollment_id) values($1,$2)",[ws,foreignEn]),/foreign key constraint/);
+  await assert.rejects(client.query("insert into public.student_applications(workspace_id,enrollment_id) values($1,$2)",[ws,foreignEn]),/RELATED_RECORD_UNAVAILABLE/);
+  // The live-subject guard now rejects a foreign Enrollment before the composite FK fires.
+  assert.equal((await client.query(`select count(*)::int n from pg_constraint
+    where conrelid='public.student_applications'::regclass and confrelid='public.student_enrollments'::regclass
+      and contype='f' and convalidated and pg_get_constraintdef(oid) like
+      'FOREIGN KEY (workspace_id, enrollment_id) REFERENCES student_enrollments(workspace_id, id)%'`)).rows[0].n,1);
   await assert.rejects(client.query("update public.student_applications set enrollment_id=$1 where id=$2",[en2,id]),/application_parent_immutable/);
   await assert.rejects(client.query("update public.student_application_status_history set reason='rewrite' where application_id=$1",[id]),/application_history_immutable/);
   await assert.rejects(client.query("insert into public.student_application_tasks(id,workspace_id,student_id,application_id,title) values($1,$2,$3,$4,'Wrong student')",[randomUUID(),ws,st2,id]),/application_task_student_mismatch/);
   const audit=(await client.query("select after_data from public.audit_events where entity_id=$1 and action='STUDENT_APPLICATION_CREATED'",[id])).rows[0].after_data;assert.ok(!JSON.stringify(audit).includes("Applicant"));assert.equal(audit.enrollmentId,en);
   // Quality is contextual warning, never a submission constraint; resolution clears it.
-  await context();const overdue=await save(randomUUID(),null,{...data,deadline_on:"2020-01-01"});await client.query("select public.run_data_quality_rules()");
+  await context();const overdue=await save(randomUUID(),null,{...data,deadline_on:"2020-01-01"});await client.query("select public.execute_quality_command($1,$2)",[{operation:"run"},randomUUID()]);
   assert.equal((await client.query("select severity from public.data_quality_issues where entity_id=$1 and rule_key='APPLICATION_PAST_DEADLINE_NOT_SUBMITTED' and status='OPEN'",[overdue.id])).rows[0].severity,"MEDIUM");
-  await save(overdue.id,1,{...submitted,deadline_on:"2020-01-01"});await client.query("select public.run_data_quality_rules()");
+  await save(overdue.id,1,{...submitted,deadline_on:"2020-01-01"});await client.query("select public.execute_quality_command($1,$2)",[{operation:"run"},randomUUID()]);
   assert.equal((await client.query("select count(*)::int n from public.data_quality_issues where entity_id=$1 and rule_key='APPLICATION_PAST_DEADLINE_NOT_SUBMITTED' and status='OPEN'",[overdue.id])).rows[0].n,0);
   await client.query("reset role");await client.query("set role crm_worker");
   const exported=await applicationPrivacyRecords(async url=>{const parsed=new URL(url,"http://localhost"),table=parsed.pathname.split("/").at(-1),column=table==="student_applications"?"enrollment_id":"application_id",ids=parsed.searchParams.get(column).slice(4,-1).split(",");assert.ok(["student_applications","student_application_status_history"].includes(table));return(await client.query(`select * from public.${table} where workspace_id=$1 and ${column}=any($2::uuid[])`,[ws,ids])).rows;},ws,[en]);assert.equal(exported.applications.length,5);assert.ok(exported.history.length>=8);

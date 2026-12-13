@@ -9,11 +9,20 @@ and page through authorized program enrollments, school applications, entry epis
 Visa node search accepts the recorded sequence number or external reference. The current enrollment,
 application and node type define the search scope. See the [Student Lifecycle architecture](STUDENT_LIFECYCLE_V4.md).
 
+## Continue a journey · v3.53.0
+
+Open **Continue this journey** on an Enrollment or Application. The list shows authorized records for that exact relationship, including transfers targeting the Application from another Enrollment. The Application fixes the school context for a new visa attempt or school entry. Review an existing entry before opening another. Independent attempts, other programs and later attendance remain available from the student's own tracking view.
+
+1. **Visa evidence.** In the attempt, choose a submission, appointment or result by sequence or external reference. **Create milestone** and **Review or edit** open the Admissions editor over the current draft. Save the node, check its new revision and details, then save the attempt. Closing the attempt leaves the separately saved node in Admissions. On the milestone, expand **Linked visa attempts** to return to an explicitly linked record. An empty list cannot establish an attempt. A new application clears incompatible selections. Save that context change before editing nodes on an existing attempt.
+2. **School entry.** Confirm actual presence with a date and reference. To associate an existing placement, edit that confirmed entry and select **Entry placement**. Verify school, curriculum, year and episode manually. Historical completed episodes can be selected. Planned, cancelled and archived records cannot. The link opens the selected segment on the student. Use **Student Success** for the entry's Enrollment or open its existing authorized Case directly.
+3. **Transfer.** Choose **Plan transfer from this entry**. The source is fixed. Review the effective Product or Cohort policy and the individual months and checkpoints. An existing active or completed plan opens directly. A manual plan can leave its target undecided. Select another eligible Application or use **Create target application**, checking the destination Enrollment before saving. The Application is saved separately. Save the plan to record the target change. The previous Application retains its decision and status.
+4. **Destination.** From a selected Application use its existing entry, or record actual entry and evidence in the nested editor. Review the returned entry before saving the transfer. A confirmed destination at a different school establishes completion. Enter the original departure separately when verified. Correct completed links with a new reason in Notes. A correction cannot reverse the order of the attendance episodes.
+
 ## Business records
 
 - A visa attempt groups existing Admissions submission, appointment and result milestones from the
-  same Enrollment and optional Application. Record those nodes in the Enrollment's Admissions tab
-  and link them to the corresponding attempt. A completed result node requires a structured result
+  same Enrollment and optional Application. Use either the attempt's nested editor or the Enrollment's Admissions tab
+  to record these nodes. Link the selected evidence to the corresponding attempt. A completed result node requires a structured result
   to show a decision. Visa issuance and validity are separately recorded. The reviewer confirms
   the linked result with a short internal reference. Editing its evidence calls for reconfirmation.
   Another application or renewal receives its own attempt.

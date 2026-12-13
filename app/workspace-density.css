@@ -213,3 +213,11 @@
 @media(max-width:560px){.finance-page .form-grid.three-column{grid-template-columns:minmax(0,1fr)}.finance-page .finance-risk-center>span{grid-template-columns:28px 1fr;padding:12px;gap:8px}.finance-risk-center>span>svg{width:28px;height:28px;padding:4px}}
 
 .chart-legend .collection-scheduled{background:#9ed9e4}.chart-legend .collection-settled{background:#147a8a}.finance-overview-grid .quote-card small{display:block;margin-top:4px;line-height:1.5}.finance-overview-grid .quote-card b{display:block;overflow-wrap:anywhere}.finance-overview-grid .quote-card>div{min-width:0}.finance-overview-grid .quote-card>div:first-child>div{min-width:0}
+
+.journey-links, .journey-node, .journey-link { min-width: 0; overflow-wrap: anywhere; }
+.journey-link .text-button { max-width: 100%; white-space: normal; text-align: start; }
+.journey-node { padding-block: var(--space-8); border-block-start: 1px solid var(--line); }
+.journey-node .student-progress-actions, .journey-links .student-progress-actions { margin-top: var(--space-8); }
+.journey-links summary { color: var(--brand); cursor: pointer; padding-block: var(--space-8); }
+.journey-focus { outline: 2px solid var(--brand); outline-offset: 2px; scroll-margin-block: 104px; }
+.journey-validity { display: contents; }

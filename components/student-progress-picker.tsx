@@ -21,7 +21,7 @@ export function StudentProgressPicker({ scope, label, value, onPick, initialLabe
   const [term, setTerm] = useState("");
   const [selection, setSelection] = useState<ProgressOption | null>(null);
   const query = new URLSearchParams({ resource: "options", optionKind: scope.optionKind, studentId: scope.studentId, page: String(page), query: term });
-  for (const key of ["enrollmentId", "applicationId", "sourceId"] as const) if (scope[key]) query.set(key, scope[key]);
+  for (const key of ["enrollmentId", "applicationId", "sourceId", "attemptId"] as const) if (scope[key]) query.set(key, scope[key]);
   const result = useScopeQuery("/api/student-progress", query.toString(), parseOptions);
   const records = result.failure ? [] : result.data?.items ?? [];
   const labelFor = (zh: string | null, en: string | null) => businessIdentityName(locale === "en" ? en : zh) || businessIdentityName(locale === "en" ? zh : en);
@@ -46,7 +46,7 @@ export function StudentProgressPicker({ scope, label, value, onPick, initialLabe
   };
   return <div className="student-progress-picker">
     <SearchableSelect label={label} required={required} value={value}
-      valueLabel={selected ? present(selected).label : initialLabel}
+      valueLabel={selected ? [present(selected).label, present(selected).detail].filter(Boolean).join(" · ") : initialLabel}
       options={records.map(present)} loading={result.loading} onChange={select}
       onSearch={query => { setPage(1); setPageCount(1); setTerm(query.slice(0, 80)); }}
       actions={!required && value ? <button type="button" className="text-button" onClick={() => { setSelection(null); onPick(null); }}>{t("business.clear")}</button> : undefined}
