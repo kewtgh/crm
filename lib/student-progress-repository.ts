@@ -1,12 +1,13 @@
 import { databaseJson, databaseRequest } from "./db/gateway";
-import type { ProgressHistory, ProgressInput, ProgressPage, ProgressReviewRow, ProgressRow, TransferPolicy, TransferPolicyInput, progressQuerySchema } from "./student-progress-contract";
+import { progressOptionPageSchema, type ProgressHistory, type ProgressInput, type ProgressOption, type ProgressOptionInput, type ProgressPage, type ProgressReviewRow, type ProgressRow, type TransferPolicy, type TransferPolicyInput, type progressQuerySchema } from "./student-progress-contract";
 import type { z } from "zod";
 
 type Filters = z.infer<typeof progressQuerySchema>;
 const pageSize = 20;
 
-async function pageOf<T>(table: string, params: URLSearchParams, page: number, size = pageSize): Promise<ProgressPage<T>> {
+async function pageOf<T>(table: string, params: URLSearchParams, page: number, size = pageSize, dateOnly = false): Promise<ProgressPage<T>> {
   const response = await databaseRequest("/db/table/" + table + "?" + params, {
+    dateOnly,
     headers: { Prefer: "count=exact", Range: ((page - 1) * size) + "-" + (page * size - 1) },
   });
   const items = await response.json() as T[];
@@ -56,6 +57,74 @@ export type NamedTransferPolicy = TransferPolicy & { product_name_zh: string; pr
 export function listProgressEnrollments(studentId: string, page: number) {
   return pageOf<ProgressEnrollment>("student_progress_enrollment_options",
     new URLSearchParams({student_id:"eq."+studentId,order:"updated_at.desc,id.asc"}),page,50);
+}
+
+export async function listProgressOptions(input: ProgressOptionInput) {
+  const { optionKind, studentId, enrollmentId, applicationId, sourceId, page } = input;
+  const size = 20;
+  const params = new URLSearchParams({ student_id: `eq.${studentId}`, order: "updated_at.desc,id.asc" });
+  const term = input.query?.replace(/[\\*,()%_]/g, " ").trim();
+  const search = (columns: string[]) => {
+    if (term) params.set("or", `(${columns.map(column => `${column}.ilike.*${term}*`).join(",")})`);
+  };
+  const empty = { page, pageSize: size, total: 0, items: [] };
+  const option = (id: string, enrollment: string): ProgressOption => ({
+    id, enrollmentId: enrollment, ownerId: null, nameZh: null, nameEn: null, context: null, contextZh: null, contextEn: null,
+    date: null, status: null, sequence: null,
+  });
+  if (optionKind === "ENROLLMENT") {
+    params.set("can_edit", "eq.true");
+    search(["product_name_zh", "product_name_en", "cohort_name_zh", "cohort_name_en"]);
+    const result = await pageOf<ProgressEnrollment>("student_progress_enrollment_options", params, page, size);
+    return progressOptionPageSchema.parse({ ...result, items: result.items.map(item => ({ ...option(item.id, item.id), ownerId: item.owner_id,
+      nameZh: item.product_name_zh, nameEn: item.product_name_en, contextZh: item.cohort_name_zh, contextEn: item.cohort_name_en })) });
+  }
+  if (optionKind === "APPLICATION") {
+    if (enrollmentId) params.set("enrollment_id", `eq.${enrollmentId}`);
+    search(["target_name_zh", "target_name_en", "external_application_id", "product_name_zh", "product_name_en"]);
+    params.set("select", "id,enrollment_id,target_name_zh,target_name_en,external_application_id,deadline_on,status");
+    const result = await pageOf<{
+      id: string; enrollment_id: string; target_name_zh: string | null; target_name_en: string | null;
+      external_application_id: string | null; deadline_on: string | null; status: string;
+    }>("student_application_records", params, page, size, true);
+    return progressOptionPageSchema.parse({ ...result, items: result.items.map(item => ({ ...option(item.id, item.enrollment_id),
+      nameZh: item.target_name_zh, nameEn: item.target_name_en, context: item.external_application_id, date: item.deadline_on, status: item.status })) });
+  }
+  if (optionKind === "ENTRY_SOURCE" || optionKind === "ENTRY_DESTINATION") {
+    params.set("kind", "eq.MATRICULATION");
+    if (optionKind === "ENTRY_SOURCE") {
+      params.set("can_edit", "eq.true");
+      params.set("status", "not.in.(CANCELLED,NO_SHOW)");
+    } else {
+      params.set("status", "eq.CONFIRMED");
+      if (sourceId) params.set("id", `neq.${sourceId}`);
+      if (applicationId) params.set("application_id", `eq.${applicationId}`);
+    }
+    search(["school_name_zh", "school_name_en", "program", "cohort_name_zh", "cohort_name_en"]);
+    params.set("select", "id,enrollment_id,owner_id,school_name_zh,school_name_en,program,cohort_name_zh,cohort_name_en,actual_on,planned_on");
+    const result = await pageOf<ProgressRow>("student_progress_records", params, page, size, true);
+    return progressOptionPageSchema.parse({ ...result, items: result.items.map(item => ({ ...option(item.id, item.enrollment_id),
+      ownerId: item.owner_id, nameZh: item.school_name_zh, nameEn: item.school_name_en, context: item.program,
+      contextZh: item.cohort_name_zh, contextEn: item.cohort_name_en, date: item.actual_on ?? item.planned_on })) });
+  }
+  if (!enrollmentId) return empty;
+  const validEnrollment = await databaseJson<{ id: string }[]>(`/db/table/student_progress_enrollment_options?${new URLSearchParams({
+    select: "id", id: `eq.${enrollmentId}`, student_id: `eq.${studentId}`, can_edit: "eq.true", limit: "1",
+  })}`);
+  if (!validEnrollment.length) return empty;
+  params.delete("student_id");
+  params.set("enrollment_id", `eq.${enrollmentId}`);
+  params.set("application_id", applicationId ? `eq.${applicationId}` : "is.null");
+  params.set("milestone_type", `eq.${optionKind}`);
+  params.set("order", "sequence.asc,id.asc");
+  if (term && /^\d{1,6}$/.test(term)) params.set("sequence", `eq.${Number(term)}`);
+  else if (term) search(["external_reference"]);
+  params.set("select", "id,enrollment_id,sequence,status,scheduled_at,completed_at");
+  const result = await pageOf<{
+    id: string; enrollment_id: string; sequence: number; status: string; scheduled_at: string | null; completed_at: string | null;
+  }>("admission_milestone_records", params, page, size);
+  return progressOptionPageSchema.parse({ ...result, items: result.items.map(item => ({ ...option(item.id, item.enrollment_id),
+    sequence: item.sequence, status: item.status, date: (item.completed_at ?? item.scheduled_at)?.slice(0, 10) ?? null })) });
 }
 export function listProgressHistory(recordId: string, page: number) {
   return pageOf<ProgressHistory>("student_progress_history",

@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import type { PoolClient } from "pg";
 import {rpcArgumentValues} from "./rpc-arguments";
-import { preciseTimestampTypes } from "./timestamp";
+import { dateOnlyDatabaseTypes, preciseTimestampTypes } from "./timestamp";
 import { loadSession, sessionCookieName } from "../auth/session-store";
 import { withDatabaseContext, type DatabaseContext } from "./context";
 
@@ -308,6 +308,7 @@ async function selectRows(
   table: string,
   searchParams: URLSearchParams,
   headers: Headers,
+  dateOnly = false,
 ) {
   const ordinaryParams = new URLSearchParams(searchParams);
   const reportFilter = ordinaryParams.get("report_filter");
@@ -327,7 +328,7 @@ async function selectRows(
   const rows = (await client.query<Record<string, unknown>>({
     text: `select * from public.${quoteIdentifier(table)}${where}${order}${limit.sql}`,
     values,
-    types: preciseTimestampTypes,
+    types: dateOnly ? dateOnlyDatabaseTypes : preciseTimestampTypes,
   })).rows;
   await hydrateRelations(client, table, rows, nestedSelections(searchParams.get("select")));
   const responseHeaders = new Headers();
@@ -482,10 +483,12 @@ function parsePath(path: string) {
   throw new DatabaseRequestError(400, "INVALID_DATABASE_PATH", "Unsupported database path");
 }
 
+type DatabaseRequestInit = RequestInit & { dateOnly?: boolean };
+
 async function executeRequest(
   context: DatabaseContext,
   path: string,
-  init: RequestInit,
+  init: DatabaseRequestInit,
 ) {
   const parsed = parsePath(path);
   const headers = new Headers(init.headers);
@@ -493,7 +496,7 @@ async function executeRequest(
     return await withDatabaseContext(context, async (client) => {
       if (parsed.kind === "rpc") return callFunction(client, parsed.name, init);
       const method = (init.method ?? "GET").toUpperCase();
-      if (method === "GET") return selectRows(client, parsed.name, parsed.searchParams, headers);
+      if (method === "GET") return selectRows(client, parsed.name, parsed.searchParams, headers, init.dateOnly);
       if (method === "POST") return insertRows(client, parsed.name, parsed.searchParams, headers, init);
       if (method === "PATCH" || method === "PUT") return updateRows(client, parsed.name, parsed.searchParams, headers, init);
       if (method === "DELETE") return deleteRows(client, parsed.name, parsed.searchParams, headers);
@@ -521,7 +524,7 @@ export async function getSessionToken() {
 
 export async function databaseRequest(
   path: string,
-  init: RequestInit = {},
+  init: DatabaseRequestInit = {},
   token?: string | null,
 ) {
   const sessionToken = token === undefined ? await getSessionToken() : token;

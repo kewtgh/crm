@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, createContext, useContext } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, createContext, useContext } from "react";
 import {
   Check,
   ChevronDown,
@@ -97,7 +97,7 @@ export function Pagination({
 
 export type SelectOption = { value: string; label: string; detail?: string };
 
-export function SearchableSelect({ label, options, value, valueLabel, onChange, placeholder, onSearch, loading = false, required = false, actions }: { label: string; options: SelectOption[]; value?: string; valueLabel?: string; onChange: (value: string) => void; placeholder?: string; onSearch?: (query: string) => void; loading?: boolean; required?: boolean; actions?: React.ReactNode }) {
+export function SearchableSelect({ label, options, value, valueLabel, onChange, placeholder, onSearch, loading = false, required = false, actions, resultsFooter }: { label: string; options: SelectOption[]; value?: string; valueLabel?: string; onChange: (value: string) => void; placeholder?: string; onSearch?: (query: string) => void; loading?: boolean; required?: boolean; actions?: React.ReactNode; resultsFooter?: React.ReactNode }) {
   const { t } = useI18n();
   const resolvedPlaceholder = placeholder ?? t("common.select");
   const [open, setOpen] = useState(false);
@@ -106,12 +106,14 @@ export function SearchableSelect({ label, options, value, valueLabel, onChange, 
   const [selectedOption, setSelectedOption] = useState<SelectOption | undefined>();
   const ref = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const returnToTrigger = useRef(false);
   const searchRef=useRef<HTMLInputElement>(null);
   const optionRefs=useRef<Array<HTMLButtonElement|null>>([]);
   const listboxId = useId();
   const selected = value && valueLabel !== undefined ? {value,label:valueLabel}
     : options.find((option) => option.value === value) ?? (selectedOption?.value===value?selectedOption:undefined);
   const filtered = useMemo(() => onSearch ? options : options.filter((option) => `${option.label} ${option.detail ?? ""}`.toLowerCase().includes(search.toLowerCase())), [options, search, onSearch]);
+  const highlighted = Math.max(0, Math.min(activeIndex, filtered.length - 1));
   const searchCallback = useRef(onSearch);
   useEffect(()=>{searchCallback.current=onSearch;},[onSearch]);
   const changeSearch = (next: string) => {
@@ -126,11 +128,17 @@ export function SearchableSelect({ label, options, value, valueLabel, onChange, 
   };
   const choose = (nextValue: string) => {
     setSelectedOption(options.find(option=>option.value===nextValue));
+    returnToTrigger.current = true;
     onChange(nextValue);
     setOpen(false);
     setSearch("");
-    triggerRef.current?.focus({preventScroll:true});
   };
+  useLayoutEffect(() => {
+    // Selecting a value can add adjacent actions and replace the trigger node.
+    if (open || !returnToTrigger.current) return;
+    returnToTrigger.current = false;
+    triggerRef.current?.focus({preventScroll:true});
+  }, [open]);
   useEffect(() => {
     const close = (event: MouseEvent) => {
       if (!ref.current?.contains(event.target as Node)) setOpen(false);
@@ -143,12 +151,12 @@ export function SearchableSelect({ label, options, value, valueLabel, onChange, 
     window.requestAnimationFrame(() => searchRef.current?.focus());
   }, [open]);
   useEffect(()=>{
-    const option=optionRefs.current[activeIndex],list=option?.parentElement;
+    const option=optionRefs.current[highlighted],list=option?.parentElement;
     if(!open||!option||!list)return;
     const item=option.getBoundingClientRect(),viewport=list.getBoundingClientRect();
     if(item.top<viewport.top)list.scrollTop+=item.top-viewport.top;
     else if(item.bottom>viewport.bottom)list.scrollTop+=item.bottom-viewport.bottom;
-  },[activeIndex,filtered,open]);
+  },[highlighted,filtered,open]);
   useEffect(() => {
     if (!open || !search || !searchCallback.current) return;
     const timer = window.setTimeout(() => searchCallback.current?.(search), 120);
@@ -163,20 +171,21 @@ export function SearchableSelect({ label, options, value, valueLabel, onChange, 
       triggerRef.current?.focus();
       return;
     }
+    if (event.target instanceof Element && event.target.closest(".select-result-actions")) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       if (!open) { openOptions(); return; }
       if (!filtered.length) return;
       const direction = event.key === "ArrowDown" ? 1 : -1;
-      setActiveIndex((index) => (index + direction + filtered.length) % filtered.length);
+      setActiveIndex((highlighted + direction + filtered.length) % filtered.length);
       return;
     }
     if((event.key==="Home"||event.key==="End")&&open&&filtered.length&&!(event.target instanceof HTMLInputElement)){
       event.preventDefault();setActiveIndex(event.key==="Home"?0:filtered.length-1);return;
     }
-    if (event.key === "Enter" && !event.nativeEvent.isComposing && open && filtered[activeIndex]) {
+    if (event.key === "Enter" && !event.nativeEvent.isComposing && open && filtered[highlighted]) {
       event.preventDefault();
-      choose(filtered[activeIndex].value);
+      choose(filtered[highlighted].value);
     }
   };
   const trigger = <button ref={triggerRef} type="button" aria-label={label} className="select-trigger" onClick={() => open ? setOpen(false) : openOptions()} aria-expanded={open} aria-haspopup="listbox" aria-controls={listboxId}>
@@ -190,12 +199,12 @@ export function SearchableSelect({ label, options, value, valueLabel, onChange, 
         <div className="select-popover">
           <label className="search-field compact">
             <Search size={17}/>
-            <input ref={searchRef} role="combobox" aria-required={required||undefined} aria-label={label} aria-autocomplete="list" aria-expanded="true" aria-controls={listboxId} aria-activedescendant={filtered[activeIndex]?`${listboxId}-${activeIndex}`:undefined} value={search} onChange={event=>changeSearch(event.target.value)} placeholder={t("common.typeToSearch")}/>
+            <input ref={searchRef} role="combobox" aria-required={required||undefined} aria-label={label} aria-autocomplete="list" aria-expanded="true" aria-controls={listboxId} aria-activedescendant={filtered[highlighted]?`${listboxId}-${highlighted}`:undefined} value={search} onChange={event=>changeSearch(event.target.value)} placeholder={t("common.typeToSearch")}/>
             {search&&<button type="button" onClick={()=>changeSearch("")} aria-label={t("common.clearSearch")}><X size={15}/></button>}
           </label>
           <div className="select-options" id={listboxId} role="listbox" aria-label={label}>
             {filtered.map((option, index) => (
-              <button ref={element=>{optionRefs.current[index]=element;}} id={`${listboxId}-${index}`} key={option.value} type="button" tabIndex={-1} className={index === activeIndex ? "active" : ""} onPointerDown={event=>event.preventDefault()} onClick={() => choose(option.value)} role="option" aria-selected={option.value === value}>
+              <button ref={element=>{optionRefs.current[index]=element;}} id={`${listboxId}-${index}`} key={option.value} type="button" tabIndex={-1} className={index === highlighted ? "active" : ""} onPointerDown={event=>event.preventDefault()} onClick={() => choose(option.value)} role="option" aria-selected={option.value === value}>
                 <span><b>{option.label}</b>{option.detail && <small>{option.detail}</small>}</span>
                 {option.value === value ? <Check size={16} /> : null}
               </button>
@@ -203,6 +212,7 @@ export function SearchableSelect({ label, options, value, valueLabel, onChange, 
             {loading && <p className="select-empty" role="status">{t("common.loading")}</p>}
             {!loading && !filtered.length && <p className="select-empty">{t("common.noOptions")}</p>}
           </div>
+          {resultsFooter && <div className="select-result-actions">{resultsFooter}</div>}
         </div>
       )}
     </div>

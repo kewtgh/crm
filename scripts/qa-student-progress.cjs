@@ -55,8 +55,12 @@ async function verifyTracking(page,base,token,admin,workspace,owner,studentId,ke
     assert.equal(answer.status(),200,JSON.stringify(await answer.json()));
     await drawer.waitFor({state:"hidden"});
   };
-  const chooseEnrollment=async id=>drawer.getByRole("combobox",{name:/^Program enrollment/}).selectOption(id);
-  const chooseApplication=async id=>drawer.getByRole("combobox",{name:/^School application/}).selectOption(id);
+  const choose = async (label, text) => {
+    await drawer.getByRole("button", { name: label, exact: true }).click();
+    await drawer.getByRole("option").filter({ hasText: text }).click();
+  };
+  const chooseEnrollment = id => choose("Program enrollment", (id===fixture.enrollment ? "Synthetic Foundation " : "Synthetic Destination ") + key);
+  const chooseApplication = id => choose("School application", "QA-"+key+(id===appA?"-A":"-B"));
   const read=async()=>{
     const result=await page.request.get(base+"/api/student-progress?studentId="+studentId);
     assert.equal(result.status(),200);
@@ -75,7 +79,7 @@ async function verifyTracking(page,base,token,admin,workspace,owner,studentId,ke
   }
   await chooseApplication(appA);
   await drawer.getByLabel("Visa requirement").selectOption("REQUIRED");
-  await drawer.getByLabel("Visa result milestone").selectOption(marker);
+  await choose("Visa result milestone", "· 1");
   await drawer.getByLabel("Country or region").fill("Fictional destination");
   await drawer.getByLabel("Confirm the linked visa result").check();
   await drawer.getByLabel("Confirmation reference",{exact:true}).fill("QA-VISA-"+key);
@@ -108,7 +112,7 @@ async function verifyTracking(page,base,token,admin,workspace,owner,studentId,ke
   const planCard=section.locator("article").filter({has:page.getByTestId("tracking-expected-transfer")});
   await planCard.getByRole("button",{name:"Edit",exact:true}).click();
   await chooseApplication(appB);
-  await drawer.getByLabel("Confirmed entry at the new school").selectOption(destination.id);
+  await choose("Confirmed entry at the new school", "Fictional Harbor College "+key);
   await drawer.getByLabel("Actual transfer date").fill("2026-11-14");
   await save();
   await page.reload({waitUntil:"domcontentloaded"});
@@ -163,6 +167,7 @@ module.exports = async ({browser,base,output,report,createIdentity}) => {
         const page=await context.newPage();
         page.setDefaultTimeout(6500);
         assert.equal((await page.goto(base+"/progression",{waitUntil:"domcontentloaded"})).status(),200);
+        await page.waitForLoadState("load");
         const correction=page.locator(".academic-correction");
         const names=messages[locale];
         const selector=correction.locator(".select-trigger");

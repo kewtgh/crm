@@ -11,3 +11,11 @@ export const preciseTimestampTypes = {
     return pg.types.getTypeParser(oid, format);
   },
 };
+
+/** Preserve PostgreSQL DATE as the recorded calendar day when a read contract uses date-only fields. */
+export const dateOnlyDatabaseTypes = {
+  getTypeParser(oid: number, format?: "text" | "binary") {
+    if (oid === 1082 && format !== "binary") return (value: string) => value;
+    return preciseTimestampTypes.getTypeParser(oid, format);
+  },
+};

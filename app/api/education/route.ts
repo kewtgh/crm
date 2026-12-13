@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ApiError, apiRoute, parsePagination, parseUuid, requireApiAal2, requireApiCapability, requireApiRole } from "@/lib/api";
 import { mutationIsTrusted } from "@/lib/request-security";
+import { studentLifecyclePage } from "@/lib/student-lifecycle-repository";
 import {
   applyProgression,
   addStudentAcademicRecord,
@@ -64,6 +65,12 @@ async function get(request: Request) {
     const item = await getStudentDetail(parseUuid(id ?? "", "id"));
     if (!item) throw new ApiError("STUDENT_NOT_FOUND", 404);
     return NextResponse.json({ item });
+  }
+  if (resource === "studentTimeline" || resource === "studentFollowups") {
+    const { page } = parsePagination(url.searchParams, 12);
+    const result = await studentLifecyclePage(parseUuid(id ?? "", "id"), page, resource === "studentTimeline");
+    if (!result) throw new ApiError("STUDENT_NOT_FOUND", 404);
+    return NextResponse.json(result);
   }
   if (resource === "householdDetail") {
     const item = await getHouseholdDetail(parseUuid(id ?? "", "id"));

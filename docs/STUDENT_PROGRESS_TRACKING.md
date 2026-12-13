@@ -4,6 +4,10 @@ Open **Students → Progress tracking** for the follow-up queue and transfer pol
 Student, open **Progress tracking** to add or review a visa attempt, school entry or transfer. Each
 record links to its Enrollment and any selected school Application. The queue links to the exact
 record and can filter by phase, school, product, cohort, owner and follow-up dates.
+The student overview links to these records from its follow-ups and education timeline. Editors search
+and page through authorized program enrollments, school applications, entry episodes and visa nodes.
+Visa node search accepts the recorded sequence number or external reference. The current enrollment,
+application and node type define the search scope. See the [Student Lifecycle architecture](STUDENT_LIFECYCLE_V4.md).
 
 ## Business records
 

@@ -87,3 +87,20 @@ export type ProgressReviewRow = Pick<ProgressRow, "student_id" | "enrollment_id"
 export type ProgressHistory = { revision: number; status: string; milestone_result: string | null; changed_at: string };
 export type TransferPolicy = TransferPolicyInput["data"] & {id: string; revision: number};
 export type ProgressPage<T = ProgressRow> = { items: T[]; page: number; pageSize: number; total: number };
+
+export const progressOptionKinds = ["ENROLLMENT", "APPLICATION", "ENTRY_SOURCE", "ENTRY_DESTINATION",
+  "VISA_APPLICATION", "VISA_APPOINTMENT", "VISA_RESULT"] as const;
+export const progressOptionSchema = z.object({
+  optionKind: z.enum(progressOptionKinds), studentId: uuid, enrollmentId: uuid.optional(), applicationId: uuid.optional(),
+  sourceId: uuid.optional(), query: z.string().max(80).optional(), page: z.coerce.number().int().min(1).max(100000).default(1),
+});
+export type ProgressOptionInput = z.infer<typeof progressOptionSchema>;
+export const progressOptionPageSchema = z.object({
+  page: z.number().int().positive(), pageSize: z.number().int().positive(), total: z.number().int().nonnegative(),
+  items: z.array(z.object({
+    id: uuid, enrollmentId: uuid, ownerId: uuid.nullable(), nameZh: z.string().nullable(), nameEn: z.string().nullable(),
+    context: z.string().nullable(), contextZh: z.string().nullable(), contextEn: z.string().nullable(),
+    date: z.iso.date().nullable(), status: z.string().nullable(), sequence: z.number().int().nullable(),
+  })),
+});
+export type ProgressOption = z.infer<typeof progressOptionPageSchema>["items"][number];

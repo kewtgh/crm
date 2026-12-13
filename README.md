@@ -1,6 +1,10 @@
 # ewaya CRM
 
-Current release candidate: **v3.51.2**
+Current release candidate: **v3.51.3**
+
+## v3.51.3 — Student lifecycle overview
+
+The student overview connects current placements, active service programs, follow-up work, and dated education and service events. Progress editors search and page through authorized enrollments, school applications, entry records, and visa evidence. See the [Student Lifecycle V4.0 plan](docs/STUDENT_LIFECYCLE_V4.md).
 
 ## v3.51.2 — AI workspace and recommended prompts
 

@@ -3,8 +3,8 @@ import { z } from "zod";
 import { ApiError, apiRoute, requireApiCapability } from "@/lib/api";
 import { mutationIsTrusted } from "@/lib/request-security";
 import { DatabaseRequestError } from "@/lib/db/gateway";
-import { progressQuerySchema, progressSaveSchema, transferPolicySaveSchema } from "@/lib/student-progress-contract";
-import { getProgressPage, getTransferPolicy, listProgressEnrollments, listProgressHistory, listTransferPolicies, saveProgress, saveTransferPolicy } from "@/lib/student-progress-repository";
+import { progressOptionSchema, progressQuerySchema, progressSaveSchema, transferPolicySaveSchema } from "@/lib/student-progress-contract";
+import { getProgressPage, getTransferPolicy, listProgressEnrollments, listProgressHistory, listProgressOptions, listTransferPolicies, saveProgress, saveTransferPolicy } from "@/lib/student-progress-repository";
 
 async function get(request: Request) {
   const params = Object.fromEntries(new URL(request.url).searchParams);
@@ -13,6 +13,12 @@ async function get(request: Request) {
   if (!parsed.success) throw new ApiError("TRACKING_INPUT_INVALID", 400);
   const {studentId,recordId,page} = parsed.data;
   switch (params.resource) {
+    case "options": {
+      await requireApiCapability("education.manage");
+      const scope = progressOptionSchema.safeParse(params);
+      if (!scope.success) throw new ApiError("TRACKING_INPUT_INVALID", 400);
+      return NextResponse.json(await listProgressOptions(scope.data));
+    }
     case "enrollments":
       if (!studentId) throw new ApiError("TRACKING_INPUT_INVALID", 400);
       return NextResponse.json(await listProgressEnrollments(studentId,page));

@@ -1,4 +1,5 @@
 const labels = {
+  optionPage: ["Page {page}", "第 {page} 页"],
   title: ["Progress tracking", "进度跟踪"],
   summary: ["Visa, school entry and transfer follow-up", "签证、实际入学与转学跟进"],
   back: ["Student directory", "学生目录"],

@@ -1,4 +1,8 @@
-# Implementation status — v3.51.2 release candidate
+# Implementation status — v3.51.3 release candidate
+
+## v3.51.3 — Student lifecycle overview
+
+Student details present current academic placements, dated follow-ups, active programs and the education and service timeline. Migration 152 adds read-only projections under the caller's existing row policies. Progress editors use scoped search and pagination for enrollments, applications, entry and visa evidence. [V4.0 audit and roadmap](STUDENT_LIFECYCLE_V4.md)
 
 ## v3.51.2 — AI workspace and recommended prompts
 
