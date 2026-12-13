@@ -51,8 +51,9 @@ export async function loadReports(actor:AiActor,raw:unknown){
      join public.contacts c on c.id=g.recipient_id and c.archived_at is null
      left join public.communication_messages m on m.id=g.message_id
      where g.report_id=$1 order by g.created_at desc`,[r.id])).rows:[];
-   r.feedback=manager?(await db.query(`select f.id,f.grant_id,f.body,f.kind,f.created_at,f.handled_at,t.id task_id
+   r.feedback=manager?(await db.query(`select f.id,f.grant_id,f.body,f.kind,f.created_at,f.handled_at,t.id task_id,l.id inquiry_id
      from public.report_feedback f join public.report_grants g on g.id=f.grant_id
+     left join public.lead_pool_records l on l.id=f.inquiry_id
      left join public.crm_tasks t on t.id=f.task_id and t.archived_at is null where g.report_id=$1 order by f.created_at desc`,[r.id])).rows:[];
    return r;
   }
@@ -127,7 +128,7 @@ export async function changeReport(actor:AiActor,raw:unknown){
    const link=c.op==="publish"||c.op==="grant"?token():undefined;
    if(link)input.linkHash=digest(link);
    if(c.op==="verify"){input.challengeHash=digest(c.code);delete input.code;}
-   const result=(await db.query("select public.commit_student_report($1,$2,$3) receipt",[input,actor.id,signature])).rows[0].receipt;
+   const result=(await db.query(c.op==="consult"?"select public.create_report_inquiry($1,$2,$3) receipt":"select public.commit_student_report($1,$2,$3) receipt",[input,actor.id,signature])).rows[0].receipt;
    return {...result,...(link&&!result.replayed?{link}:{})};
   },{capability:manage?"portal.decide":"education.manage",lock:c.op==="save"&&!!c.aiDraftKey});
  }catch(error){

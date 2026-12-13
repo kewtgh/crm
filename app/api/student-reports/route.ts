@@ -20,6 +20,7 @@ export const POST=apiRoute(async(request:Request)=>{
  if(!["save","submit","correct"].includes(op))await requireApiCapability("portal.decide");
  if(op==="approve")await requireApiCapability("approvals.decide");
  if(op==="notify")await requireApiCapability("messages.manage");
+ if(op==="consult")await requireApiCapability("leads.manage");
  if(op==="task")await requireApiCapability("tasks.manage");
  const {link,...receipt}=await changeReport(actor,input.data);
  return NextResponse.json({...receipt,...(link?{access:applicationOrigin(request.url)+"/portal/report#"+link}:{})},{headers});

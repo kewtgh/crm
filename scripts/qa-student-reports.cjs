@@ -175,6 +175,24 @@ module.exports=async function studentReports({browser,base,output,report,createI
     await taskPage.goto(base+"/tasks/"+detail.feedback[0].task_id);
     await taskPage.locator('a[href*="/student-reports?"][href*="'+first.id+'"]').first().waitFor({timeout:5500});
     await taskPage.close();
+    await reader.locator("[name=kind]").selectOption("NEXT_STAGE");
+    await reader.locator("textarea").fill("A private next phase request");
+    await Promise.all([reader.waitForResponse(r=>r.request().method()==="POST"),btn("提交反馈",reader).click()]);
+    await page.reload();
+    await page.getByText("A private next phase request").waitFor();
+    page.once("dialog",dialog=>dialog.accept());
+    await post("Confirm inquiry and create lead");
+    const link=page.getByRole("link",{name:"Open inquiry lead"});
+    await link.waitFor();
+    const lead=(await client.query("select * from public.leads where buyer_contact_id=$1 and workspace_id=$2 and created_by=$3",[recipient,workspace,owner.id])).rows;
+    assert.equal(lead.length,1);assert.equal(lead[0].status,"NEW");
+    assert.equal(lead[0].pool_visibility,"PRIVATE");assert.doesNotMatch(JSON.stringify(lead),/private next phase/);
+    const back=page.url();
+    await link.click();
+    await page.waitForURL("**/leads?focus="+lead[0].id);
+    await page.getByRole("dialog").first().waitFor();
+    await page.goto(back);
+    console.log("PASS guardian inquiry confirmation, private lead and exact lead detail");
     page.once("dialog",dialog=>dialog.accept());
     await post("Revoke access");
     await btn("打印",reader).click();
@@ -197,6 +215,7 @@ module.exports=async function studentReports({browser,base,output,report,createI
         await client.query("delete from public.ai_platform_policies where workspace_id=$1 and version=1",[workspace]);
       }
       if(recipient){
+        await client.query("delete from public.leads where workspace_id=$1 and created_by=any($2::uuid[]) and buyer_contact_id=$3",[workspace,accounts,recipient]);
         await client.query("delete from public.student_guardian_relationships where workspace_id=$1 and student_id=$2 and guardian_contact_id=$3",[workspace,student,recipient]);
         await client.query("delete from public.contacts where workspace_id=$1 and id=$2",[workspace,recipient]);
       }

@@ -1,4 +1,5 @@
 "use client";
+import {useCapability} from "./app-user-context";
 import {useState} from "react";
 import Link from "next/link";
 import {useI18n} from "./i18n-provider";
@@ -11,6 +12,7 @@ import {useUserPreferences} from "./user-preferences-context";
 
 export function Publication({r,list,write}:{r:ReportDetail;list:ReportList;write:Write}){
  const {locale}=useI18n(),en=locale==="en",say=(a:string,b:string)=>en?b:a;
+ const canConsult=useCapability("leads.manage");
  const {formatDate}=useUserPreferences();
  const date=(value:string)=>formatDate(value,{includeTime:true});
  const [today]=useState(()=>Date.now());
@@ -67,13 +69,17 @@ export function Publication({r,list,write}:{r:ReportDetail;list:ReportList;write
     </div>}
     {r.feedback.filter(f=>f.grant_id===g.id).map(f=><div key={f.id} className="report-response report-flow">
      <strong>{label(f.kind,en)} · {date(f.created_at)}</strong><p>{f.body}</p>
-     {f.handled_at?<div>{say("已核对","Reviewed")} · {date(f.handled_at)} {f.task_id&&<Link href={"/tasks/"+f.task_id}>{say("查看跟进任务","Open follow-up task")}</Link>}</div>:
+     {f.handled_at?<div>{say("已核对","Reviewed")} · {date(f.handled_at)} {canConsult&&f.inquiry_id&&<Link href={"/leads?focus="+f.inquiry_id}>{say("打开后续咨询线索","Open inquiry lead")}</Link>} {f.task_id&&<Link href={"/tasks/"+f.task_id}>{say("查看跟进任务","Open follow-up task")}</Link>}</div>:
      <form className="report-tools" onSubmit={e=>{
        e.preventDefault();const dueAt=new Date(String(new FormData(e.currentTarget).get("due"))).toISOString();
        void write({op:"task",grantId:g.id,feedback:f.id,dueAt});
      }}>
       <label className="field"><span>{say("任务截止（本机时间）","Task due (device time)")}</span><DateInput type="datetime-local" name="due" required/></label>
       <button className="primary-button">{say("为我创建跟进任务","Create my follow-up task")}</button>
+      {canConsult&&f.kind==="NEXT_STAGE"&&r.status==="PUBLISHED"&&!g.revoked_at&&<button type="button" className="secondary-button" onClick={()=>{
+       if(confirm(say("已核实这是新的咨询需求，且没有重复线索？将以该接收人建立私有线索，不复制报告和反馈正文，也不发送消息。","Have you verified a new inquiry and checked for existing leads? Create a private lead for this recipient without copying the report or feedback or contacting them.")))
+        void write({op:"consult",grantId:g.id,feedback:f.id,confirmed:true});
+      }}>{say("确认新咨询并建线索","Confirm inquiry and create lead")}</button>}
       <button className="text-button" type="button" onClick={()=>void write({op:"resolve",grantId:g.id,feedback:f.id})}>{say("已核对，无需任务","Reviewed, no task needed")}</button>
      </form>}
     </div>)}

@@ -127,7 +127,8 @@ function ActionRow({row,locked,create,complete,query,change}:{
 }
 
 export function StudentActions(){
-  const params=useSearchParams(),router=useRouter(),{t}=useI18n(),{formatDate}=useUserPreferences();
+  const canReceive=useCapability("education.manage");
+  const params=useSearchParams(),router=useRouter(),{t,locale}=useI18n(),{formatDate}=useUserPreferences();
   const completion=useTaskCompletion(),locked=completion.pending||completion.uncertain;
   const query=new URLSearchParams(params.toString());
   query.delete("view");
@@ -166,7 +167,7 @@ export function StudentActions(){
   return <div className="page-stack action-center-page student-actions">
     <PageHeader eyebrow={t("actionCenter.title")} title={t("actions.title")} description={t("actions.how")}
       actions={<Link className="secondary-button" href="/action-center"><ArrowLeft size={16}/>{t("actions.back")}</Link>}/>
-    <ReportEntry feedback/>
+    <div className="page-actions"><ReportEntry feedback/>{canReceive&&<Link className="secondary-button" href="/enrollments?inbox=1">{locale==="en"?"My enrollment handoffs":"待我接收的报名"}</Link>}</div>
     <ActionFilters query={query} change={change} disabled={locked}/>
     {completion.error&&<InlineMessage type="error">{completion.error} {completion.uncertain&&<button disabled={completion.pending} onClick={()=>void complete()}>{t("business.retrySame")}</button>}</InlineMessage>}
     {notice&&!failure&&<p role="status" className="field-help">{notice}</p>}

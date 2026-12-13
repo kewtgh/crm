@@ -8,8 +8,8 @@ import { SearchableSelect, InlineMessage } from "./ui";
 
 export type EnrollmentRelationType = "PRODUCT" | "STUDENT" | "COHORT" | "HOUSEHOLD" | "USER" | "OPPORTUNITY" | "ORGANIZATION" | "CONTACT" | "EVENT" | "CAMPAIGN" | "REFERRAL";
 type RemoteOption = {value:string;labelZh:string;labelEn:string};
-export function EnrollmentRelation({type, label, value, initialLabel, required = false, disabled = false, clearAction = "inline", onChange, onSelection,organizationId, actions}: {
-  organizationId?:string;type: EnrollmentRelationType; label: string; value: string; initialLabel?: string; required?: boolean; disabled?: boolean; clearAction?: "inline" | "external"; onChange: (value: string) => void; onSelection?: (value: string, label: string) => void; actions?: React.ReactNode;
+export function EnrollmentRelation({type, label, value, initialLabel, required = false, disabled = false, clearAction = "inline", onChange, onSelection,organizationId, productId,openCohorts,studentPages, actions}: {
+  studentPages?:boolean;productId?:string;openCohorts?:boolean;organizationId?:string;type: EnrollmentRelationType; label: string; value: string; initialLabel?: string; required?: boolean; disabled?: boolean; clearAction?: "inline" | "external"; onChange: (value: string) => void; onSelection?: (value: string, label: string) => void; actions?: React.ReactNode;
 }) {
   const {t, locale} = useI18n(), latest = useRemoteSearch();
   const [options, setOptions] = useState<Array<{value: string; label: string}>>([]), [error, setError] = useState("");
@@ -27,13 +27,15 @@ export function EnrollmentRelation({type, label, value, initialLabel, required =
     });
     return ()=>controller.abort();
   },[identityPath,type,value]);
-  const search = async (q: string) => {
+  const [cursor,setCursor]=useState({page:1,q:"",more:false});
+  const search = async (q:string,page=1) => {
     setPending(true);setError("");setOptions([]);
-    const scoped = ["COHORT", "EVENT", "CAMPAIGN", "REFERRAL"].includes(type);
-    const url = scoped ? `/api/enrollments?resource=options&type=${type}&q=${encodeURIComponent(q)}` : `/api/search/related?${identityScope}&q=${encodeURIComponent(q)}`;
-    const outcome = await latest(signal => apiFetch<{items:RemoteOption[]}>(url, {signal}));
+    const scoped = !!(studentPages&&type==="STUDENT")||["COHORT", "EVENT", "CAMPAIGN", "REFERRAL"].includes(type);
+    const url = scoped ? `/api/enrollments?resource=options&type=${type}&q=${encodeURIComponent(q.slice(0,80))}&page=${page}${productId?"&productId="+productId:""}${openCohorts?"&open=1":""}` : `/api/search/related?${identityScope}&q=${encodeURIComponent(q)}`;
+    const outcome = await latest(signal => apiFetch<{items:RemoteOption[];more?:boolean}>(url, {signal}));
     if (!outcome.current) return;
     setPending(false);
+    setCursor({q,page,more:"value" in outcome&&!!outcome.value.more});
     if ("error" in outcome) {setError(t("modules.relatedSearchFailed")); return;}
     setOptions(outcome.value.items.filter(item=>scoped||item.value.startsWith(`${type}:`)).map(item => ({value: scoped ? item.value : item.value.split(":")[1], label: locale === "en" ? item.labelEn : item.labelZh}))); setError("");
   };
@@ -49,5 +51,8 @@ export function EnrollmentRelation({type, label, value, initialLabel, required =
     const name=currentOptions.find(item=>item.value===next)?.label??selected.find(item=>item.value===next)?.label??"";
     setSelection(next?{value:next,label:name}:null);onChange(next);onSelection?.(next,name);
   };
-  return <fieldset className="follow-up-fields" disabled={disabled}><SearchableSelect label={label} required={required} value={value} valueLabel={identity ? selectedLabel : undefined} options={[...selected, ...currentOptions]} loading={pending} onSearch={search} onChange={select} actions={actions}/>{clearAction === "inline" && !required && value && <button className="text-button" type="button" onClick={() => select("")}>{t("business.clear")}</button>}{error && <InlineMessage type="error">{error}</InlineMessage>}</fieldset>;
+  return <fieldset className="follow-up-fields" disabled={disabled}><SearchableSelect label={label} required={required} value={value} valueLabel={identity ? selectedLabel : undefined} options={[...selected, ...currentOptions]} loading={pending} onSearch={search} onChange={select} actions={actions}
+    resultsFooter={cursor.page>1||cursor.more?<><button type="button" className="text-button" aria-label={t("common.previousPage")} aria-disabled={pending||cursor.page===1} onClick={()=>!pending&&cursor.page>1&&void search(cursor.q,cursor.page-1)}>‹</button>
+      <span aria-live="polite">{t("tracking.optionPage",{page:cursor.page})}</span>
+      <button type="button" className="text-button" aria-label={t("common.nextPage")} aria-disabled={pending||!cursor.more} onClick={()=>!pending&&cursor.more&&void search(cursor.q,cursor.page+1)}>›</button></>:undefined}/>{clearAction === "inline" && !required && value && <button className="text-button" type="button" onClick={() => select("")}>{t("business.clear")}</button>}{error && <InlineMessage type="error">{error}</InlineMessage>}</fieldset>;
 }

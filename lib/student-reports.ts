@@ -40,6 +40,7 @@ export const reportCommand=z.discriminatedUnion("op",[
  z.strictObject({...grant,op:z.enum(["notify","revoke"])}),
  z.strictObject({...grant,op:z.literal("verify"),method:z.enum(["IN_PERSON","VERIFIED_CALLBACK"]),code:z.string().regex(/^\d{8}$/)}),
  z.strictObject({...resolution,op:z.literal("task"),dueAt:z.iso.datetime()}),
+ z.strictObject({...resolution,op:z.literal("consult"),confirmed:z.literal(true)}),
  z.strictObject({...resolution,op:z.literal("resolve")})
 ]).superRefine((cmd,ctx)=>{
  if(cmd.op==="save"&&(cmd.scope.studentId!==cmd.studentId||new Set(cmd.sections.map(s=>s.key)).size!==cmd.sections.length||
@@ -58,7 +59,7 @@ export type Grant={id:string;name:string;expires_at:string;revoked_at:string|nul
 export type ReportDetail=ReportIndex&{enrollment_id:string|null;case_id:string|null;placement_id:string|null;document:ReportDocument;independent:boolean;
  sources:Source[];stale:boolean;previous_id:string|null;next:string|null;ai_assisted:boolean;reason:string|null;withdrawal:string|null;
  author:string;reviewer:string|null;publisher:string|null;reviewed_at:string|null;published_at:string|null;
- grants:Grant[];feedback:{id:string;grant_id:string;body:string;kind:string;created_at:string;handled_at:string|null;task_id:string|null}[]};
+ grants:Grant[];feedback:{id:string;grant_id:string;body:string;kind:string;created_at:string;handled_at:string|null;inquiry_id:string|null;task_id:string|null}[]};
 export type Recipient={id:string;recipient:string;revision:number;contactVersion:string;name:string};
 export type ReportList={items:ReportIndex[];total:number;manager:boolean;student?:string;recipients:Recipient[];
  stages:{id:string;label:string;caseId:string|null;placement:boolean}[]};

@@ -93,7 +93,11 @@ try{
   const opConcurrent=await Promise.allSettled([change(p,null,5),change(p,null,5,randomUUID(),otherClient)]);assert.equal(opConcurrent.filter(x=>x.status==='fulfilled').length,1);assert.match(opConcurrent.find(x=>x.status==='rejected').reason.message,/commercial_version_conflict/);
   const enNull=await save({...data,student_id:student2,cohort_id:co2,household_id:null,opportunity_id:null});await link(badHousehold.id,enNull.id);
   // A sales user must possess both independent scopes, not just either side.
-  await client.query('reset role');await client.query('update public.contacts set owner_id=$1 where id=$2',[sales,person2]);await client.query('update public.students set owner_id=$1 where id=$2',[sales,student2]);await client.query('update public.student_enrollments set owner_id=$1 where id=$2',[sales,en2.id]);await context(sales);
+  await client.query('reset role');await client.query('update public.contacts set owner_id=$1 where id=$2',[sales,person2]);await client.query('update public.students set owner_id=$1 where id=$2',[sales,student2]);await assert.rejects(client.query('update public.student_enrollments set owner_id=$1 where id=$2',[sales,en2.id]),/enrollment_receiver_forbidden/);
+  // A genuinely accessible enrollment but no contract access. Keep the commercial
+  // scope independent instead of relying on an inaccessible originating deal.
+  await client.query('update public.student_enrollments set owner_id=$1,opportunity_id=null where id=$2',[sales,en2.id]);await context(sales);
+  assert.equal((await client.query("select id from public.student_enrollment_records where id=$1",[en2.id])).rowCount,1);
   await assert.rejects(link(c.id,en2.id),/commercial_link_forbidden/);await assert.rejects(unlink(relink.id,1),/commercial_link_forbidden/);
   const salesContract=await contract(p,salesSchool,null);await assert.rejects(link(salesContract.id,en.id),/commercial_link_forbidden/);await context();
   // Governance writes and relation updates share one transaction, including receipts.

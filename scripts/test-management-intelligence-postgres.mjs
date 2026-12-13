@@ -20,7 +20,11 @@ export async function runManagementIntegration(extra){await runChannelAnalyticsI
  await client.query("update public.crm_tasks set status='WAITING_APPROVAL' where id in(select task_id from public.workflow_step_instances where workflow_instance_id=$1)",[workflow.id]);
  const caseData={enrollment_id:en.id,status:'ACTIVE',health_status:'UNKNOWN',owner_id:admin,next_review_on:null,success_summary:null,plan_summary:null};
  const success=await query("select * from public.save_student_success_case($1,null,$2,$3,'')",[randomUUID(),caseData,randomUUID()]);
- await query("select * from public.save_student_success_case($1,null,$2,$3,'')",[randomUUID(),{...caseData,enrollment_id:en2.id,status:'COMPLETED',owner_id:sales},randomUUID()]);
+ const finishing=await query("select * from public.save_student_success_case($1,null,$2,$3,'')",[randomUUID(),{...caseData,enrollment_id:en2.id,owner_id:sales},randomUUID()]);
+ const closure=(await query("select public.student_service_brief($1) item",[finishing.id])).item;
+ await query("select public.save_student_service($1,1,$2,$3)",[finishing.id,{kind:"TRANSITION",conclusion:"COMPLETED",token:closure.token,
+   reason:"Fictional service finished",nextSteps:"Discuss future options",decisions:{}},randomUUID()]);
+ assert.equal((await query("select status from public.student_success_cases where id=$1",[finishing.id])).status,"COMPLETED");
  const goalData={case_id:success.id,goal_type:'ACADEMIC',title:'Goal',description:null,status:'ACTIVE',target_on:null,achieved_at:null,owner_id:admin};
  for(const status of ['ACHIEVED','NOT_ACHIEVED','ACTIVE','CANCELLED'])await query('select * from public.save_student_success_goal($1,null,$2,$3)',[randomUUID(),{...goalData,status,achieved_at:status==='ACHIEVED'?'2026-10-01T00:00:00Z':null},randomUUID()]);
  for(let n=0;n<3;n++)await query('select public.save_student_success_checkin($1,null,$2,$3,$4)',[randomUUID(),{case_id:success.id,checkin_type:'ROUTINE',occurred_at:'2026-09-30T16:30:00Z',conducted_by:admin,summary:'Private checkin narrative',next_steps:null},randomUUID(),{}]);

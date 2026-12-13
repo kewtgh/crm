@@ -5,12 +5,12 @@ import {Check,Search,X} from "lucide-react";
 import type {SelectOption} from "./ui";
 import {useI18n} from "./i18n-provider";
 
-type SearchResult<T> = {items:readonly T[];unavailable?:boolean};
+type SearchResult<T> = {items:readonly T[];more?:boolean;unavailable?:boolean};
 type MultiSelectProps<T extends SelectOption> = {
  label:string;
  value:readonly T[];
  onChange:(items:T[])=>void;
- search:(query:string,signal:AbortSignal)=>Promise<SearchResult<T>>;
+ search:(query:string,signal:AbortSignal,page:number)=>Promise<SearchResult<T>>;
  max:number;
  required?:boolean;
  disabled?:boolean;
@@ -23,15 +23,16 @@ export function SearchableMultiSelect<T extends SelectOption>({
  const {t}=useI18n();
  const id=useId(),root=useRef<HTMLDivElement>(null),input=useRef<HTMLInputElement>(null),activeOption=useRef<HTMLButtonElement>(null);
  const outsidePointer=useRef(false);
+ const [page,setPage]=useState(1);
  const [expanded,setExpanded]=useState(false),[query,setQuery]=useState(""),[index,setIndex]=useState(0);
- const [result,setResult]=useState<{query:string;items:readonly T[];unavailable?:boolean;failed?:boolean}|null>(null);
+ const [result,setResult]=useState<{query:string;items:readonly T[];more?:boolean;unavailable?:boolean;failed?:boolean}|null>(null);
  const interactive=!disabled&&!readOnly,open=interactive&&expanded;
  const current=result?.query===query?result:null;
  const items=open&&current?current.items:[];
  const active=items[index];
  const selected=new Set(value.map(item=>item.value));
  const atLimit=value.length>=max;
- const close=useCallback(()=>{setExpanded(false);setQuery("");setResult(null);setIndex(0);},[]);
+ const close=useCallback(()=>{setExpanded(false);setPage(1);setQuery("");setResult(null);setIndex(0);},[]);
 
  useEffect(()=>{
   input.current?.setCustomValidity(required&&interactive&&value.length===0?t("multiSelect.required"):"");
@@ -41,16 +42,16 @@ export function SearchableMultiSelect<T extends SelectOption>({
   const controller=new AbortController();
   const timer=window.setTimeout(async()=>{
    try{
-    const response=await search(query,controller.signal);
+    const response=await search(query,controller.signal,page);
     if(controller.signal.aborted)return;
-    setResult({query,items:[...new Map(response.items.map(item=>[item.value,item])).values()],unavailable:response.unavailable});
+    setResult({query,more:response.more,items:[...new Map(response.items.map(item=>[item.value,item])).values()],unavailable:response.unavailable});
     setIndex(0);
    }catch{
     if(!controller.signal.aborted)setResult({query,items:[],failed:true});
    }
   },query?140:0);
   return ()=>{window.clearTimeout(timer);controller.abort();};
- },[open,query,search]);
+ },[open,query,page,search]);
  useEffect(()=>{activeOption.current?.scrollIntoView({block:"nearest"});},[active]);
  useEffect(()=>{
   if(!open)return;
@@ -72,6 +73,10 @@ export function SearchableMultiSelect<T extends SelectOption>({
   };
  },[open,close]);
 
+ const movePage=(next:number)=>{
+  if(!current||next<1||(next>page&&!current.more))return;
+  input.current?.focus();setResult(null);setIndex(0);setPage(next);
+ };
  const remove=(item:T)=>onChange(value.filter(candidate=>candidate.value!==item.value));
  const toggle=(item:T)=>{
   if(selected.has(item.value))remove(item);
@@ -96,7 +101,7 @@ export function SearchableMultiSelect<T extends SelectOption>({
      aria-controls={open?id+"-options":undefined} aria-activedescendant={open&&active?id+"-option-"+index:undefined}
      aria-required={required||undefined} aria-describedby={id+"-count"}
      onFocus={()=>setExpanded(true)} onClick={()=>setExpanded(true)}
-     onChange={event=>{setResult(null);setIndex(0);setQuery(event.target.value);setExpanded(true);}}
+     onChange={event=>{setResult(null);setPage(1);setIndex(0);setQuery(event.target.value);setExpanded(true);}}
      onKeyDown={event=>{
       if(event.key==="Escape"&&open){event.preventDefault();event.stopPropagation();close();return;}
       if(event.key==="ArrowDown"||event.key==="ArrowUp"){
@@ -120,6 +125,11 @@ export function SearchableMultiSelect<T extends SelectOption>({
       {selected.has(item.value)&&<Check size={16} aria-hidden="true"/>}
      </button>)}
     </div>
+    {(page>1||current?.more)&&<div className="page-actions" onKeyDown={event=>{if(event.key==="Escape"){event.preventDefault();event.stopPropagation();input.current?.focus();close();}}}>
+     <button type="button" className="text-button" disabled={!current||page<=1} onClick={()=>movePage(page-1)}>{t("common.previousPage")}</button>
+     <span aria-live="polite">{t("tracking.optionPage",{page})}</span>
+     <button type="button" className="text-button" disabled={!current?.more} onClick={()=>movePage(page+1)}>{t("common.nextPage")}</button>
+    </div>}
    </div>}
   </div>}
  </div>;

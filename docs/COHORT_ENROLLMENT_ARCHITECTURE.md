@@ -155,6 +155,10 @@ v3.20 Phase 1 now supplies Enrollment 1:N formal Applications and application-li
 preparation tasks. See [Admissions architecture](ADMISSIONS_ARCHITECTURE.md) for
 the canonical Application, separate Decision/history and legacy journey boundaries.
 v3.20 Phase 2 adds Enrollment-level Admission Milestones with optional Application context and a source-preserving Admissions Timeline. Application and Finance facts are not duplicated as milestones. v3.20 Phase 3 adds explicitly started, versioned Admissions Workflows that generate real Tasks/Milestones and evaluate canonical Checkpoints; workflows do not duplicate domain facts. See the Admissions architecture for version, access and sequential execution rules.
+## Assignment and receipt of work in v3.58.0
+
+For new or changed household opportunity links, the enrollment household must identify the actual household buyer. Existing links are not backfilled. On assignment or a change of these links the receiving owner must have current access to work on that enrollment, including the student and any restricted originating opportunity. A failed assignment does not grant access. Authorized sales or management staff can request confirmation from the current owner for admissions or service work. The inbox groups pending receipts by enrollment. Each purpose is acknowledged separately for that revision. Revisions and archiving retire open requests. Acknowledgements have no effect on Task, Application, Case, or financial state. See [business continuity](BUSINESS_CONTINUITY.md).
+
 ## Student Success reference
 
 Student Success is Enrollment scoped and remains independent of Admissions, academic

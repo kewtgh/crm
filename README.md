@@ -1,6 +1,12 @@
 # ewaya CRM
 
-Current release candidate: **v3.57.0**
+Current release candidate: **v3.58.0**
+
+## v3.58.0 — Business integration
+
+[Business continuity](docs/BUSINESS_CONTINUITY.md) connects opportunity-scoped enrollment, admissions and service handoffs,
+contract enrollment selection and staff-confirmed follow-up inquiries. Migration 160 preserves individual enrollment,
+contract and service histories. No financial allocations or automatic customer communications are introduced.
 
 ## v3.57.0 — Student reports and guardian engagement
 

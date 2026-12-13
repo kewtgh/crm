@@ -106,9 +106,14 @@ try{
   for(const role of ["SUPER_ADMIN","SALES_DIRECTOR","SALES_MANAGER","SALES_SPECIALIST","SALES_SUPPORT"]){await client.query("reset role");await client.query("update public.workspace_memberships set role=$1 where user_id=$2",[role,sales]);await context(sales);const current=(await client.query("select revision from public.student_enrollments where id=$1",[id])).rows[0].revision;await save(id,current,scoped);}
   await context(stranger,otherWs);assert.equal((await client.query("select count(*)::int n from public.student_enrollment_records")).rows[0].n,0);await assert.rejects(save(id,4),/enrollment_student_not_found/);
   await client.query("reset role");
+  // RESET ROLE alone leaves the previous tenant's app settings in place.
+  // Check maintenance with an authorized local actor. The live-student guard
+  // rejects a foreign Student before PostgreSQL reaches the composite FK.
+  await context();await client.query("reset role");
+  assert.ok((await client.query("select 1 from pg_constraint where conrelid='public.student_enrollments'::regclass and confrelid='public.students'::regclass and convalidated and pg_get_constraintdef(oid) like 'FOREIGN KEY (workspace_id, student_id)%'")).rowCount);
   // Composite FKs and immutable identity also protect maintenance SQL.
   await assert.rejects(client.query("insert into public.student_enrollments(workspace_id,student_id,cohort_id,owner_id) values($1,$2,$3,$4)",[ws,student,foreignCo,admin]),/foreign key constraint/);
-  await assert.rejects(client.query("insert into public.student_enrollments(workspace_id,student_id,cohort_id,owner_id) values($1,$2,$3,$4)",[ws,foreignStudent,co,admin]),/foreign key constraint/);
+  await assert.rejects(client.query("insert into public.student_enrollments(workspace_id,student_id,cohort_id,owner_id) values($1,$2,$3,$4)",[ws,foreignStudent,co,admin]),/RELATED_RECORD_UNAVAILABLE/);
   await assert.rejects(client.query("update public.student_enrollments set student_id=$1 where id=$2",[student2,id]),/enrollment_parent_immutable/);
   await assert.rejects(client.query("update public.student_enrollment_status_history set reason='rewrite' where enrollment_id=$1",[id]),/enrollment_history_immutable/);
   const audit=(await client.query("select after_data from public.audit_events where entity_id=$1 and action='STUDENT_ENROLLMENT_CREATED'",[id])).rows[0].after_data;

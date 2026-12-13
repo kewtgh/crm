@@ -1,4 +1,6 @@
 "use client";
+import {EnrollmentHandoff} from "./enrollment-handoff";
+import {useCapability} from "./app-user-context";
 import {EducationJourney} from "./education-journey";
 import {WorkflowsSection} from "./workflows-section";
 import {EnrollmentSuccessSection} from "./student-success-workspace";
@@ -20,6 +22,7 @@ import { EnrollmentRelation, type EnrollmentRelationType } from "./enrollment-re
 
 export function EnrollmentDetail({record, onClose, onEdit, onRefresh,initialTab="overview"}: {initialTab?:string;record: EnrollmentRecord; onClose: () => void; onEdit: () => void; onRefresh: () => Promise<void>}) {
   const {t, locale} = useI18n(), {formatDate} = useUserPreferences();
+  const finance=useCapability("finance.view"),contracts=useCapability("contracts.view"),sales=useCapability("opportunities.view"),manage=useCapability("education.manage");
   const [timelineRefresh,setTimelineRefresh]=useState(0);
   const [tab, setTab] = useState(["admissions","workflow"].includes(initialTab)?initialTab:"overview"), [page, setPage] = useState(1), [loading, setLoading] = useState(false), [error, setError] = useState("");
   const [history, setHistory] = useState<EnrollmentHistory[]>([]), [sources, setSources] = useState<EnrollmentAttribution[]>([]);
@@ -43,18 +46,19 @@ export function EnrollmentDetail({record, onClose, onEdit, onRefresh,initialTab=
     <DetailTabs label={t("enrollments.title")} active={tab} disabled={locked} onChange={value => {setTab(value); setPage(1); setAdding(null);}} items={[{key:"overview",label:"enrollments.overview"},{key:"attribution",label:"enrollments.attribution"},{key:"admissions",label:"milestones.timeline"},{key:"workflow",label:"workflow.workflow"},{key:"history",label:"enrollments.history"}]}>
       {notice && <InlineMessage type="success">{notice}</InlineMessage>}
       {tab === "overview" && <section className="detail-section"><dl className="enrollment-summary">
-        <div><dt>{t("enrollments.student")}</dt><dd>{label(record.student_name_zh, record.student_name_en)}</dd></div>
+        <div><dt>{t("enrollments.student")}</dt><dd><Link href={"/students?focus="+record.student_id}>{label(record.student_name_zh, record.student_name_en)}</Link>
+          {record.student_number&&<small> · {record.student_number}</small>}</dd></div>
         <div><dt>{t("products.product")}</dt><dd>{label(record.product_name_zh, record.product_name_en)}</dd></div>
         <div><dt>{t("enrollments.cohort")}</dt><dd>{label(record.cohort_name_zh, record.cohort_name_en)}</dd></div>
         <div><dt>{t("common.status")}</dt><dd><EnrollmentStatus status={record.status}/></dd></div>
         <div><dt>{t("enrollments.owner")}</dt><dd>{label(record.owner_name_zh, record.owner_name_en)}</dd></div>
-        <div><dt>{t("enrollments.salesOwner")}</dt><dd>{label(record.sales_owner_name_zh, record.sales_owner_name_en)}</dd></div>
+        <div><dt>{t("enrollments.salesOwner")}</dt><dd>{record.sales_owner_id&&!record.sales_owner_name_en&&!record.sales_owner_name_zh?t("tracking.restricted"):label(record.sales_owner_name_zh, record.sales_owner_name_en)}</dd></div>
         <div><dt>{t("enrollments.household")}</dt><dd>{label(record.household_name_zh, record.household_name_en)}</dd></div>
-        <div><dt>{t("enrollments.opportunity")}</dt><dd>{record.opportunity_id?<Link href={`/opportunities?focus=${record.opportunity_id}`}>{label(record.opportunity_title_zh,record.opportunity_title_en)}</Link>:"—"}</dd></div>
-        {(["enrolled_at", "completed_at", "withdrawn_at"] as const).map(key => <div key={key}><dt>{t(`enrollments.${key}`)}</dt><dd>{record[key] ? formatDate(record[key], {includeTime:true}) : "—"}</dd></div>)}
-        <div><dt>{t("enrollments.withdrawalReason")}</dt><dd>{record.withdrawal_reason || "—"}</dd></div>
+        <div><dt>{t("enrollments.opportunity")}</dt><dd>{!sales?t("tracking.restricted"):record.opportunity_id?<Link href={`/opportunities?focus=${record.opportunity_id}`}>{label(record.opportunity_title_zh,record.opportunity_title_en)}</Link>:"—"}</dd></div>
+        {(["enrolled_at", "completed_at", "withdrawn_at"] as const).filter(key=>record[key]).map(key => <div key={key}><dt>{t(`enrollments.${key}`)}</dt><dd>{record[key] ? formatDate(record[key], {includeTime:true}) : "—"}</dd></div>)}
+        {record.withdrawal_reason&&<div><dt>{t("enrollments.withdrawalReason")}</dt><dd>{record.withdrawal_reason}</dd></div>}
         <div><dt>{t("enrollments.updatedAt")}</dt><dd>{formatDate(record.updated_at, {includeTime:true})}</dd></div>
-      </dl><EducationJourney record={record}/><EnrollmentSuccessSection record={record}/><EnrollmentApplicationsSection enrollmentId={record.id} canEdit={record.can_edit}/><ContractEnrollmentSection enrollmentId={record.id}/><EnrollmentFinanceCard enrollmentId={record.id}/>{record.can_edit && <button className="primary-button" type="button" onClick={onEdit}>{t("enrollments.edit")}</button>}</section>}
+      </dl>{manage&&record.can_edit&&<EnrollmentHandoff key={record.revision} record={record} refresh={onRefresh}/>}<EducationJourney record={record}/><EnrollmentSuccessSection record={record}/><EnrollmentApplicationsSection enrollmentId={record.id} canEdit={record.can_edit}/>{contracts&&<ContractEnrollmentSection enrollmentId={record.id}/>}{finance&&<EnrollmentFinanceCard enrollmentId={record.id}/>} {record.can_edit && <button className="primary-button" type="button" onClick={onEdit}>{t("enrollments.edit")}</button>}</section>}
       {tab === "admissions" && <><AdmissionsTimeline enrollmentId={record.id} refreshToken={timelineRefresh}/><AdmissionMilestonesSection enrollmentId={record.id} studentId={record.student_id} ownerId={record.owner_id} canEdit={record.can_edit} onLock={setLocked} onChanged={()=>setTimelineRefresh(value=>value+1)}/></>}
       {tab === "workflow" && <WorkflowsSection enrollmentId={record.id} studentId={record.student_id} cohortId={record.cohort_id} ownerId={record.owner_id} canEdit={record.can_edit} onLock={setLocked}/>}
       {(tab === "attribution" || tab === "history") && <>

@@ -37,15 +37,15 @@ export async function getEnrollmentFinanceProjection(id: string, adapter = datab
   }
   return enrollmentFinanceProjection(id, rows, visibility);
 }
-export async function listEnrollments(options: {page?: number; pageSize?: number; query?: string; studentId?: string; cohortId?: string; status?: EnrollmentData["status"]; ownerId?: string; reportFilter?:ReportFilter}, adapter = database): Promise<EnrollmentPage> {
+export async function listEnrollments(options: {page?: number; pageSize?: number; query?: string; studentId?: string; opportunityId?:string; inbox?:boolean; cohortId?: string; status?: EnrollmentData["status"]; ownerId?: string; reportFilter?:ReportFilter}, adapter = database): Promise<EnrollmentPage> {
   const page = Math.max(1, Math.floor(options.page ?? 1)), pageSize = Math.max(1, Math.min(50, Math.floor(options.pageSize ?? 20)));
   const params = new URLSearchParams({order: "updated_at.desc,id.asc"});
-  for (const [column, value] of [["student_id", options.studentId], ["cohort_id", options.cohortId], ["status", options.status], ["owner_id", options.ownerId]])
+  for (const [column, value] of [["opportunity_id",options.opportunityId],["student_id", options.studentId], ["cohort_id", options.cohortId], ["status", options.status], ["owner_id", options.ownerId]])
     if (value) params.set(column!, `eq.${value}`);
   const query = options.query?.replace(/[*,()%_]/g, " ").trim().slice(0, 80);
   if (query) params.set("or", `(student_name_zh.ilike.*${query}*,student_name_en.ilike.*${query}*,student_number.ilike.*${query}*)`);
   if(options.reportFilter)applyReportFilter(params,options.reportFilter);
-  const response = await adapter.request(`/db/table/student_enrollment_records?${params}`, {headers: {Prefer: "count=exact", Range: `${(page - 1) * pageSize}-${page * pageSize - 1}`}});
+  const response = await adapter.request(`/db/table/${options.inbox?"enrollment_inbox":"student_enrollment_records"}?${params}`, {headers: {Prefer: "count=exact", Range: `${(page - 1) * pageSize}-${page * pageSize - 1}`}});
   const items = await response.json() as EnrollmentRecord[];
   return {items, page, pageSize, total: Number(response.headers.get("content-range")?.split("/")[1] ?? items.length)};
 }
@@ -67,8 +67,12 @@ export function listEnrollmentAttributions(id: string, page = 1, adapter = datab
 export function saveEnrollmentAttribution(input: {id: string; requestKey: string; data: AttributionData}, adapter = database) {
   return adapter.json<EnrollmentAttribution>("/db/rpc/save_enrollment_attribution", {method: "POST", body: JSON.stringify({record_id: input.id, p_request_key: input.requestKey, data: input.data})});
 }
-export async function lookupEnrollmentRelations(type: EnrollmentLookupType, query = "", adapter = database) {
-  const clean = query.replace(/[*,()%_]/g, " ").trim().slice(0, 80), params = new URLSearchParams({limit: "20", order: "updated_at.desc,id.asc"});
+export async function lookupEnrollmentRelations(type: EnrollmentLookupType, query = "", adapter = database, scope:{page?:number;productId?:string;open?:boolean}={}) {
+  const clean = query.replace(/[*,()%_]/g, " ").trim().slice(0, 80), params = new URLSearchParams({limit: "21", offset:String(((scope.page??1)-1)*20),order:"updated_at.desc,id.asc"});
+  if(type==="COHORT"){
+    if(scope.productId)params.set("product_id","eq."+scope.productId);
+    if(scope.open)params.set("status","in.(DRAFT,RECRUITING,ACTIVE)");
+  }
   const table = {COHORT: "product_cohorts", EVENT: "education_outreach_events", CAMPAIGN: "growth_campaigns", REFERRAL: "enrollment_referral_options"}[type];
   if (clean && ["COHORT", "CAMPAIGN"].includes(type)) params.set("or", `(name_zh.ilike.*${clean}*,name_en.ilike.*${clean}*,code.ilike.*${clean}*)`);
   if (clean && type === "EVENT") params.set("name", `ilike.*${clean}*`);

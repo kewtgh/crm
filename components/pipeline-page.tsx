@@ -71,7 +71,7 @@ export function PipelinePage({
   initialFocus?:string;initialReportFilter?:ReportFilter;createOnly?:boolean;contextOrganization?:{id:string;label:string};onContextSaved?:()=>void;
 }) {
   const { locale, t } = useI18n();
-  const canManage=useCapability("opportunities.manage");
+  const canManage=useCapability("opportunities.manage"),canEnroll=useCapability("education.view");
   const canViewFinance = useCapability("finance.view");
   const canCreateQuote = useCapability("finance.quote.create");
   const { formatDate } = useUserPreferences();
@@ -314,6 +314,7 @@ export function PipelinePage({
                 {canManage && <div className="page-actions"><button type="button" className="text-button" onClick={() => setCommercialRecord(card)}>{t("commercial.editContext")}</button><RecordDeleteAction kind="OPPORTUNITY" id={card.id} onDeleted={()=>load(page,query)}/></div>}
                 {canViewFinance && canCreateQuote && card.stage !== "LOST" &&
                   <Link className="text-button" href={`/finance?opportunity=${card.id}`}>{t("finance.newQuote")}</Link>}
+                {canEnroll&&<Link className="text-button" href={`/enrollments?opportunityId=${card.id}`}>{t("enrollments.title")}</Link>}
                 <small>{t(`leads.type.${card.subjectType.toLowerCase()}`)} · {locale === "zh-CN" ? card.subjectZh : card.subjectEn}</small>
                 <div className="opportunity-meta">
                   <b>{money(card.amount, card.currency)}</b>

@@ -148,6 +148,7 @@ try{
   const comment={requestKey:id(),kind:"CORRECTION",body:"<b>Check next term</b>"};
   for(let i=0;i<2;i++)assert.equal((await access("feedback",comment)).responses,1);
   const feedback=(await get()).feedback[0].id;
+  await assert.rejects(call("consult",9,{grantId,feedback,confirmed:true}),/REPORT_RECIPIENT/);
   await call("task",9,{grantId,feedback,dueAt:g.expires});
   await assert.rejects(call("task",10,{grantId,feedback,dueAt:g.expires}));
   const task=(await get()).feedback[0].task_id;
@@ -175,7 +176,20 @@ try{
   console.log("PASS Communication Worker with local HTTPS failure, withdrawal before dispatch and repeat-safe provider receipt");
 
   const corrected=id();
-  await call("correct",16,{previousId:report,id:corrected,reason:"Fictional revision"});
+  await access("feedback",{requestKey:id(),kind:"NEXT_STAGE",body:"Private plan for a later course"});
+  const question=(await get()).feedback.find(f=>f.kind==="NEXT_STAGE").id;
+  const consultation={grantId,feedback:question,confirmed:true,requestKey:id()};
+  await call("consult",16,consultation);
+  assert.equal((await call("consult",16,consultation)).replayed,true);
+  await assert.rejects(call("consult",17,{...consultation,requestKey:id()}));
+  const inquiry=(await get()).feedback.find(f=>f.id===question).inquiry_id;
+  assert.ok(inquiry);
+  const lead=(await db.query("select * from public.leads where id=$1",[inquiry])).rows[0];
+  assert.equal(lead.buyer_contact_id,g.recipient);
+  assert.equal(lead.pool_visibility,"PRIVATE");assert.equal(lead.status,"NEW");
+  assert.doesNotMatch(JSON.stringify(lead),/Private plan|Private feedback|Learning journey/);
+  console.log("PASS I explicit inquiry, existing recipient, receipt replay, no private notes");
+  await call("correct",17,{previousId:report,id:corrected,reason:"Fictional revision"});
   const amend=(op,revision,extra={},person=actor)=>changeReport(person,{id:corrected,studentId,requestKey:id(),op,revision,...extra});
   await amend("save",1,{...edit,caption:"Updated"});
   await amend("submit",2);await amend("approve",3,{checked:true},checker);

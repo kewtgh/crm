@@ -1,4 +1,11 @@
-# Implementation status — v3.57.0 release candidate
+# Implementation status — v3.58.0 release candidate
+
+## v3.58.0 — Business integration
+
+[Phase 7](BUSINESS_CONTINUITY.md) adds scoped opportunity navigation, paged selection, accountable owner checks and
+revision-bound enrollment handoffs. A manager can confirm a new inquiry with an existing guardian contact through
+the original lead command. These changes do not grant additional commercial permissions or change accounting.
+See [the lifecycle verification record](STUDENT_LIFECYCLE_V4.md) for the exact tested boundaries.
 
 ## v3.57.0 — Student reports and guardian engagement
 

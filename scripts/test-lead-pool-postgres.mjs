@@ -119,9 +119,9 @@ try{
  assert.equal((await client.query('select count(*)::int n from public.lead_pool_records where id=$1',[deleteTarget.id])).rows[0].n,0);
  await assert.rejects(save(deleteTarget.id,deleted.revision,{next_action:'Cannot edit a deleted lead'}),/lead_forbidden/);
  await context(stranger,otherWs);await assert.rejects(archive(deleteTarget.revision),/lead_forbidden/);
- await context();await assert.rejects(client.query("select public.restore_recycle_record_command('workspace','LEAD',$1,(select archived_at from public.leads where id=$1),gen_random_uuid()::text)",[deleteTarget.id]),/recycle_access_denied/);
+ await context();await assert.rejects(client.query("select public.restore_recycle_record_command('workspace','LEAD',$1,$2,gen_random_uuid()::text)",[deleteTarget.id,deleted.archived_at]),/recycle_access_denied/);
  await client.query('reset role');await client.query("update public.workspace_memberships set role='SUPER_ADMIN' where workspace_id=$1 and user_id=$2",[ws,admin]);await context();
- await client.query("select public.restore_recycle_record_command('workspace','LEAD',$1,(select archived_at from public.leads where id=$1),gen_random_uuid()::text)",[deleteTarget.id]);
+ await client.query("select public.restore_recycle_record_command('workspace','LEAD',$1,$2,gen_random_uuid()::text)",[deleteTarget.id,deleted.archived_at]);
  assert.equal((await client.query('select count(*)::int n from public.lead_pool_records where id=$1',[deleteTarget.id])).rows[0].n,1);
  // Directory filters operate before count/paging, with real canonical columns.
  await client.query('reset role');await client.query("update public.students set current_grade='G8',academic_year='2026-2027' where id=$1",[student]);await client.query("update public.organizations set city='Example City',curriculum='IB' where id=$1",[o]);await context();
@@ -130,6 +130,13 @@ try{
  assert.equal((await client.query("select public.organization_commercial_metrics('','all',null,null,null,null,'Example City','IB','SCHOOL') item")).rows[0].item.total,1);
  assert.equal((await client.query("select public.organization_commercial_metrics('','all',null,null,null,null,'Unmatched City','IB','SCHOOL') item")).rows[0].item.total,0);
  // Every supported kind is actually readable through the same RLS-bound cleanup endpoint.
+ await client.query("reset role");
+ const appointment=(await client.query("insert into public.appointments(workspace_id,owner_id,created_by,title_zh,title_en,appointment_type,starts_at,ends_at) values($1,$2,$2,'后续咨询','Next steps','CONSULTATION',now(),now()+interval '1 hour') returning id",[ws,admin])).rows[0];
+ await context();
+ await assert.rejects(client.query("select related_id from public.appointments where id=$1",[appointment.id]),/permission denied/);
+ const selectable=async()=>(await client.query("select public.list_deletable_business_records('APPOINTMENT',$1,1,20) item",[appointment.id])).rows[0].item;
+ assert.equal((await selectable()).items[0].label,"后续咨询");
+ await context(stranger,otherWs);assert.equal((await selectable()).total,0);await context();
  const kinds=['ORGANIZATION','CONTACT','STUDENT','HOUSEHOLD','TASK','PRODUCT','LEAD','OPPORTUNITY','CONTRACT','ENROLLMENT','APPLICATION','SUPPORT_CASE','SUPPORT_GOAL','SUPPORT_CHECKIN','SUPPORT_RISK','SUPPORT_INTERVENTION','ORGANIZATION_PROFILE','FAMILY_NEED','PATHWAY','OUTREACH_EVENT','REFERRAL','EVENT_PARTICIPATION','ACADEMIC_RECORD','COHORT','BUNDLE','QUOTE','CAMPAIGN','ADMISSION_JOURNEY','MILESTONE','WORKFLOW_TEMPLATE','APPOINTMENT','EXCHANGE_RATE','ADMISSION_OUTCOME','CONTACT_INTELLIGENCE','CONTACT_RELATIONSHIP','FOLLOWUP_PLAN','FOLLOWUP_ENTRY','ACTIVITY','IMPORT_BATCH','IMPORT_MAPPING','IMPORT_SET','PRODUCT_PRICE','CHANNEL_AGREEMENT','CHANNEL_AGREEMENT_VERSION'];
  for(const kind of kinds){const listed=(await client.query('select public.list_deletable_business_records($1,$2,1,20) item',[kind,''])).rows[0].item;assert.ok(Array.isArray(listed.items),kind);assert.ok(Number.isInteger(listed.total),kind);}
  const cleanup=async(kind,id,rev,token,key)=>(await client.query('select public.archive_business_record($1,$2,$3,$4,$5) item',[kind,id,rev,token,key])).rows[0].item;

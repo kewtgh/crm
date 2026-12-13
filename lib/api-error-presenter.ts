@@ -155,6 +155,8 @@ const codeKeys: Record<string, string> = {
   ENROLLMENT_UPDATE_FORBIDDEN: "permission.denied",
   ENROLLMENT_SOURCE_FORBIDDEN: "enrollments.sourceForbidden",
   ENROLLMENT_RELATED_FORBIDDEN: "enrollments.relatedForbidden",
+  ENROLLMENT_RECEIVER_FORBIDDEN:"enrollments.receiverForbidden",
+  ENROLLMENT_HOUSEHOLD_MISMATCH:"enrollments.householdMismatch",
   ENROLLMENT_OWNER_INVALID: "enrollments.ownerInvalid",
   ENROLLMENT_OPPORTUNITY_MISMATCH: "enrollments.opportunityMismatch",
   COHORT_CODE_CONFLICT: "cohorts.codeConflict",
