@@ -1,6 +1,10 @@
 # ewaya CRM
 
-Current release candidate: **v3.56.0**
+Current release candidate: **v3.57.0**
+
+## v3.57.0 — Student reports and guardian engagement
+
+Staff select evidence, review each language and publish a frozen version to an individually authorized guardian. See [Student reports](docs/STUDENT_REPORTS.md) for identity checks, feedback, withdrawal and optional AI drafting.
 
 ## v3.56.0 — Student intelligence
 

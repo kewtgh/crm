@@ -12,7 +12,7 @@ const assessment=projectFact({kind:"ASSESSMENT",data:{change:"1.5"}},1,"P2");
 
 test("only the selected record scope can reach a student route",()=>{
   for(const route of studentRoutes){
-    const scoped=["visa.review","admission.review","student.transfer.plan"].includes(route);
+    const scoped=["visa.review","admission.review","student.transfer.plan","student.report.draft"].includes(route);
     const input={route,...record,...(scoped?{sourceId:randomUUID()}:{})};
     assert.ok(aiGenerateSchema.safeParse(input).success);
     assert.equal(aiGenerateSchema.safeParse({route,...record}).success,!scoped);

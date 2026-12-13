@@ -10,8 +10,7 @@ export async function requireAiApiActor(capability: Capability): Promise<AiActor
   return session;
 }
 
-export async function readAiJson(request: Request): Promise<unknown> {
-  const limit = 16 * 1024;
+export async function readAiJson(request: Request, limit = 16 * 1024): Promise<unknown> {
   if (!request.body || Number(request.headers.get("content-length")) > limit) throw new ApiError("AI_INVALID_INPUT", 400);
   const reader = request.body.getReader();
   const decoder = new TextDecoder("utf-8", { fatal: true });

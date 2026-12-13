@@ -25,3 +25,7 @@
 不要在服务模板里混入推广内容来规避营销授权。收件人仍按自身目的/渠道授权检查；“群发”不等于可任意联系。收件同步、附件、OAuth 刷新生命周期和完整多邮箱客户端尚未实现，需要另行设计及账号配置。
 
 官方参考：[Resend 幂等键](https://resend.com/docs/dashboard/emails/idempotency-keys)、[Zoho SMTP](https://www.zoho.com/mail/help/zoho-smtp.html)。其他供应商参数应由实际账号管理员从官方控制台核实，不硬编码地区或租户相关配置。
+
+## Student report notices
+
+The [report workspace](STUDENT_REPORTS.md) can queue one service notice per recipient grant after an explicit staff decision. A correction uses replacement wording. The notice contains no student evidence, access link, device code or attachment. The Communication Worker checks grant validity and service email eligibility before dispatch. A revoked grant blocks a pending send. An uncertain dispatch retains the original settlement safeguards. Delivery, authenticated opening, acknowledgement and feedback are distinct events. No change to ordinary portal invitations.

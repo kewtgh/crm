@@ -119,7 +119,7 @@ export function StudentAnalysisView({draft,context,output}:{draft:AiDraft;contex
     {output.steps.map(s=><p key={s.key}>{s.key} · {t("studentAi."+s.step)}</p>)}
     <p className="field-help">{context.partial&&t("studentAi.partial")+" "}{t("studentAi.limit")}</p>
     {context.existingWork&&<p className="field-help">{t("studentAi.existing")}</p>}
-    {(draft.decision==="ACCEPTED"||draft.decision==="EDITED")&&<StudentNextStep draft={draft} context={context} output={output}/>}
+    {draft.route!=="student.report.draft"&&(draft.decision==="ACCEPTED"||draft.decision==="EDITED")&&<StudentNextStep draft={draft} context={context} output={output}/>}
   </>;
 }
 

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const studentRoutes = ["student.summary", "student.progress.review", "student.pathway.plan",
-  "admission.review", "visa.review", "student.transfer.plan"] as const;
+  "admission.review", "visa.review", "student.transfer.plan", "student.report.draft"] as const;
 export type StudentRoute = typeof studentRoutes[number];
 export function isStudentRoute(key: string): key is StudentRoute {
   return studentRoutes.some(route => route === key);
@@ -11,12 +11,12 @@ export function isStudentRoute(key: string): key is StudentRoute {
 const reference = z.string().trim().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{2,79}$/);
 export const studentPermission = z.strictObject({
   enabled: z.boolean(), fields: z.literal("education-v1"),
-  routes: z.array(z.enum(studentRoutes)).min(1).max(6).refine(a => new Set(a).size === a.length),
+  routes: z.array(z.enum(studentRoutes)).min(1).max(7).refine(a => new Set(a).size === a.length),
   fallback: z.boolean(), basis: z.enum(["SERVICE","CONSENT","OTHER"]),
-  approval: reference, safeguards: reference, deletion: reference,
+  reportApproval: reference.optional(), approval: reference, safeguards: reference, deletion: reference,
   region: z.string().trim().regex(/^[A-Za-z0-9_-]{2,40}$/),
   through: z.iso.date(), retentionDays: z.int().min(0).max(30)
-});
+}).refine(p=>!p.routes.includes("student.report.draft")||!!p.reportApproval&&p.reportApproval!==p.approval);
 export type StudentPermission = z.infer<typeof studentPermission>;
 export type StudentScope = {studentId:string; sourceId?:string};
 export const permissionChange = z.strictObject({
@@ -26,6 +26,7 @@ export const permissionChange = z.strictObject({
 
 const scope = { studentId:z.uuid(), requestKey:z.uuid(), locale:z.enum(["en","zh"]) };
 export const studentRequests = [
+  z.strictObject({...scope,route:z.literal("student.report.draft"),sourceId:z.uuid()}),
   z.strictObject({...scope,route:z.literal("student.summary")}),
   z.strictObject({...scope,route:z.literal("student.progress.review"),sourceId:z.uuid().optional()}),
   z.strictObject({...scope,route:z.literal("student.pathway.plan")}),
@@ -35,6 +36,7 @@ export const studentRequests = [
 ] as const;
 
 export const studentGuidance = {
+  "student.report.draft":"Plan a short family-facing report from the explicitly selected evidence. Prioritize comparable change, distinguish goals from results and propose a practical next step with the family. Do not infer outcomes or make promises.",
   "student.summary":"Prioritize current placements, confirmed attainment evidence, active goals and outstanding work. Preserve parallel stages. Include both education and action evidence when available.",
   "student.progress.review":"Prefer measured gaps, previous comparable changes and evidence revisions. Separate observations, service delivery and outcomes. Suggest a concrete review of the plan. Never assess ability or health.",
   "student.pathway.plan":"Choose two distinct preparation options. Compare consolidating current learning with verifying entry requirements or investigating another intake. External conditions must be verified separately.",
@@ -67,6 +69,7 @@ function define<const Q extends readonly [string,...string[]]>(route:StudentRout
 }
 const plan = define("student.pathway.plan",["ENTRY_RULES","INTAKE","TARGET"]);
 export const studentCatalog = {
+  "student.report.draft":define("student.report.draft",["REVIEW_DATE","TARGET","NEXT_STAGE"]),
   "student.summary":define("student.summary",["TARGET","REVIEW_DATE","NEXT_STAGE"]),
   "student.progress.review":define("student.progress.review",["COMPARABLE","FEEDBACK","TARGET","REVIEW_DATE"]),
   "student.pathway.plan":{...plan,output:plan.output.extend({options:z.array(z.enum(["CONSOLIDATE","ENTRY_CHECK","LATER_INTAKE"])).min(2).max(3)})},

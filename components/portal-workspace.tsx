@@ -1,4 +1,5 @@
 "use client";
+import {ReportEntry} from "./report-entry";
 import { PageHeader } from "./workspace-heading";
 
 import { useRef,useState } from "react";
@@ -51,6 +52,7 @@ export function PortalWorkspace({initial}:{initial:Workspace}){
   const invitations=data.invitations.filter(item=>(!status||item.status===status)&&(!family||item.householdId===family)&&(!query.trim()||`${item.householdZh} ${item.householdEn} ${item.email}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())));
   return <div className="page-stack v220-workspace portal-workspace">
     <PageHeader eyebrow={t("portal.eyebrow")} title={t("portal.title")} description={t("portal.help")} actions={<button className="primary-button" type="button" disabled={pending} onClick={()=>{setError("");setOpen(true);}}><Plus size={17}/>{t(canInvite?"portal.invite":"portalTemplates.openTemplates")}</button>}/>
+    <ReportEntry/>
     <InlineMessage type="warning">{t("portal.security")}</InlineMessage>
     {!canInvite&&<InlineMessage type="info">{t("portalTemplates.roleHelp")}</InlineMessage>}
     {link&&<section className="surface page-stack portal-invitation-result"><InlineMessage type="success">{t("portal.linkOnce")}</InlineMessage><code className="one-time-link">{link}</code><div className="email-filter-actions"><button className="secondary-button" type="button" onClick={()=>void copy(link)}><Copy size={14}/>{t("common.copy")}</button></div>{message&&<><p>{t("portalTemplates.deliveryHelp")}</p><h3>{message.subject}</h3><pre className="email-preview">{message.body}</pre><button type="button" className="primary-button" onClick={()=>void copy(`${message.subject}\n\n${message.body}`)}><Copy size={16}/>{t("portalTemplates.copyMessage")}</button></>}</section>}

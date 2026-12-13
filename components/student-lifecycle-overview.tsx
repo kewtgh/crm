@@ -1,4 +1,5 @@
 "use client";
+import {ReportEntry} from "./report-entry";
 import {StudentAssist} from "./ai-assist";
 
 import { useState, type ReactNode } from "react";
@@ -63,6 +64,7 @@ export function StudentLifecycleOverview({ student }: { student: StudentDetail }
   };
   const date = (day: string) => <time dateTime={day}>{formatDate(day, { dateOnly: true })}</time>;
   return <>
+    <ReportEntry student={student.id}/>
     <StudentAssist studentId={student.id} routes={["student.summary","student.pathway.plan"]}/>
     <section className="detail-section" aria-label={t("workspace.currentPlacement")}>
       <SectionHeader title={t("workspace.currentPlacement")} icon={<UiIcon name="student"/>}

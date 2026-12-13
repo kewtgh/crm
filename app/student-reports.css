@@ -1,0 +1,53 @@
+.report-work,.report-reader {width:min(100%,62rem);margin-inline:auto;overflow-wrap:anywhere}
+.report-reader {padding:clamp(12px,3vw,32px);width:min(100%,54rem);min-height:100vh;align-content:start;color:var(--ink)}
+.report-flow {display:grid;gap:16px;min-width:0;grid-template-columns:minmax(0,1fr)}
+fieldset.report-flow {padding:0;border:0;margin:0}
+.report-flow .surface,.report-reader>.surface {padding:clamp(16px,2vw,28px);min-width:0}
+.report-flow :is(h1,h2,h3,p),.report-paper :is(p,h1,h2) {margin:0}
+.report-flow :is(h2,h3){font-size:1.1rem;line-height:1.4}
+.report-flow .field,.report-flow .field :is(textarea,input,select){min-width:0;max-width:100%}
+.report-flow textarea {width:100%;padding:12px;font:inherit;line-height:1.6;border:1px solid var(--control-border);border-radius:8px;resize:vertical}
+.report-bar,.report-tools,.report-list-item {display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.report-bar,.report-list-item {justify-content:space-between}
+.report-tools {align-items:flex-end}
+.report-columns,.report-evidence {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.report-evidence,.report-list-item {padding:14px 0;border-bottom:1px solid var(--line);line-height:1.65}
+.report-evidence {grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:center}
+.report-evidence label {display:flex;align-items:flex-start;gap:10px;cursor:pointer}
+.report-evidence label input[type=checkbox]{flex-shrink:0;margin-top:4px;width:17px;height:17px;accent-color:var(--brand)}
+.report-evidence a,.report-response a,.report-work details a {color:var(--brand);text-decoration:underline;text-underline-offset:3px}
+.report-list-item strong {color:var(--brand);font-size:1rem}
+.report-list-item p,.report-flow small {color:var(--muted);font-size:.875rem;line-height:1.6}
+.report-response {padding:16px;background:var(--brand-soft);border-radius:12px}
+.report-bar select,.report-flow input[readonly] {border-radius:8px;border:1px solid var(--control-border);padding:10px;min-height:40px;min-width:0;max-width:100%}
+.report-code {color:var(--brand);font-size:clamp(24px,6vw,38px);letter-spacing:.14em;font-variant-numeric:tabular-nums}
+.report-paper {background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;line-height:1.75;padding:clamp(20px,5vw,54px);overflow-wrap:anywhere}
+.report-paper header {padding-bottom:24px;border-bottom:3px solid var(--brand)}
+.report-paper header h2,.report-reader>section>h2 {font-size:clamp(22px,4vw,32px);line-height:1.25;margin-block:10px}
+.report-paper :is(time,footer),.report-paper li span {color:var(--muted);font-variant-numeric:tabular-nums}
+.report-paper section {padding-block:24px;border-bottom:1px solid var(--line)}
+.report-paper h3,.report-kicker {color:var(--brand);font-weight:700}
+.report-kicker {font-size:13px;letter-spacing:.06em}
+.report-paper p {white-space:pre-wrap;font-size:1rem}
+.report-paper section p,.report-paper footer {margin-top:10px}
+.report-paper ol {padding:0}
+.report-paper li>span {flex:none;white-space:nowrap;align-self:flex-start}
+.report-paper li {display:flex;gap:16px;padding-block:10px}
+.report-paper li p {margin:0;font-size:.9375rem}
+.report-paper li p+p {margin-top:5px}
+.report-measure {display:inline-block;margin-inline-start:.65em;color:var(--ink);white-space:nowrap}
+.report-paper li>div {min-width:0}
+.report-paper li>div strong {color:var(--brand)}
+.report-paper li+li {border-top:1px dashed var(--line)}
+@media(max-width:650px){
+ .report-columns,.report-evidence {grid-template-columns:minmax(0,1fr);gap:10px}
+ .report-paper li {gap:10px}
+ .report-bar .secondary-button {min-height:44px}
+}
+@media print {
+ body:has(.report-paper) *:has(.report-paper),body:has(.report-paper){display:block!important;position:static!important;overflow:visible!important;width:auto!important;height:auto!important;max-height:none!important;padding:0!important;margin:0!important;background:white!important}
+ body:has(.report-paper) :not(.report-paper,.report-paper *):not(:has(.report-paper)){display:none!important}
+ .report-paper{border:0;border-radius:0;padding:0;color:#142d34;background:white}
+ .report-paper section,.report-paper li {break-inside:avoid}
+ .report-paper :is(h2,h3) {break-after:avoid}
+}

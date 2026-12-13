@@ -1,4 +1,5 @@
 "use client";
+import {ReportEntry} from "./report-entry";
 import {StudentAssist} from "./ai-assist";
 import {useSearchParams} from "next/navigation";
 import {useScopeQuery} from "@/hooks/use-scope-query";
@@ -44,7 +45,8 @@ export function SuccessCaseDetail({record,onClose,onEdit,onRefresh}:{record:Succ
  return <><AccessibleDrawer title={label(record.student_name_zh,record.student_name_en)} description={`${t("success.title")} · ${label(record.cohort_name_zh,record.cohort_name_en)}`} onClose={onClose} pending={editing!==null||linking||operationEditing||!!action||!!measure}>
  <DetailTabs active={tab} label={t("success.title")} disabled={editing!==null||linking||operationEditing||!!action||!!measure} onChange={value=>{setTab(value);setFocus(null);setPage(1);setError("");setInterventionFilter("");setTaskFilter("");}} items={[{key:"overview",label:"applications.overview"},{key:"goals",label:"success.goals"},{key:"tasks",label:"applications.tasks"},{key:"checkins",label:"successOps.checkins"},{key:"risks",label:"successOps.risks"},{key:"interventions",label:"successOps.interventions"},{key:"outcomes",label:"successOutcome.title"},{key:"history",label:"applications.history"}]}>
  {focus&&["goals","risks","interventions","outcomes"].includes(tab)&&<button className="text-button" onClick={()=>setFocus(null)}>{t("actions.reset")}</button>}
- {tab==="overview"?(brief?<><StudentAssist studentId={record.student_id} sourceId={record.id} routes={["student.progress.review"]}/><ServiceOverview record={record} brief={brief} start={setAction} onEdit={onEdit} show={value=>{setPage(1);setTab(value);}}/></>:
+ {tab==="overview"?(brief?<><ReportEntry student={record.student_id} enrollment={record.enrollment_id} service={record.id} type={["COMPLETED","CLOSED"].includes(record.status)?"COMPLETION":"SUPPORT"}/>
+    <StudentAssist studentId={record.student_id} sourceId={record.id} routes={["student.progress.review"]}/><ServiceOverview record={record} brief={brief} start={setAction} onEdit={onEdit} show={value=>{setPage(1);setTab(value);}}/></>:
    (query.failure||stale&&!refreshing)?<InlineMessage type="error">{t("success.loadFailed")} <button onClick={()=>void refreshCase()}>{t("common.retry")}</button></InlineMessage>:<p role="status">{t("common.loading")}</p>):tab==="outcomes"?<SuccessOutcomesPanel focus={focus} record={child} onRefresh={refreshCase} onEditing={setOperationEditing}/>: ["checkins","risks","interventions"].includes(tab)?<SuccessOperationsPanel focus={focus} key={tab} kind={tab==="checkins"?"checkin":tab==="risks"?"risk":"intervention"} record={child} onRefresh={refreshCase} onEditing={setOperationEditing} onService={brief?setAction:undefined} onViewTasks={id=>{setInterventionFilter(id);setTab("tasks");setPage(1);}}/>:<section className="detail-section service-goals">
  {(query.failure||stale&&!refreshing)&&<InlineMessage type="error">{t("success.loadFailed")}<button onClick={()=>void refreshCase()}>{t("common.retry")}</button></InlineMessage>}
  {loading&&<p role="status">{t("common.loading")}</p>}{error&&<InlineMessage type="error">{error}<button onClick={()=>void load()}>{t("common.retry")}</button></InlineMessage>}

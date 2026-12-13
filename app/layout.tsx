@@ -19,6 +19,7 @@ import "./communications-workspace.css";
 import "./approval-workspace.css";
 import "./ai-integration.css";
 import "./academic-development.css";
+import "./student-reports.css";
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getRequestLocale();

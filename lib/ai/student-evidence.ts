@@ -1,3 +1,4 @@
+import {selectedFacts} from "../report-evidence";
 import type {PoolClient} from "pg";
 import {ApiError} from "../api";
 import {actionPage, studentActionHref, type StudentAction} from "../student-actions";
@@ -100,6 +101,25 @@ async function collect(db:PoolClient,ws:string,route:StudentRoute,{studentId:id,
   const review=route==="student.progress.review", summary=route==="student.summary", path=route==="student.pathway.plan";
   const transfer=route==="student.transfer.plan", visa=route==="visa.review", admission=route==="admission.review";
   let enrollment:string|undefined;
+  if(route==="student.report.draft"){
+    const report=(await db.query(`select * from public.student_reports where id=$1 and student_id=$2 and workspace_id=$3
+      and status='DRAFT'`,[sourceId,id,ws])).rows[0];
+    if(!report)throw missing();
+    const {sources,facts,stamp}=await selectedFacts(db,ws,{studentId:id,enrollment:report.enrollment_id,caseId:report.case_id,
+      placement:report.placement_id,from:report.document.from,through:report.document.through},report.sources);
+    if(report.fingerprint!==stamp)throw changed();
+    for(const [i,s] of sources.entries()){
+      const data:Row["data"]={};
+      for(const [k,v] of Object.entries(facts[i].data)){
+        if(["minimum","maximum","grade","actualEntry"].includes(k))continue;
+        data[k]=k==="provisional"?v==="true":v;
+      }
+      if(facts[i].series)data.series=facts[i].series!;
+      if(facts[i].data.actualEntry)data.actual=facts[i].data.actualEntry;
+      if(s.kind==="INTERVENTION"){delete data.type;data.status="COMPLETED";}
+      items.push({id:s.id,kind:s.kind,version:[s.stamp,report.id,report.revision],stage:s.stage??undefined,case_id:s.caseId??undefined,data});
+    }
+  }
   if(visa||transfer){
     const row=await take(`select j.id,j.kind,j.enrollment_id stage,
       jsonb_build_array(j.revision,j.owner_id,j.application_revision,j.source_revision,j.destination_revision,j.policy_id,
@@ -196,7 +216,7 @@ async function collect(db:PoolClient,ws:string,route:StudentRoute,{studentId:id,
     }
   }
   const work:StudentAction[]=[];
-  if(!path){
+  if(!path&&route!=="student.report.draft"){
     const origins=visa?"VISA":transfer?"TRANSFER":admission?"APPLICATION,MILESTONE,MATRICULATION":
       review?"GOAL,CASE,ASSESSMENT,REVIEW,INTERVENTION":"APPLICATION,MATRICULATION,TRANSFER,CASE,ASSESSMENT,GOAL,REVIEW,TASK";
     const result=await db.query("select public.student_lifecycle_actions($1) page",[{student:id,origins}]);

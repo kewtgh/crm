@@ -1,4 +1,5 @@
 "use client";
+import {ReportEntry} from "./report-entry";
 import {StudentAssist} from "./ai-assist";
 
 import Link from "next/link";
@@ -266,6 +267,7 @@ export function AcademicDevelopment({student,editable}:{student:StudentDetail;ed
   const refresh=(feedback=false)=>{if(feedback)show("feedback");update(r=>r+1);setSaved(true);};
   return <section className="detail-section academic-development" aria-label={t("academic.title")}>
     <SectionHeader title={t("academic.title")}/>
+    <ReportEntry student={student.id} type="ACADEMIC"/>
     <StudentAssist studentId={student.id} routes={["student.progress.review"]}/>
     <AcademicHighlights key={"summary-"+revision} studentId={student.id}/>
     <div className="academic-switch" role="group" aria-label={t("academic.title")}>

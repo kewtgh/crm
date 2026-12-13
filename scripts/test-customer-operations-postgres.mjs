@@ -29,6 +29,11 @@ try{
   await assert.rejects(create({organizationId:foreign}),/related_record_not_found/);
   await assert.rejects(create({nameZh:"",nameEn:""}),/contact_profile_invalid/);
   const save=(kind,id,operation,details)=>client.query("select public.save_customer_follow_up($1,$2,$3,$4::jsonb) as item",[kind,id,operation,JSON.stringify(details)]);
+  // ADMIN can read this sales-owned contact. The owner must grant edit access for follow-up.
+  await assert.rejects(save("CONTACT",contact.id,"plan",{}),/crm_update_forbidden/);
+  await client.query("reset role");
+  await client.query("insert into public.record_collaborators(workspace_id,resource_type,resource_id,user_id,access_level,granted_by) values($1,'CONTACT',$2,$3,'EDIT',$4)",[ws,contact.id,admin,sales]);
+  await client.query("set role crm_app");
   await save("CONTACT",contact.id,"plan",{title:"跟进",targetLevel:2,targetCount:3,startDate:"2026-10-01",dueDate:"2026-10-31"});
   const entry={requestKey:randomUUID(),kind:"CALL",summary:"了解需求",nextStep:"确认时间",occurredAt:"2026-09-30T01:00:00Z"};
   const saved=(await save("CONTACT",contact.id,"entry",entry)).rows[0].item;
@@ -129,7 +134,8 @@ try{
   assert.ok(recipients.regions.includes('Taipei'));assert.ok(recipients.tags.includes('priority'));assert.ok(recipients.types.includes('PARENT'));
   assert.equal((await client.query("select public.customer_email_recipients('no match','Taipei','priority','PARENT',1) as data")).rows[0].data.total,0);
   assert.equal((await client.query("select public.customer_email_recipients('','Taipei','priority','PARENT',2) as data")).rows[0].data.items.length,0);
-  await client.query("update public.contacts set archived_at=now() where id=$1",[eligible.id]);
+  const archiveContact=async id=>assert.equal((await client.query("select public.archive_business_record('CONTACT',id,null,updated_at,$2) ok from public.contacts where id=$1",[id,randomUUID()])).rows[0]?.ok,true);
+  await archiveContact(eligible.id);
   assert.equal((await client.query("select public.customer_email_recipients('','Taipei','priority','PARENT',1) as data")).rows[0].data.total,1);
   await client.query("reset role");await context(sales);await client.query("set role crm_app");
   assert.equal((await client.query("select public.customer_email_recipients('','Taipei','priority','PARENT',1) as data")).rows[0].data.total,0);
@@ -163,9 +169,13 @@ try{
   const portalRows=(await portalRecipients()).rows[0].data;assert.equal(portalRows.total,2);assert.ok(portalRows.regions.includes('Taipei'));assert.ok(portalRows.tags.includes('portal-tag'));assert.deepEqual(portalRows.items.map(item=>item.contact_id).sort(),[parent.id,guardian.id].sort());
   assert.equal((await portalRecipients('Taipei','portal-tag','PARENT','不存在')).rows[0].data.total,0);
   assert.equal((await portalRecipients('Taipei','portal-tag','PARENT','',2)).rows[0].data.items.length,0);
-  await client.query("update public.contacts set archived_at=now() where id=$1",[parent.id]);assert.equal((await portalRecipients()).rows[0].data.total,1);
-  await client.query("update public.students set archived_at=now() where id=$1",[student]);assert.equal((await portalRecipients()).rows[0].data.total,0);
-  await client.query("update public.students set archived_at=null where id=$1",[student]);
+  await archiveContact(parent.id);assert.equal((await portalRecipients()).rows[0].data.total,1);
+  assert.equal((await client.query("select public.archive_business_record('STUDENT',s.id,(to_jsonb(s)->>'revision')::int,s.updated_at,$2) ok from public.students s where s.id=$1",[student,randomUUID()])).rows[0]?.ok,true);assert.equal((await portalRecipients()).rows[0].data.total,0);
+  await client.query("reset role");
+  const deleted=(await client.query("select archived_at::text stamp from public.students where id=$1",[student])).rows[0].stamp;
+  await client.query("set role crm_app");
+  await client.query("select public.restore_recycle_record_command('personal','STUDENT',$1,$2,$3)",[student,deleted,randomUUID()]);
+  assert.equal((await portalRecipients()).rows[0].data.total,1);
   await client.query("reset role");await context(sales);await client.query("set role crm_app");assert.equal((await portalRecipients()).rows[0].data.total,0);
   console.log("PASS PostgreSQL ${image}: template personal privacy/admin public publishing/copy/archive, idempotency and revisions, ownership/workspace isolation, eligibility grant/expiry/revocation/bounds and customer operations.");
 }finally{

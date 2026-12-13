@@ -44,6 +44,7 @@ export function StudentPermissionEditor({providers,save,pending}:Props){
     {provider&&tag&&entry!==undefined&&<form key={tag} onSubmit={async e=>{
       e.preventDefault();
       const f=new FormData(e.currentTarget);
+      if(!f.getAll("routes").includes("student.report.draft"))f.delete("reportApproval");
       const settings={...Object.fromEntries(f),fields:"education-v1",enabled:f.has("enabled"),fallback:f.has("fallback"),
         routes:f.getAll("routes"),retentionDays:Number(f.get("retentionDays"))};
       if(await save({kind:"permission",studentId:student,providerId:provider.id,providerVersion:provider.version,version:entry?.version??0,settings}))refresh(n=>n+1);
@@ -57,6 +58,7 @@ export function StudentPermissionEditor({providers,save,pending}:Props){
           <input name={k} required minLength={k==="region"?2:3} maxLength={k==="region"?40:80} defaultValue={prior?.[k as "region"|"approval"|"safeguards"|"deletion"]}/></label>)}
         <label className="field"><span>{t("studentAi.retention")}</span><input required type="number" min="0" max="30" name="retentionDays" defaultValue={prior?.retentionDays}/></label>
         <label className="field"><span>{t("studentAi.through")}</span><DateInput required name="through" defaultValue={prior?.through??""}/></label>
+        <label className="field"><span>{t("studentAi.reportApproval")}</span><input name="reportApproval" maxLength={80} defaultValue={prior?.reportApproval}/></label>
         {studentRoutes.map(route=><label className="check-row" key={route}>
           <input type="checkbox" name="routes" value={route} defaultChecked={prior?.routes.includes(route)}/><span>{t("aiPlatform."+route)} · {t("studentAi."+route)}</span>
         </label>)}

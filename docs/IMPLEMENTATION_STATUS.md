@@ -1,4 +1,8 @@
-# Implementation status — v3.56.0 release candidate
+# Implementation status — v3.57.0 release candidate
+
+## v3.57.0 — Student reports and guardian engagement
+
+Migration 159 adds reviewed, versioned reports with six templates. Staff verify each guardian device for one specific version. The portal supports printing, acknowledgement and feedback. A reviewer can create a normal student task. The separate AI drafting purpose is off by default. See [Student reports](STUDENT_REPORTS.md).
 
 ## v3.56.0 — Student intelligence
 

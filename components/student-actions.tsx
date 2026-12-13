@@ -1,4 +1,5 @@
 "use client";
+import {ReportEntry} from "./report-entry";
 import {StudentAssist} from "./ai-assist";
 
 import Link from "next/link";
@@ -165,6 +166,7 @@ export function StudentActions(){
   return <div className="page-stack action-center-page student-actions">
     <PageHeader eyebrow={t("actionCenter.title")} title={t("actions.title")} description={t("actions.how")}
       actions={<Link className="secondary-button" href="/action-center"><ArrowLeft size={16}/>{t("actions.back")}</Link>}/>
+    <ReportEntry feedback/>
     <ActionFilters query={query} change={change} disabled={locked}/>
     {completion.error&&<InlineMessage type="error">{completion.error} {completion.uncertain&&<button disabled={completion.pending} onClick={()=>void complete()}>{t("business.retrySame")}</button>}</InlineMessage>}
     {notice&&!failure&&<p role="status" className="field-help">{notice}</p>}

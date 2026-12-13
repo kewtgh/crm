@@ -1,4 +1,5 @@
 "use client";
+import {ReportEntry} from "./report-entry";
 
 import Link from "next/link";
 import {useState} from "react";
@@ -68,6 +69,7 @@ export function EducationJourney({record}:{record:ApplicationRecord|EnrollmentRe
       application&&label(application.target_name_zh,application.target_name_en),application?.external_application_id].filter(Boolean).join(" · ")};
   return <section className="detail-section journey-links" aria-label={t("tracking.nextWork")}>
     <h3>{t("tracking.nextWork")}</h3>
+    <ReportEntry student={record.student_id} enrollment={initial.enrollmentId} type="ADMISSIONS"/>
     <LinkedProgress key={record.id} studentId={record.student_id} filters={application?{applicationId:record.id}:{enrollmentId:record.id}} refresh={refresh}/>
     {manage&&record.can_edit&&<div className="student-progress-actions">
       <button type="button" className="secondary-button" onClick={()=>setEdit("VISA")}>{t("tracking.addVisa")}</button>

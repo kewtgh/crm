@@ -29,7 +29,7 @@ export async function submitStudentSuggestion(actor:AiActor,body:unknown,entry:"
   if(entry!==("operation" in value?"case":"command" in value?"service":"action"))throw invalid();
   return withAiActor(actor,async(db,ws)=>{
     const run=await findRun(db,actor,value.aiDraftKey);
-    if(!run||!isStudentRoute(run.route_key)||run.state!=="SUCCEEDED"||!run.output_envelope||
+    if(!run||run.route_key==="student.report.draft"||!isStudentRoute(run.route_key)||run.state!=="SUCCEEDED"||!run.output_envelope||
       (run.decision!=="ACCEPTED"&&run.decision!=="EDITED")||run.expires_at.getTime()<=Date.now())throw invalid();
     const task="task" in value||("command" in value&&value.command.kind==="TASK");
     if(!hasCapability(actor.authorization.role,"ai.use")||!hasCapability(actor.authorization.role,"education.view")||!hasCapability(actor.authorization.role,"ai.drafts.review")||task&&!hasCapability(actor.authorization.role,"tasks.manage"))throw new ApiError("CAPABILITY_FORBIDDEN",403);

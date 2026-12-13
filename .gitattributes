@@ -48,3 +48,4 @@ db/migrations/202612130155_education_journey.sql text eol=lf
 db/migrations/202612130156_student_service_continuity.sql text eol=lf
 db/migrations/202612130157_student_lifecycle_actions.sql text eol=lf
 db/migrations/202612130158_student_ai_evidence.sql text eol=lf
+db/migrations/202612130159_student_reports.sql text eol=lf

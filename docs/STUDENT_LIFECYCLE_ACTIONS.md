@@ -41,3 +41,7 @@ The source must be visible independently of the Task. Task reads, completion inc
 ## Limits
 
 The list does not infer a review appointment from a check-in note, a visa problem from missing records, an intervention's effectiveness from completion, or a target school from a name. It does not infer task links for old entries. Active membership is a routing hint. The source command rechecks edit authority and reassignment at submission. Permissions, missing evidence and stale revisions can prevent a proposed change. Review decisions are owned by the respective domains. See [the lifecycle roadmap](STUDENT_LIFECYCLE_V4.md) for candidate evidence.
+
+## 家长报告反馈
+
+学生行动中心的反馈入口打开[报告工作区](STUDENT_REPORTS.md)的待处理筛选。管理人员处理后如需继续跟进，可在同一事务建立一条正式学生任务。其身份、统计、提醒和完成由原 Task 合同决定。Migration 159 在 student_action_task_sources 中使用 REPORT 来源，仅当任务、报告和接收反馈同时可读时提供返回入口。未处理的反馈按报告筛选，不单独计入正式任务数。

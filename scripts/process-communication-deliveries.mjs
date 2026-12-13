@@ -158,11 +158,12 @@ export async function processCommunicationDeliveries({
   });
   const outcomes = await mapWithConcurrency(jobs, concurrency, async (job) => {
     try {
-      await rpc("mark_communication_delivery_attempt_started_leased", {
+      const attempt = await rpc("mark_communication_delivery_attempt_started_leased", {
         target_message: job.message_id,
         worker_id: workerId,
         token: job.lease_token,
       });
+      if (attempt === 0) return "FAILED"; // A report grant ended after queueing.
     } catch {
       throw new Error("COMMUNICATION_ATTEMPT_START_FAILED");
     }

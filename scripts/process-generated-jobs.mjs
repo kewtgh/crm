@@ -249,6 +249,8 @@ async function privacyExport(job){
   appendPrivacyRecords(rows,"student_action_reference",academic.actionReferences);
   appendPrivacyRecords(rows,"student_processing_scope",academic.studentProcessing);
   appendPrivacyRecords(rows,"student_analysis_history",academic.studentAnalysis);
+  appendPrivacyRecords(rows,"student_report",academic.studentReports);
+  appendPrivacyRecords(rows,"guardian_report_access",academic.guardianAccess);
   const enrollmentRecords=await enrollmentPrivacyRecords(requestAll,job.workspace_id,students.map(item=>item.id));
   appendPrivacyRecords(rows,"student_enrollment",enrollmentRecords.enrollments);
   appendPrivacyRecords(rows,"commission_accrual",await commissionPrivacyRecords(requestAll,job.workspace_id,enrollmentRecords.enrollments.map(item=>item.id)));

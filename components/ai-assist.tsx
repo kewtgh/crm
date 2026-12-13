@@ -268,7 +268,7 @@ export function AiWorkCenter({ available, initialDrafts }: { available: AiRouteK
   </div>;
 }
 
-export function StudentAssist({studentId,sourceId,routes,lazy=false}:{studentId:string;sourceId?:string;routes:StudentRoute[];lazy?:boolean}){
+export function StudentAssist({studentId,sourceId,routes,lazy=false,onUse}:{studentId:string;sourceId?:string;routes:StudentRoute[];lazy?:boolean;onUse?:Action}){
   const {t}=useI18n();
   const allowed=useCapability("ai.use");
   const [visible,show]=useState(!lazy);
@@ -284,7 +284,7 @@ export function StudentAssist({studentId,sourceId,routes,lazy=false}:{studentId:
   if(!allowed)return null;
   const enabled=routes.filter(key=>state?.studentId===studentId&&state.available.includes(key));
   const content=enabled.length?enabled.map(route=><AiAssist key={[studentId,sourceId,route].join(":")} route={route}
-    student={{studentId,...(sourceId?{sourceId}:{})}} available/>):
+    student={{studentId,...(sourceId?{sourceId}:{})}} available onUse={onUse}/>):
     <p className="field-help">{t(!state||state.studentId!==studentId?"common.loading":state.error?"aiPlatform.loadFailed":"studentAi.off")}</p>;
   return lazy?<details className="student-ai-tools" onToggle={e=>{if(e.currentTarget.open)show(true);}}>
     <summary>{t("aiPlatform.assist")}</summary>{visible&&content}</details>:
