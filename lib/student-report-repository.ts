@@ -23,8 +23,11 @@ const profile=(field:string)=>`(select coalesce(nullif(p.display_name_zh,''),p.d
  from public.user_profiles p where p.user_id=r.${field})`;
 const main=`r.id,r.student_id,r.status,r.revision,r.version,r.updated_at,${person} name,r.document->>'type' type,
  r.document->>'from' "from",r.document->>'through' through`;
+// Probe the student's contact before evaluating the contact policy. With
+// stale statistics a flattened join can scan every visible contact per report.
 const joins=`from public.student_reports r join public.students s on s.id=r.student_id
- join public.contacts c on c.id=s.person_id and c.archived_at is null`;
+ join lateral (select p.name_zh,p.name_en from public.contacts p
+   where p.id=s.person_id and p.archived_at is null offset 0) c on true`;
 export async function loadReports(actor:AiActor,raw:unknown){
  const parsed=query.safeParse(raw);
  if(!parsed.success)throw new ApiError("REPORT_INVALID",400);

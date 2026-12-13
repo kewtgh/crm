@@ -634,7 +634,15 @@ async function main(){
         await page.goto(`${base}/tasks`,{waitUntil:"networkidle"});
         const mineFilter=page.getByRole("button",{name:"我的任务"});
         await mineFilter.click();
-        if(await mineFilter.getAttribute("aria-pressed")!=="true")report.errors.push({kind:"task-filter",url:"/tasks",message:"My tasks filter did not activate"});
+        // The selected view comes from the router. Check both navigation and
+        // the rendered state, including a fresh read from the resulting URL.
+        await page.waitForURL(url=>url.pathname==="/tasks" && url.searchParams.get("queue")==="mine",{timeout:5000});
+        const activeMine=page.getByRole("button",{name:"我的任务",pressed:true});
+        await activeMine.waitFor({state:"visible",timeout:5000});
+        await page.reload({waitUntil:"networkidle"});
+        await activeMine.waitFor({state:"visible",timeout:5000});
+        if(new URL(page.url()).searchParams.get("queue")!=="mine" || await mineFilter.getAttribute("aria-pressed")!=="true")
+          report.errors.push({kind:"task-filter",url:"/tasks",message:"My tasks filter did not persist"});
       }
       if(routes.includes("/imports")){
         await page.goto(`${base}/imports`,{waitUntil:"networkidle"});

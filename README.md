@@ -1,6 +1,11 @@
 # ewaya CRM
 
-Current release candidate: **v3.59.0**
+Current release candidate: **v3.59.1**
+
+## v3.59.1 — V4.0 release preparation
+
+Use the [candidate evidence](docs/V4_RELEASE_CANDIDATE.md) and [operator runbook](docs/V4_PRODUCTION_RELEASE.md).
+Production remains on hold until the accepted baseline and exact upgrade have been verified.
 
 ## v3.59.0 — Lifecycle acceptance
 

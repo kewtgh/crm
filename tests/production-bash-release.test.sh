@@ -85,10 +85,15 @@ if [[ ${1:-} == --run ]]; then
   readiness() { jq -cn --arg v "$1" '{version:$v}'; }
   wait_for_application() {
     printf 'switch\n' >>"$events"
+    [[ "$fault" != startup ]] || return 1
     sed -n 's/^LUMINA_IMAGE=//p' "$1" >"$state/running"
   }
   public_readiness() { [[ "$fault" != edge ]]; }
   isolated_node() {
+    if [[ "$fault" == worker && "$*" == *evaluateProductionReleaseHealth* ]]; then
+      cat >/dev/null
+      return 1
+    fi
     if [[ "$*" == *createAcceptedRelease* ]]; then
       jq -c '{requestId:.request.requestId, commit:.target.commit, currentImage:.target.currentImage,
         operationsImage:.target.operationsImage, version:.target.version, releaseHealth}'
@@ -287,6 +292,23 @@ expect 0 rollback
 events build,migration-verify,backup,stop,migrate,switch
 [[ ! -e "$fixture/request.json" ]]
 accepted "$old"
+
+# Failure to start the candidate leaves the switch pending. An unhealthy
+# worker after the switch must block acceptance without replaying migration.
+prepare unhealthy
+expect 1 update startup
+events build,migration-verify,backup,stop,migrate,switch
+accepted "$old"
+[[ -f "$fixture/request.json" ]]
+expect 1 resume worker
+grep -Fq 'Application readiness or job health failed' "$fixture/test-output"
+events build,migration-verify,backup,stop,migrate,switch,switch
+accepted "$old"
+[[ -f "$fixture/request.json" ]]
+expect 0 resume
+events build,migration-verify,backup,stop,migrate,switch,switch,cleanup
+accepted "$new"
+[[ ! -e "$fixture/request.json" ]]
 
 prepare interrupted
 expect 137 update signal-after-migration

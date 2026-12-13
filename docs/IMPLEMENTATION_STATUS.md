@@ -1,4 +1,16 @@
-# Implementation status — v3.59.0 release candidate
+# Implementation status — v3.59.1 release candidate
+
+## v3.59.1 — V4.0 release preparation
+
+Migration 167 bounds the enrollment lookup in the invoker-rights service view after a cold-statistics
+management timeout. It preserves the workspace match and both access policies. Report lists also look up the linked
+contact by ID under the caller's policies. Calendar labels use the minimum readable size and the
+task filter check verifies selection after navigation and reload. Release fixtures cover startup
+and job-health failure across resume. The feature set remains frozen at v3.59.0. This numeric preparation build keeps the existing release
+checks. Verify clean archive bytes against Git with `node scripts/check-rc-snapshot.mjs FULL_SHA DIRECTORY`
+before building. The [candidate record](V4_RELEASE_CANDIDATE.md) distinguishes synthetic recovery,
+growth checks and release gates from the blocked production upgrade. The
+[operator runbook](V4_PRODUCTION_RELEASE.md) requires a separate authorization and a reviewed fixed target.
 
 ## v3.59.0 — Phase 8 product acceptance
 
