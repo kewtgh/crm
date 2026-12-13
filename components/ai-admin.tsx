@@ -2,6 +2,8 @@
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import { apiFetch } from "@/lib/api-client";
+import {StudentPermissionEditor} from "./student-ai-permission";
+import {isStudentRoute,studentPromptOptions} from "@/lib/ai/student-contracts";
 import { aiAdminCommand, aiRouteKeys, dataClasses, providerKinds, type AiAdminCommand, type AiAdminOverview, type AiModel, type AiProvider, type AiRoute, type AiRouteKey } from "@/lib/ai/contracts";
 import { defaultAiPolicy, defaultAiRoute, defaultProviderSettings, recommendedGuidance, recommendedPromptEdition } from "@/lib/ai/defaults";
 import { EmptyState } from "./data-state";
@@ -122,7 +124,8 @@ function ModelForm({ item, providers, discovered, save, pending }: {
 
 function RouteForm({ route, item, data, save, pending }: { route: AiRouteKey; item?: AiRoute; data: AiAdminOverview; save: Submit; pending: boolean }) {
   const { t } = useI18n();
-  const settings = item?.settings ?? defaultAiRoute;
+  const student=isStudentRoute(route);
+  const settings = item?.settings ?? (student?{...defaultAiRoute,maxInputBytes:12000}:defaultAiRoute);
   const model = (name: string, label: string, value?: string, required = false) => <label className="field"><span>{label}</span>
     <select name={name} defaultValue={value ?? ""} required={required}><option value="">{required ? t("aiPlatform.selectModel") : t("common.none")}</option>
       {data.models.map((entry) => <option key={entry.id} value={entry.id}>{data.providers.find((provider) => provider.id === entry.provider_id)?.settings.name} / {entry.settings.name}</option>)}
@@ -144,7 +147,7 @@ function RouteForm({ route, item, data, save, pending }: { route: AiRouteKey; it
       <option value={recommendedPromptEdition}>{t("aiPlatform.recommendedPrompt")}</option>
       <option value={0}>{t("aiPlatform.builtIn")}</option>{data.prompts.filter((prompt) => prompt.route_key === route).map((prompt) => <option key={prompt.version} value={prompt.version}>v{prompt.version}</option>)}
     </select></label>
-    <DataClass value={settings.dataClass} t={t}/>
+    {student?<><input type="hidden" name="dataClass" value="STUDENT"/><p className="field-help">{t("aiPlatform.data.STUDENT")} · {t("studentAi."+route)}</p></>:<DataClass value={settings.dataClass} t={t}/>}
     <Field name="maxInputBytes" label={t("aiPlatform.maxInput")} value={settings.maxInputBytes} type="number" min={500} max={12000}/>
     <Field name="maxOutputTokens" label={t("aiPlatform.maxOutput")} value={settings.maxOutputTokens} type="number" min={64} max={2048}/>
     <Field name="timeoutSeconds" label={t("aiPlatform.timeout")} value={settings.timeoutSeconds} type="number" min={2} max={12}/>
@@ -172,8 +175,11 @@ function PromptForm({ route, data, save, pending }: { route: AiRouteKey; data: A
       {current && <span className="field-help">{t("aiPlatform.publishedPrompt", { version })}</span>}
     </div>
     <label className="field ai-guidance"><span>{t("aiPlatform.customGuidance")}</span>
-      <textarea rows={5} name="guidance" required maxLength={2000} value={edit?.version === version ? edit.text : current?.guidance ?? guidance}
-        onChange={(event) => setEdit({ version, text: event.target.value })}/>
+      {isStudentRoute(route)?<select name="guidance" value={edit?.version===version?edit.text:current?.guidance??guidance}
+        onChange={e=>setEdit({version,text:e.target.value})}>
+        {studentPromptOptions(route).map((option,i)=><option value={option} key={i}>{t("studentAi.emphasis"+i)}</option>)}
+      </select>:<textarea rows={5} name="guidance" required maxLength={2000} value={edit?.version === version ? edit.text : current?.guidance ?? guidance}
+        onChange={(event) => setEdit({ version, text: event.target.value })}/>}
       <small>{t("aiPlatform.publishHelp")}</small>
     </label>
     <div className="ai-platform-actions"><button type="button" className="secondary-button" onClick={() => setEdit({ version, text: guidance })}>{t("aiPlatform.usePromptTemplate")}</button></div>
@@ -253,6 +259,7 @@ export function AiAdmin({ initial }: { initial: AiAdminOverview }) {
       return <RouteForm key={`${route}:${item?.version ?? 0}`} route={route} item={item} data={data} save={save} pending={busy}/>;
     }) : <InlineMessage type="info">{t("aiPlatform.startWithModel")}</InlineMessage>)}
     {section === "prompts" && aiRouteKeys.map((route) => <PromptForm key={route} route={route} data={data} save={save} pending={busy}/>)}
+    {section==="policy"&&<StudentPermissionEditor providers={data.providers.filter(p=>p.settings.dataClass==="STUDENT")} save={save} pending={busy}/>}
     {section === "policy" && <Editor title={t("aiPlatform.policy")} key={data.policy?.version ?? 0} pending={busy} label={t("common.save")} onSave={(fields) => void save({ kind: "policy", version: data.policy?.version ?? 0, settings: {
       enabled: checked(fields, "enabled"), monthlyMicros: micros(fields, "monthlyMicros"), userMonthlyMicros: micros(fields, "userMonthlyMicros"),
       moduleMonthlyMicros: micros(fields, "moduleMonthlyMicros"), userDailyAttempts: number(fields, "userDailyAttempts"),

@@ -1,4 +1,5 @@
 "use client";
+import {StudentAssist} from "./ai-assist";
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
@@ -133,6 +134,9 @@ function ProgressList({rows,onEdit,onPlan}: {rows:ProgressRow[];onPlan?:(initial
             [row.policy_id&&t(row.policy_cohort_id?"tracking.cohortPolicy":"tracking.productPolicy"),
               row.policy_enabled?row.policy_months+" "+t("tracking.monthsLabel")+" · "+row.policy_days?.join(" / ")+" "+t("tracking.beforeDays"):t("tracking.disabledPolicy")].filter(Boolean).join(" · ")}
           </p>}
+          {onEdit&&(row.kind!=="MATRICULATION"||row.application_id)&&<StudentAssist lazy studentId={row.student_id}
+            sourceId={row.kind==="MATRICULATION"?row.application_id!:row.id}
+            routes={[row.kind==="VISA"?"visa.review":row.kind==="TRANSFER"?"student.transfer.plan":"admission.review"]}/>}
           {onEdit&&row.note&&<p>{row.note}</p>}
           {onEdit&&row.confirmed_at&&row.confirmation_reference&&(row.kind!=="VISA"||row.result_revision===row.confirmed_result_revision)&&<p>{t("tracking.reference")} · {row.confirmation_reference}</p>}
           <div className="student-progress-actions">

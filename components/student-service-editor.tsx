@@ -1,4 +1,5 @@
 "use client";
+import type {StudentSuggestion} from "@/lib/ai/student-contracts";
 
 import {useState,type FormEvent} from "react";
 import {useReceiptMutation} from "@/hooks/use-receipt-mutation";
@@ -35,7 +36,7 @@ function DestinationPicker({id,selected,choose}:{id:string;selected?:Destination
   </>;
 }
 
-export function ServiceEditor({record,brief,action,onClose,onSaved}:{
+export function ServiceEditor({record,brief,action,onClose,onSaved,suggestion}:{suggestion?:StudentSuggestion;
   record:SuccessCase;brief:ServiceBrief;action:ServiceAction;onClose:()=>void;onSaved:()=>void;
 }){
   const {kind,goal}=action,{t,locale}=useI18n(),user=useAppUser();
@@ -79,7 +80,7 @@ export function ServiceEditor({record,brief,action,onClose,onSaved}:{
       setError(t("success.invalid"));return;
     }
     setError("");
-    if(await mutation.send(payload))onSaved();
+    if(await mutation.send({...payload,aiDraftKey:suggestion?.key,aiStep:suggestion?.index}))onSaved();
   };
   const label=(zh:string|null,en:string|null)=>(locale==="en"?en:zh)||zh||en||"—";
   const select=(name:string,key:string,options:readonly string[],prefix:string)=><label className="field"><span>{t(key)}</span>
@@ -106,15 +107,15 @@ export function ServiceEditor({record,brief,action,onClose,onSaved}:{
           {select("source","academic.source",feedbackSources,"academic.source.")}
           <label className="field"><span>{t("academic.occurred")}</span><DateInput name="occurredAt" type="datetime-local" defaultValue={localDateTimeInput(new Date().toISOString())} required/></label>
           <label className="field"><span>{t("academic.summary")}</span><textarea name="summary" maxLength={2000} required/></label>
-          <label className="checkbox-field"><input type="checkbox" checked={health} onChange={e=>setHealth(e.target.checked)}/>{t("service.visitHealth")}</label>
+          {!suggestion&&<label className="checkbox-field"><input type="checkbox" checked={health} onChange={e=>setHealth(e.target.checked)}/>{t("service.visitHealth")}</label>}
           {health&&<>{select("health","success.health",successHealth,"success.health.")}
             <label className="field"><span>{t("service.reason")}</span><textarea name="rationale" required maxLength={1000}/></label></>}
           <label className="checkbox-field"><input type="checkbox" checked={review} onChange={e=>setReview(e.target.checked)}/>{t("service.setReview")}</label>
           {review&&nextReview}
-          <label className="checkbox-field"><input type="checkbox" checked={task} onChange={e=>setTask(e.target.checked)}/>{t("service.visitTask")}</label>
+          {!suggestion&&<label className="checkbox-field"><input type="checkbox" checked={task} onChange={e=>setTask(e.target.checked)}/>{t("service.visitTask")}</label>}
         </>}
         {task&&<>
-          <label className="field"><span>{t("service.title")}</span><input name="title" required maxLength={160}/></label>
+          <label className="field"><span>{t("service.title")}</span><input name="title" defaultValue={suggestion?.title} required maxLength={160}/></label>
           <label className="field"><span>{t("academic.taskDue")}</span><DateInput name="dueAt" required type="datetime-local"/></label>
           <EnrollmentRelation type="USER" required label={t("enrollments.owner")} value={owner} initialLabel={owner===user.id?user.displayName:undefined} onChange={setOwner}/>
         </>}
@@ -141,7 +142,7 @@ export function ServiceEditor({record,brief,action,onClose,onSaved}:{
           </div>)}
         </>}
         {!visit&&kind!=="TASK"&&<label className="field"><span>{t("service.reason")}</span><textarea name="reason" rows={3} required maxLength={1000}/></label>}
-        {!["TASK","ACCEPT","WITHDRAW"].includes(kind)&&<label className="field"><span>{t("service.next")}</span><textarea name="nextSteps" required={!visit} maxLength={2000}/></label>}
+        {!["TASK","ACCEPT","WITHDRAW"].includes(kind)&&<label className="field"><span>{t("service.next")}</span><textarea name="nextSteps" defaultValue={suggestion?.plan} required={!visit} maxLength={2000}/></label>}
       </fieldset>
       {(error||mutation.error)&&<InlineMessage type="error">{error||mutation.error}</InlineMessage>}
       <div className="drawer-actions"><button type="button" className="secondary-button" disabled={locked} onClick={onClose}>{t("common.cancel")}</button>

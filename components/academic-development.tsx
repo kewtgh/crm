@@ -1,4 +1,5 @@
 "use client";
+import {StudentAssist} from "./ai-assist";
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
@@ -265,6 +266,7 @@ export function AcademicDevelopment({student,editable}:{student:StudentDetail;ed
   const refresh=(feedback=false)=>{if(feedback)show("feedback");update(r=>r+1);setSaved(true);};
   return <section className="detail-section academic-development" aria-label={t("academic.title")}>
     <SectionHeader title={t("academic.title")}/>
+    <StudentAssist studentId={student.id} routes={["student.progress.review"]}/>
     <AcademicHighlights key={"summary-"+revision} studentId={student.id}/>
     <div className="academic-switch" role="group" aria-label={t("academic.title")}>
       {["results","goals","feedback"].map(key=><button type="button" className="text-button" key={key} aria-pressed={section===key}

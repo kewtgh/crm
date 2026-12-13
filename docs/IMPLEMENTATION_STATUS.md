@@ -1,4 +1,8 @@
-# Implementation status — v3.55.0 release candidate
+# Implementation status — v3.56.0 release candidate
+
+## v3.56.0 — Student intelligence
+
+Six opt-in analyses use approved, pseudonymous education evidence and the existing AI Gateway. Staff can verify sources and continue in the task, goal, academic review and intervention editors. Each student, provider version and purpose needs separate approval. See [Student intelligence](STUDENT_AI_INTELLIGENCE.md).
 
 ## v3.55.0 — Student lifecycle actions
 

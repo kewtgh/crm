@@ -1,3 +1,4 @@
+import { isStudentRoute, studentPromptOptions } from "./student-contracts";
 import { ApiError } from "../api";
 import type { PoolClient } from "pg";
 import type { AiAdminCommand, AiAdminOverview, AiModel, AiPrompt, AiProvider, AiRoute } from "./contracts";
@@ -45,6 +46,22 @@ async function saveAiConfiguration(client: PoolClient, workspace: string, actor:
   let key: string = workspace;
   let action = command.version ? "UPDATED" : "CREATED";
   switch (command.kind) {
+    case "permission": {
+      const {studentId,providerId,providerVersion,settings}=command;
+      const provider=await readAiProvider(client,workspace,providerId);
+      if(!provider || provider.version!==providerVersion || settings.enabled && (provider.settings.dataClass!=="STUDENT" ||
+        !provider.settings.policyReference || settings.through<new Date().toISOString().slice(0,10))) throw new ApiError("AI_STUDENT_POLICY",409);
+      const student=await client.query("select id from public.students where workspace_id=$1 and id=$2 and public.student_identity_is_live(students)",[workspace,studentId]);
+      if(!student.rowCount) throw new ApiError("AI_SOURCE_UNAVAILABLE",404);
+      await requireVersion(client,"select version from public.ai_student_permissions where workspace_id=$1 and student_id=$2 and provider_id=$3",
+        [workspace,studentId,providerId],command.version);
+      const result=await client.query<{id:string}>(`insert into public.ai_student_permissions(workspace_id,student_id,provider_id,provider_version,version,settings)
+        values($1,$2,$3,$4,$5,$6) on conflict(workspace_id,student_id,provider_id) do update
+        set version=excluded.version,settings=excluded.settings,provider_version=excluded.provider_version returning id`,
+        [workspace,studentId,providerId,providerVersion,nextVersion,settings]);
+      return aiConfigAudit(client,actor,"PERMISSION",result.rows[0].id,nextVersion,settings.enabled?"APPROVED":"REVOKED",
+        {providerId,providerVersion,fields:settings.fields,routes:settings.routes});
+    }
     case "policy": {
       await requireVersion(client, "select version from public.ai_platform_policies where workspace_id = $1", [workspace], command.version);
       await client.query(`insert into public.ai_platform_policies(workspace_id, settings, version) values($1,$2,$3)
@@ -89,6 +106,8 @@ async function saveAiConfiguration(client: PoolClient, workspace: string, actor:
       break;
     }
     case "prompt": {
+      if(isStudentRoute(command.route)&&!studentPromptOptions(command.route).some(p=>p===command.guidance))
+        throw new ApiError("AI_PROMPT_UNAVAILABLE",409);
       key = command.route;
       await requireVersion(client, `select version from public.ai_prompt_registry where workspace_id=$1 and route_key=$2 order by version desc limit 1`,
         [workspace, key], command.version);
@@ -101,12 +120,13 @@ async function saveAiConfiguration(client: PoolClient, workspace: string, actor:
       key = command.route;
       await requireVersion(client, "select version from public.ai_routes where workspace_id=$1 and route_key=$2", [workspace, key], command.version);
       const settings = command.settings;
+      const requiredClass=isStudentRoute(command.route)?"STUDENT":"INTERNAL";
       if (settings.promptVersion && !(await client.query("select 1 from public.ai_prompt_registry where workspace_id=$1 and route_key=$2 and version=$3",
         [workspace, key, settings.promptVersion])).rowCount) throw new ApiError("AI_PROMPT_UNAVAILABLE", 409);
       for (const id of [settings.primaryModel, ...settings.fallbackModels]) {
         const model = await readAiModel(client, workspace, id);
         const provider = model && await readAiProvider(client, workspace, model.provider_id);
-        if (!model || !provider || settings.enabled && (!model.settings.enabled || model.settings.outputMode === "TEXT" || !provider.settings.enabled || provider.settings.dataClass !== "INTERNAL" || settings.dataClass !== "INTERNAL" || settings.maxOutputTokens > model.settings.maxOutput || settings.temperature !== null && !model.settings.supportsTemperature)) {
+        if (!model || !provider || settings.enabled && (!model.settings.enabled || model.settings.outputMode === "TEXT" || !provider.settings.enabled || provider.settings.dataClass !== requiredClass || settings.dataClass !== requiredClass || settings.maxOutputTokens > model.settings.maxOutput || settings.temperature !== null && !model.settings.supportsTemperature)) {
           throw new ApiError("AI_ROUTE_MODEL_INELIGIBLE", 409);
         }
       }
@@ -142,11 +162,18 @@ async function discover(actor: AiActor, providerId: string) {
 export async function executeAiAdminCommand(actor: AiActor, command: AiAdminCommand) {
   try {
     if (command.kind === "discover") return await discover(actor, command.id);
-    const capability = command.kind === "policy" || command.kind === "reconcile" ? "ai.policies.manage" : "ai.manage";
+    const capability = command.kind === "permission" || command.kind === "policy" || command.kind === "reconcile" ? "ai.policies.manage" : "ai.manage";
     await withAiActor(actor, (client, workspace) => saveAiConfiguration(client, workspace, actor, command), { lock: true, capability });
     return { saved: true };
   } catch (error) {
     if (error instanceof AiTransportError) throw new ApiError(error.code, 400);
     throw error;
   }
+}
+
+export function readStudentPermission(actor:AiActor,student:string,provider:string) {
+  return withAiActor(actor,async(client,ws)=>{
+    const row=await client.query("select version,provider_version,settings from public.ai_student_permissions where workspace_id=$1 and student_id=$2 and provider_id=$3",[ws,student,provider]);
+    return {permission:row.rows[0]??null};
+  },{capability:"ai.policies.manage"});
 }

@@ -144,6 +144,29 @@ try {
   pass("workspace isolation, contact archive/restore, change of actor capability and revoked replay");
   await assert.rejects(worker.query("select * from public.student_assessment_versions"),/permission denied/);
   await assert.rejects(worker.query("select public.academic_privacy_records($1,$2)",[uuid(),uuid()]),/worker_lease_lost/);
+  const processor=uuid(), approval=uuid(), aiRun=uuid();
+  const permit=(purpose="student.summary",fallback=false,db=app)=>scalar(db,"select public.ai_student_permit($1,$2,$3,$4)",[student,processor,purpose,fallback]);
+  assert.equal(await scalar(app,"select public.ai_actor_role($1)",[ws]),null);
+  for(const user of [actor,outsider]){
+    await admin.query("update app_auth.accounts set must_change_password=false where id=$1",[user]);
+    await admin.query("update public.workspace_memberships set must_change_password=false where user_id=$1",[user]);
+  }
+  await app.query("insert into public.ai_providers(workspace_id,id,settings) values($1,$2,$3)",[ws,processor,{dataClass:"STUDENT",enabled:true}]);
+  assert.equal(await permit(),null);
+  await app.query("insert into public.ai_student_permissions(id,workspace_id,student_id,provider_id,provider_version,version,settings) values($1,$2,$3,$4,1,1,$5)",
+    [approval,ws,student,processor,{fields:"education-v1",basis:"SERVICE",routes:["student.summary"],enabled:true,through:"2099-01-01",region:"TEST",
+      approval:"SYNTHETIC-RESTRICTED",deletion:"TEST-DELETE",safeguards:"TEST-SAFE",fallback:false,retentionDays:0}]);
+  assert.equal(await permit(),approval+".1");
+  assert.equal(await permit("visa.review"),null);
+  assert.equal(await permit("student.summary",true),null);
+  await as(outsider,peer,otherWs);
+  assert.equal(await permit("student.summary",false,peer),null);
+  await app.query("update public.ai_providers set version=2 where id=$1",[processor]);
+  assert.equal(await permit(),null);
+  await app.query(`insert into public.ai_platform_runs(id,workspace_id,actor_id,request_key,request_fingerprint,route_key,module,route_version,prompt_version,state,source_contact_id,source_revision,output_envelope)
+     values($1,$2,$3,$4,'test','student.summary','STUDENTS',1,0,'SUCCEEDED',$5,'SYNTHETIC-TICKET','SYNTHETIC-CIPHER')`,[aiRun,ws,actor,uuid(),contact]);
+  await assert.rejects(worker.query("select * from public.ai_student_permissions"),/permission denied/);
+  pass("student AI deny by default, explicit purpose, provider version, fallback and tenant checks");
   const privacy=payload=>scalar(app,"select public.privacy_request_command($1,$2)",[payload,uuid()]);
   const exp=await privacy({operation:"create",type:"EXPORT",contactId:contact,changes:{},note:"Fictional academic export approval"});
   const parity=await scalar(admin,`select public.privacy_review_token(r)=encode(extensions.digest(((to_jsonb(r)-array['created_at','updated_at','due_at','fulfilled_at'])||jsonb_build_object(
@@ -155,15 +178,26 @@ try {
     await privacy({operation:"manage",id:exp.id,status,identityStatus:status==="IDENTITY_REVIEW"?"PENDING":"VERIFIED",
       reviewToken:await scalar(app,"select r->>'reviewToken' from jsonb_array_elements(public.list_privacy_requests('all','all','all','all',1,20)->'items') r where r->>'id'=$1",[exp.id]),decision:"Fictional authorization"});
   }
+  const transient=uuid();
+  await admin.query(`insert into public.ai_platform_runs(id,workspace_id,actor_id,request_key,request_fingerprint,route_key,module,route_version,prompt_version,state,source_contact_id,source_revision,output_envelope,expires_at)
+    values($1,$2,$3,$4,'test','student.summary','STUDENTS',1,0,'SUCCEEDED',$5,'SYNTHETIC-TICKET','SYNTHETIC-CIPHER',clock_timestamp()+interval '500 milliseconds')`,
+    [transient,ws,actor,uuid(),contact]);
+  await admin.query("select pg_sleep(0.6)");
+  assert.equal(await scalar(admin,"select output_envelope is not null and expires_at<now() from public.ai_platform_runs where id=$1",[transient]),true);
   execFileSync(process.execPath,["scripts/process-generated-jobs.mjs"],{stdio:"inherit",timeout:25000});
   const job=await one(admin,"select id,status,error_message from public.generated_jobs where privacy_request_id=$1",[exp.id]);
   assert.equal(job.status,"READY",job.error_message??undefined);
+  assert.equal(await scalar(admin,"select source_contact_id is null and source_revision is null and output_envelope is null from public.ai_platform_runs where id=$1",[transient]),true);
+  pass("actual maintenance Worker removed expired student output and evidence while retaining billing metadata");
   const file=await readFile(path.join(process.env.OBJECT_STORAGE_LOCAL_ROOT,"exports",ws,job.id+".xlsx"));
   const exported=JSON.stringify(await readSheet(file));
   assert.equal(await scalar(admin,"select count(*)::int from public.user_notifications where source_id=$1 and kind='EXPORT'",[job.id]),1);
   assert.equal(await scalar(admin,"select status from public.privacy_requests where id=$1",[exp.id]),"FULFILLED");
-  for(const value of ["student_action_reference","student_service_event","student_service_decision","Fictional evidence review","academic_assessment_version","QA-CORRECT","academic_review_context","academic_goal_measure","Fictional observed effort",next+"/1",next+"/3"]) assert.ok(exported.includes(value),value);
+  assert.doesNotMatch(exported,/SYNTHETIC-(RESTRICTED|CIPHER|TICKET)/);
+  for(const value of ["student_processing_scope","student_analysis_history","student_action_reference","student_service_event","student_service_decision","Fictional evidence review","academic_assessment_version","QA-CORRECT","academic_review_context","academic_goal_measure","Fictional observed effort",next+"/1",next+"/3"]) assert.ok(exported.includes(value),value);
   await admin.query("update public.contacts set do_not_contact_reason='PRIVACY_DELETION:fictional' where id=$1",[contact]);
+  assert.equal(await scalar(admin,"select count(*)::int from public.ai_student_permissions where student_id=$1",[student]),0);
+  assert.equal(await scalar(admin,"select source_contact_id is null and source_revision is null and output_envelope is null from public.ai_platform_runs where id=$1",[aiRun]),true);
   for(const table of ["student_service_events","student_service_decisions","student_assessment_versions","student_goal_measures","student_learning_reviews","student_success_checkins","student_success_goals"])
     assert.equal(await scalar(admin,"select count(*)::int from public."+table+" where workspace_id=$1",[ws]),0);
   assert.equal(await scalar(admin,"select count(*)::int from public.student_action_task_refs where student_id=$1",[student]),0);

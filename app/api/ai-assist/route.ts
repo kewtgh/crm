@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ApiError, apiRoute } from "@/lib/api";
 import { aiGenerateSchema, decisionSchema } from "@/lib/ai/contracts";
-import { cancelAiDraft, fetchAiDrafts, generateAiDraft, listAvailableAiRoutes, reviewAiDraft } from "@/lib/ai/gateway";
+import { cancelAiDraft, fetchAiDrafts, latestStudentDraft, generateAiDraft, listAvailableAiRoutes, reviewAiDraft } from "@/lib/ai/gateway";
+import { studentRoutes } from "@/lib/ai/student-contracts";
 import { readAiJson, requireAiApiActor } from "@/lib/ai/http";
 import { getCurrentUser } from "@/lib/auth";
 import { mutationIsTrusted } from "@/lib/request-security";
@@ -17,7 +18,16 @@ const operationSchema = z.discriminatedUnion("operation", [
 async function get(request: Request) {
   const actor = await requireAiApiActor("ai.use");
   const query = new URL(request.url).searchParams;
-  if (query.get("view") === "available") return NextResponse.json({ routes: await listAvailableAiRoutes(actor) });
+  if(query.get("view")==="latest"){
+    const input=z.strictObject({view:z.literal("latest"),route:z.enum(studentRoutes),studentId:z.uuid(),sourceId:z.uuid().optional()}).safeParse(Object.fromEntries(query));
+    if(!input.success)throw new ApiError("AI_INVALID_INPUT",400);
+    return NextResponse.json({draft:await latestStudentDraft(actor,input.data.route,input.data)});
+  }
+  if (query.get("view") === "available") {
+    const student=z.uuid().optional().safeParse(query.get("studentId")??undefined);
+    if(!student.success)throw new ApiError("AI_INVALID_INPUT",400);
+    return NextResponse.json({routes:await listAvailableAiRoutes(actor,student.data)});
+  }
   const key = z.uuid().optional().safeParse(query.get("requestKey") ?? undefined);
   if (!key.success) throw new ApiError("AI_INVALID_INPUT", 400);
   return NextResponse.json({ drafts: await fetchAiDrafts(actor, key.data) });

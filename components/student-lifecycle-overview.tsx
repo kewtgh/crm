@@ -1,4 +1,5 @@
 "use client";
+import {StudentAssist} from "./ai-assist";
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -62,6 +63,7 @@ export function StudentLifecycleOverview({ student }: { student: StudentDetail }
   };
   const date = (day: string) => <time dateTime={day}>{formatDate(day, { dateOnly: true })}</time>;
   return <>
+    <StudentAssist studentId={student.id} routes={["student.summary","student.pathway.plan"]}/>
     <section className="detail-section" aria-label={t("workspace.currentPlacement")}>
       <SectionHeader title={t("workspace.currentPlacement")} icon={<UiIcon name="student"/>}
         action={<Link className="text-button" href={academicHref}>{t("ux.record.academic")}</Link>}/>

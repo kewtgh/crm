@@ -61,3 +61,19 @@
   .ai-config-fields.form-grid.two-column { grid-template-columns: minmax(0, 1fr); }
   .ai-work-center, .ai-config-section, .ai-provider-row { padding: .75rem; }
 }
+
+.student-ai-tools, .student-ai-next, .student-ai-fact {
+  min-width: 0;
+  max-width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .45rem;
+  overflow-wrap: anywhere;
+}
+.student-ai-tools { grid-column: 1 / -1; }
+.student-ai-tools summary { cursor: pointer; padding-block: .4rem; }
+.student-ai-fact { border-inline-start: 3px solid var(--line); padding-inline-start: .7rem; }
+.student-ai-fact a { color: var(--brand-deep); text-decoration: underline; text-underline-offset: .18em; width: fit-content; }
+.student-ai-fact span { font-variant-numeric: tabular-nums; }
+.student-ai-next { padding-top: .6rem; border-top: 1px solid var(--line); }
+.student-ai-next select { max-width: 100%; }

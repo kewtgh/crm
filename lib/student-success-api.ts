@@ -1,4 +1,6 @@
 import {getDomainReportFilter} from "./domain-report-filter";
+import {submitStudentSuggestion} from "./ai/student-submit";
+import {requireAiApiActor} from "./ai/http";
 import {NextResponse} from "next/server";
 import {z} from "zod";
 import {ApiError,apiRoute,requireApiCapability} from "./api";
@@ -15,7 +17,7 @@ function fail(error:unknown):never{if(error instanceof DatabaseRequestError){con
 async function get(request:Request,context?:Context){await requireApiCapability("education.view");const params=new URL(request.url).searchParams,id=(await context?.params)?.id??params.get("id");try{
  if(id){if(!z.uuid().safeParse(id).success)throw new ApiError("SUCCESS_INPUT_INVALID",400);const page=z.coerce.number().int().min(1).max(100000).safeParse(params.get("page")??1);if(!page.success)throw new ApiError("SUCCESS_INPUT_INVALID",400);const item=await getSuccessCase(id);if(!item)throw new ApiError("SUCCESS_NOT_FOUND",404);
   const focusItem=params.get("item")??undefined;if(focusItem!==undefined&&!z.uuid().safeParse(focusItem).success)throw new ApiError("SUCCESS_INPUT_INVALID",400);
-  const resource=params.get("resource");if(resource==="outcomes"){const show=params.get("showVoided")??"false";if(!["false","true"].includes(show))throw new ApiError("SUCCESS_INPUT_INVALID",400);return NextResponse.json({items:await listSuccessOutcomes(id,page.data,show==="true",undefined,getDomainReportFilter(Object.fromEntries(params),"/student-success"))});}if(resource&&Object.hasOwn(successOperationResources,resource))return NextResponse.json({items:await listSuccessOperations(id,resource as keyof typeof successOperationResources,page.data,undefined,focusItem)});
+  const resource=params.get("resource");if(resource==="outcomes"){const show=params.get("showVoided")??"false";if(!["false","true"].includes(show))throw new ApiError("SUCCESS_INPUT_INVALID",400);if(focusItem){const match=await getSuccessOutcome(id,focusItem);return NextResponse.json({items:match&&(show==="true"||match.record_status==="RECORDED")?[match]:[]});}return NextResponse.json({items:await listSuccessOutcomes(id,page.data,show==="true",undefined,getDomainReportFilter(Object.fromEntries(params),"/student-success"))});}if(resource&&Object.hasOwn(successOperationResources,resource))return NextResponse.json({items:await listSuccessOperations(id,resource as keyof typeof successOperationResources,page.data,undefined,focusItem)});
   if(resource==="goals")return NextResponse.json({items:await listSuccessGoals(id,page.data,undefined,focusItem)});if(resource==="history")return NextResponse.json({items:await listSuccessHistory(id,page.data)});if(resource==="tasks"){const intervention=params.get("interventionId"),task=params.get("taskId");if(task&&!z.uuid().safeParse(task).success)throw new ApiError("SUCCESS_INPUT_INVALID",400);if(intervention&&!z.uuid().safeParse(intervention).success)throw new ApiError("SUCCESS_INPUT_INVALID",400);return NextResponse.json({items:await listSuccessTasks(id,page.data,undefined,intervention??undefined,task??undefined)});}
   if(resource==="taskOptions"){const query=z.string().max(80).safeParse(params.get("q")??"");if(!query.success||!item.can_edit)throw new ApiError("SUCCESS_UPDATE_FORBIDDEN",403);return NextResponse.json({items:await listSuccessTaskOptions(item.student_id,query.data)});}return NextResponse.json({item});
  }
@@ -24,6 +26,10 @@ async function get(request:Request,context?:Context){await requireApiCapability(
  }catch(error){return fail(error);}}
 async function save(request:Request,context?:Context){if(!mutationIsTrusted(request))throw new ApiError("UNTRUSTED_ORIGIN",403);await requireApiCapability("education.manage");const body=await request.json().catch(()=>({}));
  if(!body||typeof body!=="object"||Array.isArray(body)||body.operation!==undefined&&!["goal","taskLink","checkin","risk","intervention","outcome","voidOutcome"].includes(body.operation))throw new ApiError("SUCCESS_INPUT_INVALID",400);
+ if(body.aiDraftKey!==undefined){
+   if(request.method!=="POST"||(await context?.params)?.id)throw new ApiError("SUCCESS_INPUT_INVALID",400);
+   return NextResponse.json(await submitStudentSuggestion(await requireAiApiActor("ai.use"),body,"case"));
+ }
  if(body.operation==="outcome"||body.operation==="voidOutcome"){
   const schema=body.operation==="outcome"?successOutcomeSaveSchema:successOutcomeVoidSchema,parsed=schema.safeParse(body.input);if(!parsed.success)throw new ApiError("SUCCESS_INPUT_INVALID",400);
   const parent="data" in parsed.data?parsed.data.data.case_id:parsed.data.caseId;if(context&&(await context.params)?.id!==parent)throw new ApiError("SUCCESS_INPUT_INVALID",400);if(request.method==="PATCH"&&parsed.data.expectedRevision===null)throw new ApiError("SUCCESS_INPUT_INVALID",400);

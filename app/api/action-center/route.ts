@@ -1,3 +1,5 @@
+import {submitStudentSuggestion} from "@/lib/ai/student-submit";
+import {requireAiApiActor} from "@/lib/ai/http";
 import {NextResponse} from "next/server";
 import {z} from "zod";
 import {ApiError,apiRoute,requireApiUser,requireApiCapability} from "@/lib/api";
@@ -25,7 +27,9 @@ async function post(request:Request){
   if(!mutationIsTrusted(request))throw new ApiError("UNTRUSTED_ORIGIN",403);
   await requireApiCapability("education.manage");
   await requireApiCapability("tasks.manage");
-  const body=actionTask.safeParse(await request.json().catch(()=>null));
+  const raw=await request.json().catch(()=>null);
+  if(raw?.aiDraftKey!==undefined)return NextResponse.json(await submitStudentSuggestion(await requireAiApiActor("ai.use"),raw,"action"));
+  const body=actionTask.safeParse(raw);
   if(!body.success)throw new ApiError("SUCCESS_INPUT_INVALID",400);
   const {subject,origin,source,expectedRevision,cycle,task,requestKey}=body.data;
   try{

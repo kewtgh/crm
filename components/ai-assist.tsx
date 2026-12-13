@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import type { StudentAnalysis,StudentRoute,StudentScope } from "@/lib/ai/student-contracts";
+import {StudentAnalysisView,StudentAnalysisEdit} from "./student-ai-review";
 import { Sparkles } from "lucide-react";
 import { ApiClientError, apiFetch } from "@/lib/api-client";
 import { isDefinitiveMutationFailure } from "@/lib/mutation-outcome";
@@ -37,6 +39,7 @@ function DraftPreview({ draft, onUse }: { draft: AiDraft; onUse?: Action }) {
   const { t } = useI18n();
   const output = draft.output;
   if (!output) return null;
+  if(draft.student)return <StudentAnalysisView draft={draft} context={draft.student} output={output as StudentAnalysis}/>;
   switch (draft.route) {
     case "text.translate":
     case "text.rewrite": return <><p className="ai-preformatted">{draft.output!.text}</p>{notes(draft.output!.limitations, t("aiPlatform.limitations"))}</>;
@@ -58,6 +61,7 @@ function DraftPreview({ draft, onUse }: { draft: AiDraft; onUse?: Action }) {
 function DraftEdit({ draft, onChange, disabled }: { draft: AiDraft; onChange: (draft: AiDraft) => void; disabled: boolean }) {
   const { t } = useI18n();
   if (!draft.output) return null;
+  if(draft.student)return <StudentAnalysisEdit draft={draft} context={draft.student} output={draft.output as StudentAnalysis} onChange={onChange} disabled={disabled}/>;
   const input = (label: string, value: string, change: (next: string) => void, maxLength = 160, type = "text") =>
     <label className="field"><span>{t(label)}</span><input type={type} value={value} maxLength={maxLength} onChange={(event) => change(event.target.value)}/></label>;
   const textarea = (label: string, value: string, change: (next: string) => void, maxLength = 4000) =>
@@ -140,8 +144,8 @@ function AiReview({ draft, onUpdate, onUse, disabled }: { draft: AiDraft; onUpda
   </div>;
 }
 
-export function AiAssist({ route, contactId, available, onUse, disabled, initialDraft }: {
-  route: AiRouteKey; contactId?: string; available?: boolean; onUse?: Action; disabled?: boolean; initialDraft?: AiDraft | null;
+export function AiAssist({ route, contactId, available, onUse, disabled, initialDraft, student }: {
+  route: AiRouteKey; student?:StudentScope; contactId?: string; available?: boolean; onUse?: Action; disabled?: boolean; initialDraft?: AiDraft | null;
 }) {
   const { t, locale } = useI18n();
   const canUse = useCapability("ai.use");
@@ -166,13 +170,25 @@ export function AiAssist({ route, contactId, available, onUse, disabled, initial
   }, [available, canUse, route]);
   if (!canUse || (!(available ?? enabled) && !draft)) return null;
 
+  async function reopen(){
+    if(!student||lock.current||uncertain)return;
+    lock.current=true;setBusy(true);setError("");setNotice("");
+    try{
+      const params=new URLSearchParams({view:"latest",route,...student});
+      const result=await apiFetch<{draft:AiDraft|null}>(endpoint+"?"+params);
+      if(result.draft)setDraft(result.draft);
+      else setNotice(t("studentAi.noRecent"));
+    }catch{setError(t("aiPlatform.loadFailed"));}
+    finally{lock.current=false;setBusy(false);}
+  }
+
   async function generate() {
     if (lock.current || uncertain || draft?.costUnknown) return;
     lock.current = true;
     const requestKey = crypto.randomUUID();
     setActiveKey(requestKey); setBusy(true); setError(""); setNotice(""); setDraft(null);
     try {
-      const result = await request("POST", { route, locale: language, requestKey, ...(contactId ? { contactId } : { text, sanitized }) });
+      const result = await request("POST", { route, locale: language, requestKey, ...(student??(contactId ? { contactId } : { text, sanitized })) });
       setDraft((current) => current?.requestKey === requestKey && current.state === "CANCELLED" ? current : result.draft);
       setUncertain(pendingDraft(result.draft));
     } catch (problem) {
@@ -194,11 +210,11 @@ export function AiAssist({ route, contactId, available, onUse, disabled, initial
     finally { setChecking(false); }
   }
 
-  const canGenerate = (available ?? enabled) && (contactId || text.trim() && sanitized);
+  const canGenerate = (available ?? enabled) && (student || contactId || text.trim() && sanitized);
   return <details className="ai-assist" data-ai-route={route}>
     <summary><Sparkles size={17} aria-hidden="true"/><span>{t(`aiPlatform.${route}`)}</span></summary>
     <div className="ai-assist-content">
-      {contactId ? <p className="field-help">{t("aiPlatform.contactScope")}</p> : <>
+      {student?<><p>{t("studentAi."+route)}</p><p className="field-help">{t("studentAi.notice")}</p></>:contactId ? <p className="field-help">{t("aiPlatform.contactScope")}</p> : <>
         <label className="field"><span>{t("aiPlatform.input")}</span><textarea rows={3} maxLength={3000} value={text}
           disabled={busy || uncertain || disabled} onChange={(event) => { setText(event.target.value); setSanitized(false); }}/><small>{t("aiPlatform.privateText")}</small></label>
         <label className="check-row"><input type="checkbox" checked={sanitized} disabled={busy || uncertain || disabled} onChange={(event) => setSanitized(event.target.checked)}/><span>{t("aiPlatform.confirmSanitized")}</span></label>
@@ -206,6 +222,7 @@ export function AiAssist({ route, contactId, available, onUse, disabled, initial
       {(route === "text.translate" || route === "text.rewrite") && <label className="field ai-output-language"><span>{t("aiPlatform.outputLanguage")}</span><select value={language} disabled={busy || uncertain || disabled} onChange={(event) => setLanguage(event.target.value)}><option value="en">English</option><option value="zh">简体中文</option></select></label>}
       <div className="ai-platform-actions">
         <button className={draft ? "secondary-button" : "primary-button"} type="button" disabled={!canGenerate || busy || uncertain || disabled || draft?.costUnknown || pendingDraft(draft)} onClick={() => void generate()}>{t(draft ? "aiPlatform.regenerate" : "aiPlatform.generate")}</button>
+        {student&&!draft&&!busy&&!uncertain&&<button className="secondary-button" type="button" onClick={()=>void reopen()}>{t("studentAi.recent")}</button>}
         {activeKey && (busy || uncertain || pendingDraft(draft)) && <button className="secondary-button" type="button" disabled={checking} onClick={() => void status(true)}>{t("aiPlatform.cancel")}</button>}
         {uncertain && <button className="secondary-button" type="button" disabled={checking} onClick={() => void status(false)}>{t("aiPlatform.checkResult")}</button>}
       </div>
@@ -249,4 +266,27 @@ export function AiWorkCenter({ available, initialDrafts }: { available: AiRouteK
     {draft && <AiReview key={draft.requestKey} draft={draft} onUpdate={(current) => setDrafts((items) => items.map((item) => item.requestKey === current.requestKey ? current : item))}/>}
     </section>
   </div>;
+}
+
+export function StudentAssist({studentId,sourceId,routes,lazy=false}:{studentId:string;sourceId?:string;routes:StudentRoute[];lazy?:boolean}){
+  const {t}=useI18n();
+  const allowed=useCapability("ai.use");
+  const [visible,show]=useState(!lazy);
+  const [state,update]=useState<{studentId:string;available:AiRouteKey[];error?:boolean}>();
+  useEffect(()=>{
+    if(!allowed||!visible)return;
+    const controller=new AbortController();
+    void apiFetch<{routes:AiRouteKey[]}>("/api/ai-assist?view=available&studentId="+studentId,{signal:controller.signal})
+      .then(value=>{if(!controller.signal.aborted)update({studentId,available:value.routes});})
+      .catch(()=>{if(!controller.signal.aborted)update({studentId,available:[],error:true});});
+    return ()=>controller.abort();
+  },[allowed,visible,studentId]);
+  if(!allowed)return null;
+  const enabled=routes.filter(key=>state?.studentId===studentId&&state.available.includes(key));
+  const content=enabled.length?enabled.map(route=><AiAssist key={[studentId,sourceId,route].join(":")} route={route}
+    student={{studentId,...(sourceId?{sourceId}:{})}} available/>):
+    <p className="field-help">{t(!state||state.studentId!==studentId?"common.loading":state.error?"aiPlatform.loadFailed":"studentAi.off")}</p>;
+  return lazy?<details className="student-ai-tools" onToggle={e=>{if(e.currentTarget.open)show(true);}}>
+    <summary>{t("aiPlatform.assist")}</summary>{visible&&content}</details>:
+    <div className="student-ai-tools">{content}</div>;
 }

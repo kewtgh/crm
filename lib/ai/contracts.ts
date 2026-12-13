@@ -1,14 +1,15 @@
 import { z } from "zod";
+import { permissionChange, studentCatalog, studentRequests, studentRoutes, type StudentContext } from "./student-contracts";
 import type { Capability } from "../capabilities";
 import { calendarReminders } from "../calendar-workspace";
 import { recommendedPromptEdition } from "./defaults";
 
 export const aiRouteKeys = [
-  "text.translate", "text.rewrite", "contact.summary", "communication.draft", "task.extract", "calendar.extract",
+  "text.translate", "text.rewrite", "contact.summary", "communication.draft", "task.extract", "calendar.extract", ...studentRoutes,
 ] as const;
 export const aiRouteKeySchema = z.enum(aiRouteKeys);
 export type AiRouteKey = z.infer<typeof aiRouteKeySchema>;
-export const dataClasses = ["PUBLIC", "INTERNAL"] as const;
+export const dataClasses = ["PUBLIC", "INTERNAL", "STUDENT"] as const;
 export const providerKinds = ["OPENAI", "ANTHROPIC", "GEMINI", "COMPATIBLE"] as const;
 export const decisionSchema = z.enum(["ACCEPTED", "EDITED", "REJECTED"]);
 export type AiDecision = z.infer<typeof decisionSchema>;
@@ -21,6 +22,7 @@ const resultText = z.strictObject({ text: draftText, limitations: notes });
 const date = z.iso.date().nullable();
 
 export const aiCatalog = {
+  ...studentCatalog,
   "text.translate": {
     module: "TEXT", capability: null,
     instruction: "Translate into the requested language. Preserve meaning, formatting where possible, and anonymized placeholders.",
@@ -60,6 +62,7 @@ export type AiOutputs = { [K in AiRouteKey]: z.infer<(typeof aiCatalog)[K]["outp
 const generationFields = { requestKey: z.uuid(), locale: z.enum(["en", "zh"]) };
 const textFields = { ...generationFields, text: z.string().trim().min(1).max(3000), sanitized: z.literal(true) };
 export const aiGenerateSchema = z.discriminatedUnion("route", [
+  ...studentRequests,
   z.strictObject({ route: z.literal("text.translate"), ...textFields }),
   z.strictObject({ route: z.literal("text.rewrite"), ...textFields }),
   z.strictObject({ route: z.literal("contact.summary"), ...generationFields, contactId: z.uuid() }),
@@ -110,6 +113,7 @@ export type PolicySettings = z.infer<typeof policySettings>;
 
 const version = z.number().int().min(0);
 export const aiAdminCommand = z.discriminatedUnion("kind", [
+  permissionChange,
   z.strictObject({ kind: z.literal("policy"), version, settings: policySettings }),
   z.strictObject({ kind: z.literal("provider"), id: z.uuid(), version, settings: providerSettings,
     apiKey: z.string().min(1).max(500).regex(/^[\x21-\x7e]+$/).optional() }),
@@ -145,5 +149,6 @@ export type AiAdminOverview = {
 export type AiRunState = "PENDING" | "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELLED";
 export type AiDraft = { [K in AiRouteKey]: {
   requestKey: string; route: K; state: AiRunState; decision: AiDecision | null; failure: string | null;
+  student?: StudentContext;
   output: AiOutputs[K] | null; contactId: string | null; expiresAt: string; createdAt: string; costUnknown: boolean;
 } }[AiRouteKey];

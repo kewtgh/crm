@@ -1,62 +1,26 @@
 "use client";
+import {StudentAssist} from "./ai-assist";
 
 import Link from "next/link";
 import {useRouter,useSearchParams} from "next/navigation";
-import {useCallback,useEffect,useMemo,useState,type FormEvent} from "react";
+import {useCallback,useEffect,useMemo,useState} from "react";
 import {ArrowLeft,ArrowRight,Check,Plus,RefreshCw} from "lucide-react";
 import {useScopeQuery} from "@/hooks/use-scope-query";
 import {useTaskCompletion} from "@/hooks/use-task-completion";
-import {useReceiptMutation} from "@/hooks/use-receipt-mutation";
+import {NewTask} from "./student-action-task-editor";
 import {actionPage,origins,periods,scopes,needs,studentActionHref,type StudentAction,type ActionTask} from "@/lib/student-actions";
-import {useAppUser,useCapability} from "./app-user-context";
+import {useCapability} from "./app-user-context";
 import {useI18n} from "./i18n-provider";
 import {useUserPreferences} from "./user-preferences-context";
 import {PageHeader} from "./workspace-heading";
 import {EnrollmentRelation} from "./enrollment-relation";
 import {SearchableMultiSelect} from "./searchable-multi-select";
-import {DateInput} from "./structured-inputs";
-import {AccessibleDrawer,InlineMessage,Pagination,StatusBadge} from "./ui";
+import {InlineMessage,Pagination,StatusBadge} from "./ui";
 
 const recordFilters=[["student","STUDENT"],["owner","USER"],["school","ORGANIZATION"],["product","PRODUCT"],["cohort","COHORT"]] as const;
 const statusPrefix={APPLICATION:"applications.status.",MILESTONE:"milestones.status.",VISA:"tracking.status.",MATRICULATION:"tracking.status.",
   TRANSFER:"tracking.status.",REVIEW:"academic.state.",ASSESSMENT:"academic.state.",CASE:"success.status.",GOAL:"success.goalStatus.",RISK:"successOps.riskStatus.",
   INTERVENTION:"successOps.interventionStatus.",HANDOVER:"success.status.",PROGRESSION:"actions.",TASK:"actions."};
-
-function NewTask({row,close,saved}:{row:StudentAction;close:()=>void;saved:()=>void}){
-  const {t}=useI18n(),user=useAppUser(),{localDateTimeToIso}=useUserPreferences();
-  const service=row.origin==="GOAL"||row.origin==="INTERVENTION";
-  const mutation=useReceiptMutation(service?"/api/student-service":"/api/action-center","success.saveFailed");
-  const [owner,setOwner]=useState(user.id),[invalid,setInvalid]=useState(false);
-  const locked=mutation.pending||mutation.uncertain;
-  const submit=async(event:FormEvent<HTMLFormElement>)=>{
-    event.preventDefault();
-    if(mutation.uncertain){if(await mutation.send({}))saved();return;}
-    const data=new FormData(event.currentTarget);
-    let dueAt:string;
-    try{dueAt=localDateTimeToIso(String(data.get("dueAt")??""));}catch{setInvalid(true);return;}
-    const task={ownerId:owner,title:String(data.get("title")??"").trim(),dueAt};
-    if(!task.dueAt||!task.title||!owner){setInvalid(true);return;}
-    setInvalid(false);
-    const link=row.origin==="GOAL"?{goalId:row.source_id,goalRevision:row.revision}:{interventionId:row.source_id,interventionRevision:row.revision};
-    const payload=service?{caseId:row.case_id,expectedRevision:row.case_revision,command:{kind:"TASK",...link,task}}:
-      {subject:row.student_id,source:row.source_id,cycle:row.cycle,origin:row.origin,expectedRevision:row.revision,task};
-    if(await mutation.send(payload))saved();
-  };
-  return <AccessibleDrawer title={t("actions.create")} description={t("actions.kind."+row.work_kind)} guardChanges pending={locked} onClose={close}>
-    <form onSubmit={submit} className="student-action-editor">
-      <fieldset disabled={locked}>
-        <label className="field"><span>{t("actions.label")}</span><input name="title" required maxLength={160} defaultValue={t("actions.kind."+row.work_kind)}/></label>
-        <EnrollmentRelation type="USER" required label={t("actions.owner")} value={owner} initialLabel={owner===user.id?user.displayName:undefined} onChange={setOwner}/>
-        <label className="field"><span>{t("actions.due")}</span><DateInput type="datetime-local" name="dueAt" required/></label>
-      </fieldset>
-      {(mutation.error||invalid)&&<InlineMessage type="error">{mutation.error||t("error.invalidLocalTime")}</InlineMessage>}
-      <div className="drawer-actions">
-        <button type="button" className="secondary-button" disabled={locked} onClick={close}>{t("common.cancel")}</button>
-        <button className="primary-button" type="submit" disabled={mutation.pending}>{t(mutation.uncertain?"business.retrySame":"common.save")}</button>
-      </div>
-    </form>
-  </AccessibleDrawer>;
-}
 
 type Change=(patch:Record<string,string>)=>void;
 function ActionFilters({query,change,disabled}:{query:URLSearchParams;change:Change;disabled:boolean}){
@@ -140,6 +104,9 @@ function ActionRow({row,locked,create,complete,query,change}:{
         {row.origin==="TASK"&&row.case_id&&<Link className="text-button" onClick={remember} href={"/student-success?focus="+row.case_id+"&taskId="+row.source_id}>{t("academic.support")}</Link>}
       </div>
     </div>
+    {["TRANSFER","VISA","APPLICATION","CASE","GOAL","INTERVENTION","ASSESSMENT","REVIEW"].includes(row.origin)&&
+      <StudentAssist lazy studentId={row.student_id} sourceId={["TRANSFER","VISA","APPLICATION"].includes(row.origin)?row.source_id:row.case_id??undefined}
+        routes={[row.origin==="TRANSFER"?"student.transfer.plan":row.origin==="VISA"?"visa.review":row.origin==="APPLICATION"?"admission.review":"student.progress.review"]}/>}
     {!row.task_count?<small>{t("actions.none")}{/^(VISA_|ENTRY_|TRANSFER_)/.test(row.cycle)&&!["VISA_CHANGED","VISA_REVIEW","VISA_DOCUMENTS","ENTRY_CONFIRM","TRANSFER_ENTRY"].includes(row.cycle)?" · "+t("actions.scheduled"):""}</small>:
       <div className="student-action-tasks">
         {row.tasks.map(task=><div className="student-action-task" key={task.id}>
