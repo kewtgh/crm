@@ -54,6 +54,22 @@ test("patched brace expansion preserves the legacy CommonJS minimatch API", () =
   assert.deepEqual(expand("item{1..3}"), ["item1", "item2", "item3"]);
 });
 
+test("Excel export's glob dependency resolves the same patched expansion in production", () => {
+  const { packages } = require("../package-lock.json");
+  const bridge = packages["node_modules/brace-expansion"];
+  assert.equal(packages["node_modules/minimatch"].version, "11.0.22");
+  assert.equal(bridge.resolved, "file:vendor/brace-expansion-compat");
+  assert.equal(bridge.version, "5.1.6");
+  assert.equal(bridge.dependencies["brace-expansion-secure"], "npm:brace-expansion@5.1.6");
+  assert.ok(!bridge.dev && !packages["node_modules/brace-expansion-secure"].dev);
+  for (const [path, entry] of Object.entries(packages)) {
+    if (path.endsWith("node_modules/brace-expansion-secure")) assert.equal(entry.version, "5.1.6", path);
+  }
+  const globRequire = createRequire(require.resolve("readdir-glob"));
+  const { braceExpand } = globRequire("minimatch");
+  assert.deepEqual(braceExpand("sheet{1..2}.xml"), ["sheet1.xml", "sheet2.xml"]);
+});
+
 test("patched URI serialization rejects authority injection and malformed hosts", () => {
   for (const port of ["@127.0.0.1:8124", "443/attacker", "abc"]) {
     assert.throws(() => uri.serialize({scheme:"https",host:"trusted.example",port,path:"/app"}), /port is malformed/);
@@ -69,31 +85,31 @@ test("dependency policy pins patched advisories without weakening CI", async () 
     readFile(new URL("../vendor/braces-safe/package.json", import.meta.url), "utf8").then(JSON.parse),
     readFile(new URL("../package-lock.json", import.meta.url), "utf8").then(JSON.parse),
   ]);
-  assert.equal(manifest.devDependencies["brace-expansion-secure"], "npm:brace-expansion@5.1.2");
-  assert.equal(manifest.dependencies.next, "16.4.6");
+  assert.equal(manifest.devDependencies["brace-expansion-secure"], "npm:brace-expansion@5.1.6");
+  assert.equal(manifest.dependencies.next, "16.5.3");
   assert.equal(manifest.devDependencies["eslint-config-next"], manifest.dependencies.next);
-  assert.equal(manifest.devDependencies.vite, "8.4.0");
-  assert.equal(manifest.overrides["baseline-browser-mapping"], "2.11.41");
-  assert.equal(manifest.overrides.browserslist, "4.29.6");
+  assert.equal(manifest.devDependencies.vite, "8.4.6");
+  assert.equal(manifest.overrides["baseline-browser-mapping"], "2.11.46");
+  assert.equal(manifest.overrides.browserslist, "4.30.0");
   assert.equal(manifest.overrides["fast-uri"], "4.2.4");
-  assert.equal(manifest.overrides.fflate, "0.8.3");
+  assert.equal(manifest.overrides.fflate, "0.8.4");
   assert.equal(manifest.overrides["image-size"], undefined);
   assert.ok(!Object.keys(lock.packages).some(path => path.endsWith("node_modules/image-size")), "vinext no longer installs image-size");
   assert.equal(manifest.overrides.braces, "file:vendor/braces-safe");
-  assert.equal(manifest.overrides["js-yaml"], "5.5.0");
+  assert.equal(manifest.overrides["js-yaml"], "5.6.1");
   assert.equal(manifest.overrides.nanoid, "6.0.2");
-  assert.equal(manifest.overrides.postcss, "8.5.34");
+  assert.equal(manifest.overrides.postcss, "8.5.35");
   assert.equal(manifest.overrides.sharp, "0.35.6");
-  assert.equal(lock.packages["node_modules/brace-expansion-secure"].version, "5.1.2");
+  assert.equal(lock.packages["node_modules/brace-expansion-secure"].version, "5.1.6");
   for (const [name, versions] of Object.entries({
-    next: ["16.4.6"],
-    vite: ["8.4.0"],
-    postcss: ["8.5.34"],
-    "baseline-browser-mapping": ["2.11.41"],
-    browserslist: ["4.29.6"],
+    next: ["16.5.3"],
+    vite: ["8.4.6"],
+    postcss: ["8.5.35"],
+    "baseline-browser-mapping": ["2.11.46"],
+    browserslist: ["4.30.0"],
     "fast-uri": ["4.2.4"],
-    fflate: ["0.8.3"],
-    "js-yaml": ["5.5.0"],
+    fflate: ["0.8.4"],
+    "js-yaml": ["5.6.1"],
     nanoid: ["6.0.2"],
     sharp: ["0.35.6"],
   })) {
@@ -120,9 +136,11 @@ test("independent CI audit projects pin patched sharp and Miniflare dependencies
     readFile(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"),
   ]);
   assert.equal(manifest.overrides.sharp, "0.35.6");
-  const miniflareOverrides = manifest.overrides["miniflare@5.20261127.1-beta"];
-  for (const [name, version] of Object.entries({undici: "7.30.2", ws: "8.23.1"})) {
-    assert.equal(miniflareOverrides[name], version);
+  const miniflare = lock.packages["node_modules/miniflare"];
+  assert.equal(miniflare.version, "5.20261217.1");
+  const miniflareOverrides = manifest.overrides[`miniflare@${miniflare.version}`];
+  for (const [name, version] of Object.entries({undici: "8.14.1", ws: "8.23.4"})) {
+    assert.equal(name === "undici" ? manifest.overrides.undici : miniflareOverrides[name], version);
     const entries = Object.entries(lock.packages).filter(([key]) => key.endsWith(`/node_modules/${name}`) || key === `node_modules/${name}`);
     assert.ok(entries.length, `Miniflare's installed ${name} must be represented in the worker lockfile`);
     for (const [key, entry] of entries) assert.equal(entry.version, version, `${key} must resolve to the patched ${name} release`);

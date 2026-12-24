@@ -1,6 +1,6 @@
 # Use the dedicated builder's bundled frontend. All instructions work with BuildKit v0.34.1.
 
-ARG NODE_IMAGE=node:26.13.1-trixie-slim
+ARG NODE_IMAGE=node:26.15.1-trixie-slim
 ARG POSTGRES_IMAGE=postgres:18.7-trixie
 
 FROM ${NODE_IMAGE} AS node-toolchain

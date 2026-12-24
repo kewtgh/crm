@@ -1417,7 +1417,7 @@ test("BuildKit builder proxy options are exact, allowlisted, and marker-safe", (
   assert.equal(assertAllowedDockerArguments(direct), true);
   assert.deepEqual(direct.slice(8), [
     "--driver-opt", "network=host",
-    "--driver-opt", "image=moby/buildkit:v0.35.1",
+    "--driver-opt", "image=moby/buildkit:v0.35.2",
   ]);
   assert.equal(LUMINA_BUILDKIT_NETWORK_MODE, "host");
 
@@ -1425,7 +1425,7 @@ test("BuildKit builder proxy options are exact, allowlisted, and marker-safe", (
   assert.equal(assertAllowedDockerArguments(proxied), true);
   assert.deepEqual(proxied.slice(8), [
     "--driver-opt", "network=host",
-    "--driver-opt", "image=moby/buildkit:v0.35.1",
+    "--driver-opt", "image=moby/buildkit:v0.35.2",
     ...DOCKER_BUILD_PROXY_KEYS.flatMap((key) => [
       "--driver-opt", `env.${key}=${proxy}`,
     ]),

@@ -47,13 +47,17 @@ async function runScenario({ browser, base, output }, name, intercept, timing, r
     assert.ok(elapsedMs >= timing.minimumMs, `${name} switched too early (${elapsedMs}ms)`);
     assert.ok(elapsedMs <= timing.maximumMs, `${name} switched too late (${elapsedMs}ms)`);
     assert.ok(await page.evaluate(() => Boolean(customElements.get("altcha-widget"))), `${name} did not register the bundled ALTCHA widget`);
+    const attribution = page.locator("altcha-widget .altcha-footer a");
+    await attribution.waitFor({ state: "visible", timeout: 5_000 });
+    const attributionSize = await attribution.evaluate(link => parseFloat(getComputedStyle(link).fontSize));
+    assert.ok(attributionSize >= 12, `${name} ALTCHA attribution is only ${attributionSize}px`);
     assert.ok(sameOriginCaptchaRequests.length > 0, `${name} did not request a local challenge`);
     assert.ok(
       sameOriginCaptchaRequests.every((url) => url.startsWith(base)),
       `${name} emitted a cross-origin CAPTCHA API request`,
     );
     await page.screenshot({ path: path.join(output, `${name}.png`), fullPage: true });
-    return { name, url: "/login", viewport, elapsedMs, notice, reason, sameOriginCaptchaRequests };
+    return { name, url: "/login", viewport, elapsedMs, notice, reason, attributionSize, sameOriginCaptchaRequests };
   } finally {
     await context.close();
   }

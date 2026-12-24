@@ -1,6 +1,10 @@
 # ewaya CRM
 
-Current release candidate: **v3.59.1**
+Current release candidate: **v3.59.2**
+
+## v3.59.2 — Dependency refresh
+
+Node 26.15.1 LTS and npm 12.2.3 run the [updated application and tooling](docs/DEPENDENCIES_V3592.md). Production approval remains pending.
 
 ## v3.59.1 — V4.0 release preparation
 
@@ -704,12 +708,12 @@ monthly restore verification creates and destroys only a uniquely named temporar
 
 Requirements:
 
-- Node.js 26 LTS (`26.13.1` is pinned in `.nvmrc`);
-- npm 12.x (`12.2.1` is pinned in `package.json`);
+- Node.js 26 LTS (`26.15.1` is pinned in `.nvmrc`);
+- npm 12.x (`12.2.3` is pinned in `package.json`);
 - Docker Desktop.
 
 ```bash
-npm install
+npm ci
 npm run env:configure-local
 npm run dev
 ```

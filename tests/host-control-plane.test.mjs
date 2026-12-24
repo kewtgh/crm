@@ -42,7 +42,7 @@ test("host diagnostics identify every blocking boundary without relaxing healthy
 
 test("builder ownership rejects foreign endpoints, unknown owners, changed config/network/proxy and extra nodes",()=>{
  const original=builder();assert.ok(validateOwnedBuilder(original));
- for(const patch of [{marker:null},{marker:{...original.marker,owner:"other/project"}},{fingerprint:"0".repeat(64)},{endpoint:"unix:///run/user/2002/docker.sock"},{inspect:original.inspect.replace('network="host"','network="bridge"')},{inspect:original.inspect.replace('image="moby/buildkit:v0.35.1"','image="moby/buildkit:v0.33.1"')},{proxy:"http://proxy.example.test:8080"},{inspect:original.inspect+`Endpoint: ${endpoint}\n`}])assert.throws(()=>validateOwnedBuilder({...original,...patch}));
+ for(const patch of [{marker:null},{marker:{...original.marker,owner:"other/project"}},{fingerprint:"0".repeat(64)},{endpoint:"unix:///run/user/2002/docker.sock"},{inspect:original.inspect.replace('network="host"','network="bridge"')},{inspect:original.inspect.replace('image="moby/buildkit:v0.35.2"','image="moby/buildkit:v0.33.1"')},{proxy:"http://proxy.example.test:8080"},{inspect:original.inspect+`Endpoint: ${endpoint}\n`}])assert.throws(()=>validateOwnedBuilder({...original,...patch}));
 });
 
 function collectorDouble(){

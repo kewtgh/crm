@@ -81,8 +81,8 @@ npm run test:deployment
 npm run lint
 ```
 
-`npm run test:deployment` exercises Wrangler 4.102.0 with a completely fictitious generated JSON
-and `--dry-run`; it does not invoke the production controller or upload anything.
+`npm run test:deployment` checks the installed Wrangler against the exact version pinned in
+`package.json` and runs `--dry-run` with a synthetic configuration. It makes no upload.
 
 On Ubuntu, after pulling and reviewing the intended commit, operators may validate the real
 server-only configuration without upload:

@@ -1,4 +1,10 @@
-# Implementation status — v3.59.1 release candidate
+# Implementation status — v3.59.2 release candidate
+
+## v3.59.2 — Dependency refresh
+
+The [dependency record](DEPENDENCIES_V3592.md) covers application, email Worker, planning tools and CI.
+Node 26.15.1 LTS is the build pin. Existing supported hosts and builders retain their compatibility ranges.
+No schema change or production rollout is included.
 
 ## v3.59.1 — V4.0 release preparation
 

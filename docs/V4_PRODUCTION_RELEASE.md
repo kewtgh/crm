@@ -1,6 +1,6 @@
 # V4.0 生产发布操作手册
 
-**决策为 NO-GO。** 本地准备版本为 v3.59.1，当前没有经批准的生产目标 SHA。管理员尚未提供实际接受版本和迁移账本。本页仅供演练和审批使用。以下生产命令均未执行。先看[候选证据及阻断清单](V4_RELEASE_CANDIDATE.md)，再按[现行 Bash 合同](PRODUCTION_BASH_RELEASE.md)与[备份恢复规程](BACKUP_RESTORE.md)执行。
+**决策为 NO-GO。** 本地准备版本为 [v3.59.2](DEPENDENCIES_V3592.md)，当前没有经批准的生产目标 SHA。管理员尚未提供实际接受版本和迁移账本。本页仅供演练和审批使用。以下生产命令均未执行。先看[候选证据及阻断清单](V4_RELEASE_CANDIDATE.md)，再按[现行 Bash 合同](PRODUCTION_BASH_RELEASE.md)与[备份恢复规程](BACKUP_RESTORE.md)执行。
 
 ## 1. 变更单与基线
 
