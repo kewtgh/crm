@@ -778,13 +778,14 @@ npm run test:deploy
 npm run build
 ```
 
-The repository pins Playwright Core 1.64.0 and `ms-playwright/chromium-1248` for browser QA.
+The repository pins Playwright Core 1.66.1 and `ms-playwright/chromium-1260` for browser QA.
+Both builds report version `161.0.8219.4`. On Windows, run `npx playwright-core install chromium` after `npm ci` to provision the pinned runtime.
 The resolver honors `PLAYWRIGHT_BROWSERS_PATH` and accepts the full Chromium or Headless Shell
-build of revision 1248; an explicit
-`PLAYWRIGHT_CHROMIUM_1248_PATH` overrides discovery. Run a relevant phase with
-`$env:QA_PHASE="01-public"; npm run qa:chromium-1248` (PowerShell), or omit `QA_PHASE` for an
-authorized full staged matrix. Private evidence stays under `work/browser-qa-chromium-1248/`.
-CI runners must carry the `chromium-1248` label and have the pinned runtime installed.
+build of revision 1260; an explicit
+`PLAYWRIGHT_CHROMIUM_1260_PATH` overrides discovery. Run a relevant phase with
+`$env:QA_PHASE="01-public"; npm run qa:chromium-1260` (PowerShell), or omit `QA_PHASE` for an
+authorized full staged matrix. Private evidence stays under `work/browser-qa-chromium-1260/`.
+CI runners must carry the `chromium-1260` label and have the pinned runtime installed.
 
 On a new Linux VPS, first run the explicit persistent initialization mode. It adds repeat-safe
 database role/extension and initial-admin bootstrap around the forward-only migration, then records

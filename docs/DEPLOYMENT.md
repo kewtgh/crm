@@ -123,7 +123,7 @@ PostgreSQL 18.7 uses the existing PostgreSQL 18 data directory. PostgreSQL 19 ne
 reviewed major upgrade with backup and compatibility evidence. Review the
 [PostgreSQL 18.7 operator notes](https://www.postgresql.org/docs/release/18.7/) for index and backup
 considerations. The planning reference uses stable Prisma 7.10.1. Browser QA uses Playwright Core
-1.64.1 and Chromium revision 1248.
+1.66.1 and Chromium revision 1260.
 
 Type checking uses the stable TypeScript 7 compiler. ESLint uses the official
 [`@typescript/typescript6` API compatibility package](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6.0)

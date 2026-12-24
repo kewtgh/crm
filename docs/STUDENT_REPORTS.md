@@ -68,4 +68,4 @@ Migration 159 在既有工作区增加 `student_reports`、`report_grants`、`re
 
 ## 验证入口
 
-使用独立虚构数据库和本地受控 HTTPS 服务执行 `npm run test:student-reports:postgres`。浏览器使用仓库 Chromium 1248 的 `student-reports` 阶段。候选范围、证据及未验收项目见[生命周期交付记录](STUDENT_LIFECYCLE_V4.md)。这些测试不构成对真实接收人身份、供应商留存、商业模型质量或邮件实际送达的认证。
+使用独立虚构数据库和本地受控 HTTPS 服务执行 `npm run test:student-reports:postgres`。浏览器使用仓库 Chromium 1260 的 `student-reports` 阶段。候选范围、证据及未验收项目见[生命周期交付记录](STUDENT_LIFECYCLE_V4.md)。这些测试不构成对真实接收人身份、供应商留存、商业模型质量或邮件实际送达的认证。

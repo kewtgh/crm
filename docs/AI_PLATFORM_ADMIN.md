@@ -29,7 +29,7 @@
 
 ## 本地验收
 
-`tests/ai-platform.test.mjs` 随完整合同套件执行，覆盖四种协议的请求和 Usage 映射。开发环境可运行 `QA_PHASE=ai-platform` 的 `npm run qa:chromium-1248`。该阶段要求全新、只监听回环的 `lumina_ai_verify` PostgreSQL，通过 `db:bootstrap` 和 `db:migrate` 准备应用、系统、Worker 角色。设置 `QA_AI_PLATFORM_TEST=1`、`QA_AI_FIXTURE_URL`、`QA_AI_CERT_PATH` 和 `QA_AI_KEY_PATH`。测试脚本用临时 TLS 证书启动合成服务。使用 `QA_AI_FIXTURE_URL` 的地址为 Web 设置精确的本地白名单，同时设置启动时的 `NODE_EXTRA_CA_CERTS`。按仓库流程从生产构建启动 QA Web，再运行目标阶段。数据库及证书使用独立合成数据，不得指向应用的正常开发或生产数据。
+`tests/ai-platform.test.mjs` 随完整合同套件执行，覆盖四种协议的请求和 Usage 映射。开发环境可运行 `QA_PHASE=ai-platform` 的 `npm run qa:chromium-1260`。该阶段要求全新、只监听回环的 `lumina_ai_verify` PostgreSQL，通过 `db:bootstrap` 和 `db:migrate` 准备应用、系统、Worker 角色。设置 `QA_AI_PLATFORM_TEST=1`、`QA_AI_FIXTURE_URL`、`QA_AI_CERT_PATH` 和 `QA_AI_KEY_PATH`。测试脚本用临时 TLS 证书启动合成服务。使用 `QA_AI_FIXTURE_URL` 的地址为 Web 设置精确的本地白名单，同时设置启动时的 `NODE_EXTRA_CA_CERTS`。按仓库流程从生产构建启动 QA Web，再运行目标阶段。数据库及证书使用独立合成数据，不得指向应用的正常开发或生产数据。
 
 ## 学生专项处理 · v3.56.0
 

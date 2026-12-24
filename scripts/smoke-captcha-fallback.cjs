@@ -2,13 +2,12 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const assert = require("node:assert/strict");
-const { chromium } = require("playwright-core");
 
-const { chromium1248Path } = require("./lib/chromium-runtime-path.cjs");
-const executable = chromium1248Path();
+const { chromium1260Path, launchChromium1260 } = require("./lib/chromium-runtime-path.cjs");
+const executable = chromium1260Path();
 const base = (process.env.QA_BASE_URL || "http://localhost:3200").replace(/\/$/, "");
 const output = path.resolve(
-  process.env.QA_OUTPUT_DIR || "work/browser-qa-chromium-1248/captcha-fallback",
+  process.env.QA_OUTPUT_DIR || "work/browser-qa-chromium-1260/captcha-fallback",
 );
 
 const viewport = { width: 1280, height: 720 };
@@ -192,17 +191,13 @@ module.exports = async function captchaQa({ browser, base, output, report }) {
 
 async function main() {
   fs.mkdirSync(output, { recursive: true });
-  assert.ok(fs.existsSync(executable), `Pinned Chromium 1248 is missing: ${executable}`);
-  const browser = await chromium.launch({
-    executablePath: executable,
-    headless: true,
-    args: ["--disable-gpu"],
-  });
+  assert.ok(fs.existsSync(executable), `Pinned Chromium 1260 is missing: ${executable}`);
+  const browser = await launchChromium1260(executable, { args: ["--disable-gpu"] });
   try {
     const scenarios = await runFallbackScenarios({ browser, base, output });
     const report = {
       runAt: new Date().toISOString(),
-      browser: "ms-playwright/chromium-1248",
+      browser: "ms-playwright/chromium-1260",
       executable,
       browserVersion: browser.version(),
       baseUrl: base,

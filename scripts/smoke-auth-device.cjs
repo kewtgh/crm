@@ -5,9 +5,8 @@ const http = require("node:http");
 const pg = require("pg");
 const argon2 = require("argon2");
 
-const { chromium1248Path } = require("./lib/chromium-runtime-path.cjs");
-const executable = chromium1248Path();
-const { chromium } = require(process.env.PLAYWRIGHT_CORE_PATH || "playwright-core");
+const { chromium1260Path, launchChromium1260 } = require("./lib/chromium-runtime-path.cjs");
+const executable = chromium1260Path();
 const base = (process.env.AUTH_SMOKE_BASE_URL || process.env.APP_URL || "http://localhost:3200").replace(/\/$/, "");
 const databaseUrl = process.env.SYSTEM_DATABASE_URL;
 const deliveryUrl = new URL(process.env.EMAIL_DELIVERY_WEBHOOK_URL || "http://127.0.0.1:3999/delivery");
@@ -113,7 +112,7 @@ async function submitLogin(page, username, password, remember) {
     );
     await client.query("commit");
 
-    browser = await chromium.launch({ headless: true, executablePath: executable, args: ["--disable-gpu"] });
+    browser = await launchChromium1260(executable, { args: ["--disable-gpu"] });
     const context = await browser.newContext();
     const page = await context.newPage();
     await submitLogin(page, username, initialPassword, true);

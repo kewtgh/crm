@@ -77,6 +77,6 @@ PostgreSQL 18.7 development instance and a database named `lumina_student_progre
 `db:bootstrap` and `db:migrate` with the standard test roles. Set the isolated administrator,
 application and worker URLs as `DATABASE_ADMIN_URL`, `DATABASE_URL` and `WORKER_DATABASE_URL`, then
 run `npm run test:student-progress:postgres`. It exercises the actual database commands and
-reminder script. Use `QA_PHASE=student-progress` with `npm run qa:chromium-1248` against the
+reminder script. Use `QA_PHASE=student-progress` with `npm run qa:chromium-1260` against the
 validated local build and the isolated database. The browser phase covers geometry in both
 languages and performs real API saves, reloads and record-link navigation.

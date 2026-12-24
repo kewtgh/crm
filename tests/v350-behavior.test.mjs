@@ -59,7 +59,7 @@ test("keeps organization structure and CAPTCHA policy on their admin pages with 
     source("components/captcha-widget.tsx"),
     source("app/(auth)/login/page.tsx"),
     source("app/(auth)/forgot-password/page.tsx"),
-    source("scripts/browser-qa-chromium-1248.cjs"),
+    source("scripts/browser-qa-chromium-1260.cjs"),
     source("proxy.ts"),
   ]);
   assert.match(migration, /add column if not exists turnstile_enabled boolean not null default true/);

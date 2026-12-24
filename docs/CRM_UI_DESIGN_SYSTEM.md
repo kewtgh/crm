@@ -59,6 +59,6 @@ CRM 工作区统一使用 **Professional Teal**。业务页面以一条可读的
 
 页面由 `lib/navigation-destinations.ts` 发现。模块标题接入覆盖工作台、行动中心、任务、日历、客户通信、机构、联系人、学生、家庭、项目参与、升学申请、学生支持、学年升级、线索、商机、产品、合同、财务、收入、渠道佣金、增长、管理总览、渠道统计、销售业绩、报表、消费、导出、导入、数据质量、去重、清理、工作流、教务、隐私、辅助工作区、个人审批与回收、管理后台和个人设置。实体详情沿用各自的权限、数据和编辑入口。
 
-使用 Chromium 1248 的既有 `ui-system` 阶段对真实本地生产构建检查导航头部、代表性业务类型和 DOM 几何。工作台、行动中心和学生目录覆盖 1920 × 1080、1440 × 900、1366 × 768、768 px 与 390 px，以及简体中文和英文。使用独立 PostgreSQL 和虚构身份。故障、部分结果及重试可使用同一工作流的组件夹具测试，证据应标明来源。整改前后截图、私有参考和运行结果保存在 Git 忽略的 `work/browser-qa-chromium-1248/`。
+使用 Chromium 1260 的既有 `ui-system` 阶段对真实本地生产构建检查导航头部、代表性业务类型和 DOM 几何。工作台、行动中心和学生目录覆盖 1920 × 1080、1440 × 900、1366 × 768、768 px 与 390 px，以及简体中文和英文。使用独立 PostgreSQL 和虚构身份。故障、部分结果及重试可使用同一工作流的组件夹具测试，证据应标明来源。整改前后截图、私有参考和运行结果保存在 Git 忽略的 `work/browser-qa-chromium-1260/`。
 
-`npm run qa:chromium-1248` 使用 `QA_PHASE=ui-system` 选择共享组件阶段。实际路由检查使用回环地址上的生产构建与名为 `lumina_crm_ui_qa` 的独立迁移库。设置 `QA_UI_SYSTEM_REAL=examples` 检查五个视口，`destinations` 遍历导航注册表，`records` 读回虚构记录并验证只读路径。导航检查可用 `QA_UI_SYSTEM_LOCALE` 选择语言，用 `QA_UI_SYSTEM_SPACES` 指定逗号分隔的导航区，保持每个阶段可单独运行。
+`npm run qa:chromium-1260` 使用 `QA_PHASE=ui-system` 选择共享组件阶段。实际路由检查使用回环地址上的生产构建与名为 `lumina_crm_ui_qa` 的独立迁移库。设置 `QA_UI_SYSTEM_REAL=examples` 检查五个视口，`destinations` 遍历导航注册表，`records` 读回虚构记录并验证只读路径。导航检查可用 `QA_UI_SYSTEM_LOCALE` 选择语言，用 `QA_UI_SYSTEM_SPACES` 指定逗号分隔的导航区，保持每个阶段可单独运行。

@@ -248,15 +248,15 @@ proof of current behavior.
 
 ## Browser QA is available locally
 
-- This development environment has the pinned revision 1248 Headless Shell runtime installed.
-  The shared resolver accepts `ms-playwright/chromium-1248` or `ms-playwright/chromium_headless_shell-1248`,
-  with an explicit `PLAYWRIGHT_CHROMIUM_1248_PATH` override; both builds must use revision 1248.
+- This development environment has Playwright Core 1.66.1 and Chromium revision 1260 installed.
+  The shared resolver accepts `ms-playwright/chromium-1260` or `ms-playwright/chromium_headless_shell-1260`,
+  with an explicit `PLAYWRIGHT_CHROMIUM_1260_PATH` override; both builds must use revision 1260.
 - For this repository's browser, responsive, accessibility, authentication, and release QA, use
-  `npm run qa:chromium-1248` and the existing `scripts/browser-qa-chromium-1248.cjs` workflow. Use
+  `npm run qa:chromium-1260` and the existing `scripts/browser-qa-chromium-1260.cjs` workflow. Use
   the relevant supported QA phase rather than the full matrix for a scoped change.
 - Start the validated production build on the repository's configured local URL before QA. Keep
   the exact Chromium revision, executable and candidate evidence in the generated report under
-  the existing Git-ignored `work/browser-qa-chromium-1248/` evidence path.
+  the existing Git-ignored `work/browser-qa-chromium-1260/` evidence path.
 - The absence of an in-app Browser session is **not** a blocker and must not be reported as proof
   that browser QA is unavailable. Do not download or install another browser or silently substitute
   another Chromium revision. If higher-priority runtime policy prevents executing the pinned

@@ -31,4 +31,4 @@
 
 ## 验证入口
 
-在隔离的虚构数据环境运行 `npm run test:academic-development:postgres` 检查真实授权、写入、版本、趋势、任务、Worker 导出及擦除。使用固定 Chromium 1248 工作流的 `academic-development` 和 `student-360` 定向阶段检查页面行为。候选实测结果见[生命周期记录](STUDENT_LIFECYCLE_V4.md)。内部回访不授予监护人访问权，也不触发对外发送或 AI 请求。
+在隔离的虚构数据环境运行 `npm run test:academic-development:postgres` 检查真实授权、写入、版本、趋势、任务、Worker 导出及擦除。使用固定 Chromium 1260 工作流的 `academic-development` 和 `student-360` 定向阶段检查页面行为。候选实测结果见[生命周期记录](STUDENT_LIFECYCLE_V4.md)。内部回访不授予监护人访问权，也不触发对外发送或 AI 请求。
