@@ -123,7 +123,8 @@ an audited existing image is retained when its installed maintenance program als
 PostgreSQL 18.7 uses the existing PostgreSQL 18 data directory. PostgreSQL 19 needs a separately
 reviewed major upgrade with backup and compatibility evidence. Review the
 [PostgreSQL 18.7 operator notes](https://www.postgresql.org/docs/release/18.7/) for index and backup
-considerations. The planning reference uses stable Prisma 7.10.1. Browser QA uses Playwright Core
+considerations. Only the offline [planning reference](DEPENDENCIES_V3593.md) uses Prisma 8.0.1.
+Keep planning migrations and credentials outside CRM deployments. Browser QA uses Playwright Core
 1.66.1 and Chromium revision 1260.
 
 Type checking uses the stable TypeScript 7 compiler. ESLint uses the official

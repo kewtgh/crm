@@ -1,5 +1,7 @@
 # v3.59.2 dependency refresh
 
+The planning project subsequently moved to [Prisma 8 in v3.59.3](DEPENDENCIES_V3593.md).
+
 Versions were checked on 2026-12-24 against [npm registry metadata](https://registry.npmjs.org/),
 the [Node LTS release](https://nodejs.org/en/blog/release/v26.15.1) and the
 [Next.js support policy](https://nextjs.org/support-policy). The three npm projects use exact

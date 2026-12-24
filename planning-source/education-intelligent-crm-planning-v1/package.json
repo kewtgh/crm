@@ -3,17 +3,25 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "prisma:format": "prisma format",
-    "prisma:validate": "prisma validate",
-    "prisma:generate": "prisma generate",
-    "prisma:migrate:create": "prisma migrate dev --create-only"
+    "prisma:emit": "prisma contract emit",
+    "prisma:plan": "prisma migration plan",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/contract.test.mjs",
+    "test:postgres": "node test/postgres.ts"
   },
   "devDependencies": {
-    "dotenv": "18.0.10",
-    "prisma": "7.10.1"
+    "@types/pg": "8.23.1",
+    "prisma": "8.0.1",
+    "typescript": "7.1.2"
   },
   "dependencies": {
-    "@prisma/client": "7.10.1"
+    "@prisma/orm-family-sql": "8.0.1",
+    "@prisma/orm-framework": "8.0.1",
+    "@prisma/orm-postgres": "8.0.1",
+    "@prisma/orm-target-postgres": "8.0.1",
+    "@prisma/orm-toolchain": "8.0.1",
+    "pg": "8.23.1",
+    "temporal-polyfill": "1.0.9"
   },
   "engines": {
     "node": ">=26.13.1 <27",
@@ -21,8 +29,8 @@
   },
   "packageManager": "npm@12.2.3",
   "overrides": {
-    "deepmerge-ts": "8.0.3",
-    "effect": "3.22.6",
-    "mysql2": "3.27.0"
+    "@mapbox/node-pre-gyp": {
+      "tar": "8.2.0"
+    }
   }
 }

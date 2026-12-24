@@ -1,4 +1,10 @@
-# Implementation status — v3.59.2 release candidate
+# Implementation status — v3.59.3 release candidate
+
+## v3.59.3 — Prisma 8 planning contract
+
+The [planning project](DEPENDENCIES_V3593.md) uses the Prisma 8.0.1 CLI, PostgreSQL runtime
+and matching platform packages. CI checks contract regeneration, types, and a disposable database.
+CRM and the mail Worker retain their independent dependency trees. No CRM migration is required.
 
 ## v3.59.2 — Dependency refresh
 

@@ -10,12 +10,13 @@
 | `04_ENGINEERING_TASK_PLAN.md` | Phase 0—8、Epic、任务、依赖和验收标准 |
 | `05_ACCEPTANCE_CRITERIA.md` | MVP上线验收清单 |
 | `06_SEED_DICTIONARIES.md` | 初始课程、职位、Pipeline、权限和质量规则建议 |
-| `prisma/schema.prisma` | Prisma ORM 7风格主Schema |
-| `prisma.config.ts` | Prisma配置示例 |
+| `prisma/schema.prisma` | 保留原有模型的 PSL 源文件 |
+| `prisma.config.ts` | Prisma 8.0.1 的 PostgreSQL 18 合同配置 |
+| `src/prisma/contract.json`、`contract.d.ts` | 可重新生成的运行合同及类型声明 |
 | `prisma/migrations/0001_domain_constraints.sql` | PostgreSQL扩展、CHECK、部分唯一索引和搜索索引 |
 | `docs/ERD.mmd` | Mermaid核心关系图 |
-| `.env.example` | PostgreSQL连接字符串示例 |
-| `package.json` | Prisma格式化、校验和迁移脚本示例 |
+| `.env.example`、`manifest.json` | 原始规划交付资料，当前脚本不使用其中的连接或旧检查结果 |
+| `package.json` | 精确依赖版本、合同生成和独立验收命令 |
 
 ## 2. 推荐阅读顺序
 
@@ -29,28 +30,29 @@
 ## 3. Schema使用方式
 
 ```bash
-npm install
-cp .env.example .env
-npm run prisma:format
-npm run prisma:validate
-npm run prisma:migrate:create
+npm ci
+npm run prisma:emit
+npm run typecheck
+npm test
+docker pull postgres:18.7-trixie
+npm run test:postgres
 ```
 
-然后：
+使用仓库固定的 Node 26.15.1 和 npm 12.2.3，在本目录运行。已有对应镜像时可省略拉取。
+修改模型后重新生成并一同提交两份合同文件。需要离线审查迁移时，在独立规划副本中使用
+`npm run prisma:plan -- --from @empty --name planning`，不要向 CRM 迁移目录写入文件。
 
-1. 审查Prisma生成的create-only migration；
-2. 将`prisma/migrations/0001_domain_constraints.sql`中的内容合并到生成的migration末尾；
-3. 在临时数据库执行迁移；
-4. 运行集成测试；
-5. 再部署到Staging。
+数据库测试自行启动本地 Docker 临时实例，只绑定回环地址，使用内存数据目录和随机凭据。
+迁移计划、签名及测试数据都限于该次验证。无需设置数据库地址，脚本不读取 CRM 的
+`DATABASE_URL`。不要手工连接 CRM 或生产数据库。详见[升级记录](../../docs/DEPENDENCIES_V3593.md)。
 
 ## 4. 重要说明
 
 - 这是可进入工程评审的V1设计，不是已经运行过生产迁移的成品应用。
 - Schema已执行文本结构、定义重复、关系命名配对和括号平衡检查。
-- 当前环境未能下载Prisma Schema Engine，因此交付前未完成真实`prisma validate`和PostgreSQL迁移执行；项目安装依赖后必须执行上述命令。
+- 验收使用 Prisma 8 的合同生成、迁移、数据库核对和实际 ORM 读写。
 - PostgreSQL补充SQL假设Prisma已先创建对应表；不要把该文件单独作为第一条迁移直接执行。
-- 正式开发前应使用匿名真实样本确认字段、字典、权限和Pipeline。
+- 字段、字典、权限和 Pipeline 的验证仅使用虚构样本。
 - 未成年人和家庭数据的保留期限、同意机制和跨境存储要求需要根据实际运营地区做法律评审。
 
 ## 5. 建议第一阶段实施范围

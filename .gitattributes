@@ -57,3 +57,4 @@ db/migrations/202612130164_student_directory_subject_lookup.sql text eol=lf
 db/migrations/202612130165_student_action_subject_lookup.sql text eol=lf
 db/migrations/202612130166_education_subject_lookups.sql text eol=lf
 db/migrations/202612130167_service_enrollment_lookup.sql text eol=lf
+planning-source/education-intelligent-crm-planning-v1/src/prisma/contract.* text eol=lf linguist-generated=true

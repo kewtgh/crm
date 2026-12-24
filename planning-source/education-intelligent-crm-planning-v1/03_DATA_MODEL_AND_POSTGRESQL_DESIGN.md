@@ -17,7 +17,7 @@
 ## 2. 技术基线
 
 - 数据库：PostgreSQL
-- ORM：Prisma ORM 7风格配置
+- ORM：Prisma 8.0.1，限独立规划项目
 - 主键：UUID
 - 时间：`timestamptz`，业务日期使用`date`
 - 金额：`numeric/decimal`，禁止浮点
@@ -27,7 +27,8 @@
 - 工作流：Temporal，数据库保存业务状态与幂等键
 - 文件：对象存储，数据库只保存元数据和Storage Key
 
-Prisma 7使用`prisma.config.ts`配置连接URL，`schema.prisma`只保留provider；生成器使用`prisma-client`并显式设置output。
+Prisma 8 通过 `prisma7Schema()` 读取保留的 PSL 模型。执行 `npm run prisma:emit` 生成合同及类型，
+用 `@prisma/orm-postgres` 加载。开发环境默认离线，数据库测试自行提供一次性连接。
 
 ---
 
@@ -416,14 +417,10 @@ flowchart TD
 - 必要的数据库函数；
 - 后续可选的RLS策略。
 
-每次执行Prisma Migrate时建议：
-
-1. `prisma migrate dev --create-only`；
-2. 审查自动SQL；
-3. 合并补充SQL；
-4. 在临时数据库验证；
-5. 执行迁移测试；
-6. 再进入Staging。
+修改规划模型后按[规划项目说明](00_README.md)重新生成合同，审查离线迁移计划。
+测试在空的 PostgreSQL 18.7 临时实例上应用该计划并核对数据库，随后执行原始补充 SQL、
+检查约束及读写，再重放 Prisma 迁移。原始补充 SQL 只执行一次。
+CRM 使用独立的原生 SQL 迁移与账本。
 
 ---
 
@@ -493,8 +490,8 @@ flowchart TD
 工程包包含：
 
 - `prisma/schema.prisma`：主Schema；
-- `prisma.config.ts`：Prisma 7配置；
-- `.env.example`：连接字符串样例；
+- `prisma.config.ts`：Prisma 8 合同配置；
+- `.env.example`：原始交付样例，当前验收不加载；
 - `prisma/migrations/0001_domain_constraints.sql`：PostgreSQL补充扩展、约束和索引。
 
 Schema是开发起点，不应未经业务确认直接用于Production。正式实施前需要完成：

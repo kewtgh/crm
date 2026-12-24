@@ -1,6 +1,12 @@
 # ewaya CRM
 
-Current release candidate: **v3.59.2**
+Current release candidate: **v3.59.3**
+
+## v3.59.3 — Prisma 8 planning contract
+
+The [planning reference](planning-source/education-intelligent-crm-planning-v1/00_README.md) now uses Prisma 8.0.1.
+The application retains Kysely, pg and the existing PostgreSQL migration runner.
+See the [upgrade record](docs/DEPENDENCIES_V3593.md).
 
 ## v3.59.2 — Dependency refresh
 

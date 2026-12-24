@@ -110,6 +110,17 @@ jobs:
           npm --prefix infrastructure/email-delivery-worker ci --no-audit --no-fund
           npm --prefix infrastructure/email-delivery-worker test
 
+      - name: Verify the isolated Prisma planning contract on PostgreSQL 18.7
+        working-directory: planning-source/education-intelligent-crm-planning-v1
+        timeout-minutes: 5
+        run: |
+          npm ci --no-audit --no-fund
+          npm run prisma:emit
+          git diff --exit-code -- src/prisma
+          npm run typecheck
+          npm test
+          npm run test:postgres
+
       - name: Audit dependencies
         timeout-minutes: 3
         run: |
