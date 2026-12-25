@@ -33,7 +33,9 @@ release_command() (
 )
 
 docker() {
-  release_command 60s "${clean_env[@]}" "${docker_env[@]}" docker "$@"
+  local limit=60s release_step="${release_step:-}"
+  if [[ "$1 ${2:-}" == "buildx prune" ]]; then limit=600s; release_step="BuildKit cleanup"; fi
+  release_command "$limit" "${clean_env[@]}" "${docker_env[@]}" docker "$@"
 }
 
 compose() {
@@ -200,6 +202,17 @@ build_stage() {
   done
 }
 
+record_build_image() {
+  local kind=$1 ref=$target_image id record
+  [[ "$kind" != operations ]] || ref=$target_ops
+  id=$(image_id "$ref" "$target" "${kind#application}") || return 1
+  record=$(jq -cn --arg id "$id" --arg ref "$ref" --arg kind "$kind" --arg sha "$target" \
+    --arg request "$request_id" --arg deployment "$deployment_id" \
+    '{id:$id,ref:$ref,kind:$kind,commit:$sha,request:$request,deployment:$deployment,
+      owner:"kewtgh/crm",purpose:"build",imported:(now|floor)}') || return 1
+  durable_write "$state/artifact-${id#sha256:}.json" "$record"
+}
+
 build_images() {
   local stage options
   local proxy_environment=() proxy_arguments=()
@@ -217,6 +230,7 @@ build_images() {
     build_stage "$stage" "${proxy_environment[@]}" \
       docker buildx build --progress=plain --builder "$builder" --target "$stage" \
       --build-arg "LUMINA_VCS_REF=$target" "${proxy_arguments[@]}" "${options[@]}" - || return "$?"
+    if [[ "$stage" != verification ]]; then record_build_image "$stage" || return 1; fi
   done
 }
 
@@ -338,7 +352,12 @@ finish_release() {
 
 run_release_cleanup() (
   trap - ERR EXIT
-  source "$source_dir/deploy/libexec/production-cleanup.sh" && cleanup_release
+  source "$source_dir/deploy/libexec/production-cleanup.sh" || exit 1
+  if [[ -n ${log:-} ]]; then
+    cleanup_release "$@" 2>&1 | tee -a -- "$log"
+  else
+    cleanup_release "$@"
+  fi
 )
 
 release() {
@@ -394,7 +413,10 @@ release() {
   target_image="${prev_image%:*}:$target"
   target_ops="${prev_ops%:*}:$target"
   target_version=$(jq -er '.version | select(test("^[0-9]+[.][0-9]+[.][0-9]+([+-][a-zA-Z0-9.+-]+)?$"))' "$source_dir/package.json")
-  if [[ -z "$journal" ]]; then build_images; fi
+  if [[ -z "$journal" ]]; then
+    run_release_cleanup prebuild || die 'Storage admission failed before build. Inspect cleanup-status.'
+    build_images
+  fi
   phase 'Verifying imported application and operations image identities'
   target_id=$(image_id "$target_image" "$target") || die 'The target application image could not be verified.'
   target_ops_id=$(image_id "$target_ops" "$target" operations) || die 'The target operations image could not be verified.'
@@ -541,7 +563,7 @@ release() {
   durable_write "$accepted" "$receipt"
   finish_release SUCCESS
   phase "Accepted $target after database, runtime and public health read-back."
-  if ! run_release_cleanup; then
+  if ! run_release_cleanup postrelease; then
     printf 'CRM release: WARNING: cleanup did not complete. The release remains accepted.\n' >&2
   fi
 }

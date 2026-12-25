@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily Lumina CRM release storage maintenance
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=15min
+Persistent=false
+
+[Install]
+WantedBy=timers.target

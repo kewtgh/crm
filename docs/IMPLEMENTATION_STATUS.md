@@ -1,4 +1,8 @@
-# Implementation status — v3.59.3 release candidate
+# Implementation status — v3.59.4 release candidate
+
+## v3.59.4 — Production storage governance
+
+See [storage maintenance](PRODUCTION_STORAGE.md) for pre-build admission, retention and recovery boundaries.
 
 ## v3.59.3 — Prisma 8 planning contract
 

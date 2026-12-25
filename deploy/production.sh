@@ -22,8 +22,8 @@ case "$action" in
   postgres-upgrade) [[ $# -le 2 ]] || die 'Usage: production.sh postgres-upgrade [sha256:digest]' ;;
   backup-verify) [[ $# == 2 ]] || die 'Usage: production.sh backup-verify BACKUP_FILE' ;;
   postgres-collation-check|postgres-collation-repair) [[ $# == 1 ]] || die "Usage: production.sh $action" ;;
-  resume|rollback|status|cleanup|backup-status) [[ $# == 1 ]] || die "Usage: production.sh $action" ;;
-  *) die 'Usage: production.sh update|adopt|status|resume|rollback|postgres-upgrade|postgres-collation-check|postgres-collation-repair|backup-status|backup-verify|cleanup' ;;
+  resume|rollback|status|cleanup|cleanup-status|backup-status) [[ $# == 1 ]] || die "Usage: production.sh $action" ;;
+  *) die 'Usage: production.sh update|adopt|status|resume|rollback|postgres-upgrade|postgres-collation-check|postgres-collation-repair|backup-status|backup-verify|cleanup|cleanup-status' ;;
 esac
 if [[ "$action" == postgres-upgrade ]]; then
   [[ -z "$pin" || "$pin" =~ ^sha256:[0-9a-f]{64}$ ]] || die 'Expected an official PostgreSQL image digest.'
@@ -54,10 +54,11 @@ exec 7<>/var/lib/lumina-crm/request-admission.lock
 exec 8<>/var/lib/lumina-crm/deploy.lock
 exec 9<>/var/lib/lumina-crm/maintenance.lock
 for descriptor in 7 8 9; do
-  flock -n -E 73 "$descriptor" || { printf 'Another CRM deployment or maintenance task holds a lock.\n' >&2; exit 73; }
+  flock -n -E 73 "$descriptor" || { printf 'BLOCKED Another CRM deployment or maintenance task holds a lock.\n' >&2; exit 73; }
 done
-if [[ "$action" == cleanup && ( -e "$pending" || -L "$pending" ) ]]; then
-  die 'A release is pending. Cleanup refused; use status and resolve the request first.'
+if [[ "$action" == cleanup* && ( -e "$pending" || -L "$pending" ) ]]; then
+  printf 'BLOCKED A release is pending. Cleanup refused; use status and resolve the request first.\n' >&2
+  exit 73
 fi
 
 [[ "$(systemctl show --property=ActiveState --value lumina-crm-deploy.service)" == inactive ]] ||
@@ -72,7 +73,7 @@ for unit in lumina-crm-backup.service lumina-crm-restore-test.service; do
      "$(systemctl show --property=NeedDaemonReload --value "$unit")" == no ]] ||
     die "Install and reload the updated $unit before releasing."
   [[ "$(systemctl show --property=ActiveState --value "$unit")" == inactive ]] ||
-    die "Wait for $unit to finish."
+    { printf 'BLOCKED Wait for %s to finish.\n' "$unit" >&2; exit 73; }
 done
 [[ "$(systemctl show --property=NeedDaemonReload --value lumina-crm.service)" == no ]] ||
   die 'Reload the updated application service before releasing.'
@@ -178,6 +179,9 @@ if [[ "$action" == update || "$action" == adopt ]]; then
   fi
   git merge-base --is-ancestor "$accepted_commit" "$head" ||
     die 'The worktree is behind or diverges from the accepted release.'
+  read -r free inodes < <(df -B1 --output=avail,iavail -- "$source_dir" | awk 'NR==2 {print $1,$2}') &&
+    [[ "$free" =~ ^[0-9]+$ && "$inodes" =~ ^[0-9]+$ ]] && (( free >= 67108864 && inodes >= 1024 )) ||
+    die 'BLOCKED: insufficient checkout space. Run the installed production.sh cleanup and inspect free space before fetch.'
   fetch_env=()
   if [[ -n "$git_proxy" ]]; then
     fetch_env=("GIT_CONFIG_COUNT=1" "GIT_CONFIG_KEY_0=http.proxy" "GIT_CONFIG_VALUE_0=$git_proxy")
@@ -203,7 +207,7 @@ fi
 # Execute release logic from the fixed checkout with the original lock descriptors still open.
 # shellcheck source=deploy/libexec/production-release.sh
 source "$source_dir/deploy/libexec/production-release.sh"
-if [[ "$action" == cleanup ]]; then
+if [[ "$action" == cleanup* ]]; then
   run_release_cleanup
 elif [[ "$action" == postgres-upgrade || "$action" == postgres-collation-check || "$action" == postgres-collation-repair ||
         "$action" == backup-status || "$action" == backup-verify ]] ||

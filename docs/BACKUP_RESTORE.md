@@ -249,3 +249,10 @@ Release the three locks, run the on-demand backup and restore above, and verify 
 with `findmnt --target` against the expected device identity. Restart the timers after success. If
 validation fails, restore the saved volume settings and restore the former storage ID settings under
 the same locks. Preserve both volumes and the encryption key for recovery.
+
+## Storage boundaries
+
+[Release cleanup](PRODUCTION_STORAGE.md) measures the backup filesystem through the existing external
+volume. Backup admission, protected-set reconciliation, retention and restore proof remain independent.
+Never include objects, backup sets, WAL, volumes or keys in image or cache recovery. A separate mount
+requires independent authorization, capacity, UUID, ownership, mount-loss and restore verification.

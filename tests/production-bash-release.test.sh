@@ -25,8 +25,9 @@ if [[ ${1:-} == --run ]]; then
       'container ls') return 0 ;;
       'image ls') return 0 ;;
       'image inspect') return 1 ;;
-      'buildx du') printf 'Total: 3GB\n'; return 0 ;;
+      'buildx du') printf '{"Size":"3GB","Reclaimable":true}\n'; return 0 ;;
       'buildx prune')
+        if [[ "$phase" == prebuild ]]; then touch "$state/admitted"; return; fi
         [[ ! -e "$pending" && -f "$state/request-$deployment_id.json" ]] &&
           jq -e --arg target "$target" '.commit == $target' "$accepted" >/dev/null &&
           jq -e '.result == "SUCCESS" and .requestArchived == true' "$state/latest.json" >/dev/null || return 1
@@ -39,7 +40,7 @@ if [[ ${1:-} == --run ]]; then
     if [[ "$fault" == busy ]]; then printf '%s\n' lumina-crm-release-migrate; fi
     return 0
   }
-  df() { printf 'Avail\n20000000000\n'; }
+  df() { printf 'Avail Inodes\n%s 100000\n' "${space:-30000000000}"; }
   compose() {
     shift
     if [[ "$1" == stop ]]; then printf 'stop\n' >>"$events"; fi
@@ -48,6 +49,7 @@ if [[ ${1:-} == --run ]]; then
   runtime() { printf '%s\n' 'postgres|image|running|healthy'; }
   running_images_match() { [[ $(cat "$state/running") == "$2" ]]; }
   build_images() {
+    [[ -f "$state/admitted" ]] || exit 90
     printf 'build\n' >>"$events"
     [[ "$fault" != build ]] || die 'Injected build failure'
   }
@@ -167,6 +169,7 @@ build_fixture() (
   builder=fixture target=$new build_proxy= clean_env=() docker_env=()
   target_image=application target_ops=operations log="$fixture/build-private.log"
   touch "$log"
+  record_build_image() { :; }
   build_images
 )
 
@@ -217,6 +220,7 @@ prepare() {
   mkdir -p "$fixture/source"
   mkdir -p "$fixture/source/deploy/libexec"
   cp deploy/libexec/production-cleanup.sh "$fixture/source/deploy/libexec/"
+  printf '\ncleanup_paths() { paths=("$state"); }\n' >>"$fixture/source/deploy/libexec/production-cleanup.sh"
   printf '{"version":"3.50.0"}\n' >"$fixture/source/package.json"
   printf 'LUMINA_IMAGE=lumina-crm:%s\nLUMINA_OPS_IMAGE=lumina-crm-ops:%s\n' "$old" "$old" >"$fixture/compose.env"
   jq -cn --arg c "$old" '{commit:$c, currentImage:("lumina-crm:"+$c), operationsImage:("lumina-crm-ops:"+$c),

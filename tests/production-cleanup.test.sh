@@ -33,13 +33,17 @@ jq -cn --arg current "$(commit 9)" --arg rollback "$(commit 5)" \
   '{commit:$current,rollbackCommit:$rollback,deploymentId:$id,rollbackDeploymentId:$rid}' >"$state/last-success.json"
 cp "$state/$(deployment 9).json" "$state/latest.json"
 
-df() { printf 'Avail\n20000000000\n'; }
+cleanup_paths() { paths=("$state"); }
+( paths=("$state" "$log_root"); budget=20; cleanup_space probe ) >"$fixture/space"
+grep -q 'shares device' "$fixture/space"
+df() { printf 'Avail Inodes\n%s 100000\n' "${space:-30000000000}"; }
 docker() {
   case "$*" in
     'container ls --all --quiet --no-trunc') printf '%064d\n' 1 ;;
     'container inspect --format {{.Image}}|{{.Name}} '*)
       [[ ! -e "$fixture/inspect-failure" ]] || return 1
       printf '%s|/fixture-stopped\n' "$(image 16)" ;;
+    'image ls --all --quiet --no-trunc') return 0 ;;
     'image ls --filter label=com.lumina.crm.repository=kewtgh/crm --format {{.Repository}}:{{.Tag}}')
       local i
       for i in {1..9}; do
@@ -53,17 +57,19 @@ docker() {
       jq -cn --arg app "$3" --arg ops "$4" --arg sha "$sha" \
         --arg appId "$(image "$n")" --arg opsId "$(image "$((10+n))")" --arg n "$n" '
         def item($id; $ref; $kind):
-          {Id:$id, RepoTags:[$ref], RepoDigests:[], Config:{Labels:{
+          {Id:$id, RepoTags:[$ref], RepoDigests:[(($ref|split(":")[0])+"@sha256:"+("b"*64))], Config:{Labels:{
             "com.lumina.crm.managed":"true", "com.lumina.crm.repository":"kewtgh/crm",
             "org.opencontainers.image.revision":$sha, "com.lumina.crm.image-kind":$kind}}};
         [item($appId;$app;"application"), item($opsId;$ops;"operations")]
-        | if $n=="1" then .[0].RepoTags += ["other-project:fixture"] else . end' ;;
+        | if $n=="1" then .[0].RepoDigests += ["other-project@sha256:"+("c"*64)] else . end' ;;
     'image rm --no-prune '*)
       [[ "$*" == "image rm --no-prune $(image 2) $(image 12)" ]] || return 98
       touch "$fixture/removed"
       printf 'removed-pair\n' >>"$events" ;;
-    'buildx du --builder lumina-crm-buildkit') printf 'Total: 12.4GB\n' ;;
-    'buildx prune --builder lumina-crm-buildkit --force --filter until=24h --max-used-space 12GB --reserved-space 2GB --min-free-space 10GB')
+    'buildx du --builder lumina-crm-buildkit --format=json') printf '{"Size":"%sGB","Reclaimable":true}\n' "${used:-3}" ;;
+    'buildx inspect '*) return 0 ;;
+    'buildx prune --builder lumina-crm-buildkit --force '*)
+      [[ ${broken:-} != yes ]] || return 124
       printf 'pruned-cache\n' >>"$events" ;;
     *) printf 'Unexpected Docker call: %s\n' "$*" >&2; return 99 ;;
   esac
@@ -78,6 +84,12 @@ cleanup_release >"$fixture/repeat"
 grep -Fq 'Removed 0 historical release pair(s) and 0 ordinary log(s)' "$fixture/repeat"
 [[ "$receipt" == "$(sha256sum "$state/last-success.json")" ]]
 
+if used=28 cleanup_release >"$fixture/over"; then exit 1; fi
+grep -q PARTIAL "$fixture/over"
+if target=$(commit 7) space=100 cleanup_release prebuild >"$fixture/low"; then exit 1; fi
+grep -q CRITICAL "$fixture/low"
+if broken=yes cleanup_release >"$fixture/failed"; then exit 1; fi
+grep -q FAILED "$fixture/failed"
 event_snapshot=$(cat "$events")
 touch "$pending"
 if cleanup_release >"$fixture/pending"; then exit 1; fi
@@ -109,6 +121,6 @@ flock -u 10
 exec 10>&-
 code=0
 bash "$fixture/entrypoint" cleanup >"$fixture/manual-pending" 2>&1 || code=$?
-[[ "$code" == 1 ]]
+[[ "$code" == 73 ]]
 grep -Fq 'A release is pending. Cleanup refused' "$fixture/manual-pending"
 printf 'PASS cleanup pair selection, log retention, idempotency, recovery protection and manual locks\n'

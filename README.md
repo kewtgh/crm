@@ -1,6 +1,10 @@
 # ewaya CRM
 
-Current release candidate: **v3.59.3**
+Current release candidate: **v3.59.4**
+
+## v3.59.4 — Production storage governance
+
+See [storage maintenance](docs/PRODUCTION_STORAGE.md) for pre-build admission, retention and recovery boundaries.
 
 ## v3.59.3 — Prisma 8 planning contract
 

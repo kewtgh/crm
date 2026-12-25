@@ -165,6 +165,10 @@ proof of current behavior.
 
 ## Production and operational safety
 
+- Follow [production storage governance](docs/PRODUCTION_STORAGE.md). Keep preview and execution
+  on one locked policy. Verify exact identities and recovery dependencies before removal, measure
+  space again before building, and distinguish cache estimates from actual filesystem free bytes.
+
 - The Bash `deploy/production.sh` entrypoint and its current runbooks own routine production
   releases and maintenance. Keep the dedicated CRM Rootless Docker daemon, Compose project,
   runtime secrets, database/volume identity and shared locks isolated from other projects. Do not

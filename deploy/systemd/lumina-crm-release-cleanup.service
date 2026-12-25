@@ -1,0 +1,14 @@
+[Unit]
+Description=Lumina CRM locked release storage maintenance
+ConditionPathExists=/opt/lumina-crm/source/deploy/production.sh
+
+[Service]
+Type=oneshot
+User=lumina-crm
+Group=lumina-crm
+ExecStart=/usr/bin/bash /opt/lumina-crm/source/deploy/production.sh cleanup
+SuccessExitStatus=73
+TimeoutStartSec=45min
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
