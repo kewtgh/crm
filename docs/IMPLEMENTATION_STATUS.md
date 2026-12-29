@@ -1,4 +1,8 @@
-# Implementation status — v3.59.4 release candidate
+# Implementation status — v3.60.0 release candidate
+
+## v3.60.0 — Product portfolio preview
+
+[Product board](PRODUCT_INTELLIGENCE.md) adds lifecycle groups and per-currency collections comparison. Customer research remains pending.
 
 ## v3.59.4 — Production storage governance
 

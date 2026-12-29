@@ -1,6 +1,10 @@
 # ewaya CRM
 
-Current release candidate: **v3.59.4**
+Current release candidate: **v3.60.0**
+
+## v3.60.0 — Product portfolio preview
+
+[Product board](docs/PRODUCT_INTELLIGENCE.md) adds lifecycle groups and per-currency collections comparison. Customer research remains pending.
 
 ## v3.59.4 — Production storage governance
 
