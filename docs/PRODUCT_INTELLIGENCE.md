@@ -1,5 +1,14 @@
 # Product Intelligence
 
+## Product improvement in v3.62.0
+
+Open **Improvements** from Products, or **Need coverage** and **Improvements** inside a product detail.
+Each entry filters the [improvement workspace](PRODUCT_IMPROVEMENT.md) and rechecks project and source access.
+Coverage requires an explicit assessment of one product and one reviewed need version. No implicit coverage
+comes from the project product list. Impact review uses the existing **created** metric for new enrollments.
+It preserves the product and optional cohort selection, workspace dates and authority checks.
+The Phase 9D combined revenue, commission and feedback fixture remains open.
+
 ## Research handoff in v3.61.0
 
 Open [Customer Research](CUSTOMER_RESEARCH.md) in the commercial workspace. Projects can

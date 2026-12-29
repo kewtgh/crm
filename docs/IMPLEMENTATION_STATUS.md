@@ -1,4 +1,8 @@
-# Implementation status — v3.61.0 release candidate
+# Implementation status — v3.62.0 release candidate
+
+## v3.62.0 — Customer needs and product improvement
+
+[Product improvement](PRODUCT_IMPROVEMENT.md) connects reviewed research to versioned needs, product coverage, decisions, CRM tasks and human impact reviews. Migration 169 extends research erasure to downstream content. Product configuration, contracts and financial records remain independent. Phase 9D joint acceptance is pending.
 
 ## v3.61.0 — Customer research
 

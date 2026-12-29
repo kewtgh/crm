@@ -75,9 +75,11 @@ try{
  await change("verify",4,{grantId,method:"IN_PERSON",code:device.code});
  await readFamily({op:"open",session:device.session});
  await readFamily({op:"feedback",session:device.session,kind:"COMMENT",body:"Private raw feedback",requestKey:id()});
- run(process.execPath,["scripts/db-migrate.mjs"]);
+ const research=files.find(name=>name.endsWith("_customer_research.sql"));
+ copyFileSync("db/migrations/"+research,path.join(temp,"db/migrations",research));
+ run(process.execPath,[migrator]);
  const ledger=(await db.query("select name,checksum from app_meta.schema_migrations order by name")).rows;
- assert.deepEqual(ledger,files.map(name=>({name,checksum:hash(readFileSync("db/migrations/"+name))})));
+ assert.deepEqual(ledger,[...old,research].map(name=>({name,checksum:hash(readFileSync("db/migrations/"+name))})));
  console.log("PASS PG 18.7 upgrade from 172 with real report and feedback, hashes",ledger.length);
  app=new pg.Client({connectionString:env.DATABASE_URL});await app.connect();
  const as=u=>app.query("select set_config('app.workspace_id',$1,false),set_config('app.user_id',$2,false),set_config('app.aal','aal2',false)",[ws,u]);
@@ -143,11 +145,19 @@ try{
  assert.equal(metrics.reviewed,3);
  for(const bucket of ["reviewed","pending"])assert.equal((await read("history",{bucket})).total,metrics[bucket]);
  console.log("PASS live participant, separate respondent, purpose and guardian gates, masked samples, independent reviewer, counterexample, versioned persona");
+ run(process.execPath,["scripts/db-migrate.mjs"]);
+ const upgraded=(await db.query("select name,checksum from app_meta.schema_migrations order by name")).rows;
+ assert.deepEqual(upgraded,files.map(name=>({name,checksum:hash(readFileSync("db/migrations/"+name))})));
+ console.log("PASS migrated populated research project from 173 to",upgraded.length);
  if(process.env.RESEARCH_BROWSER==="1"){
    const {verifyResearchBrowser}=await import("./verify-research-browser.mjs");
    await verifyResearchBrowser({owner,reviewer,reader,outside,env,ws,container,run,db,project,root});
  }
+ const {exerciseImprovement}=await import("./test-product-improvement.mjs");
+ const downstream=await exerciseImprovement({owner,reviewer,viewer,reader,outside,db,app,ws,project,send,review,staff,
+   finding,segment,v1,v2,edu,note,s});
  await db.query("update report_feedback set body='Corrected fictional response' where id=$1",[src.id]);
+ await downstream.changed();
  assert.equal((await read("attention")).total,2);
  assert.equal((await read("evidence",{validity:"STALE"})).total,1);
  assert.equal((await read("findings")).total,0);
@@ -167,6 +177,7 @@ try{
  await app.query("select public.restore_recycle_record_command('workspace','STUDENT',$1,$2,$3)",[studentId,archived,id()]);
  assert.equal((await read("evidence",{focus:ref})).total,0);
  await assign(reader,"REMOVE");
+ await downstream.removed();
  await assert.rejects(read("evidence",{},reader),{code:"RESEARCH_DENIED"});
  await assert.rejects(review(finding),{code:"RESEARCH_DENIED"});
  const cmd={project,revision,op:"participant",...anon,requestKey:id()};
@@ -174,9 +185,13 @@ try{
  assert.equal(concurrent.filter(x=>x.status==="fulfilled").length,1);revision++;
  const oldKey=id();const created=await send({...anon,requestKey:oldKey},owner);
 
+ await downstream.dependencyChecks(created,anon);
  await db.query("update research_participants set authorized=current_date-5,valid_until=current_date-3,retain_until=current_date-1 where id=$1",[created]);
  await send({op:"status",status:"IN_REVIEW"});
  await send({op:"status",status:"COMPLETED",closure:"Insufficient coverage. Repeat next year."});
+ const cancelled=await commitResearch(owner,{...base,name:"Cancelled study",requestKey:id()});
+ await commitResearch(owner,{op:"status",project:cancelled.project,revision:cancelled.revision,status:"CANCELLED",closure:"No recruitment",requestKey:id()});
+ await downstream.terminal(cancelled.project);
  console.log("PASS correction propagation, stale sources, withdrawal, archive and restore, concurrency, closure");
 
  const family=await commitResearch(owner,{...base,unit:"HOUSEHOLD",requestKey:id()});project=family.project;revision=1;
@@ -236,6 +251,7 @@ try{
  await privacy(g.recipient,"EXPORT");
  assert.equal((await db.query("select id from research_participants where id=$1",[created])).rowCount,0);
  await privacy(g.recipient,"DELETION");
+ await downstream.erased();
  assert.equal((await db.query("select id from research_participants where respondent=$1",[g.recipient])).rowCount,0);
  assert.equal((await db.query("select id from research_documents where title='' and erased_at is not null and id=any($1)",[[finding,segment,v1,v2]])).rowCount,4);
  assert.equal((await db.query("select id from student_success_cases where id=$1",[s.caseId])).rowCount,1);

@@ -135,6 +135,8 @@ function DocumentCard({d,p,data,open}:{d:DocumentRow;p:Project;data:ResearchResu
   {!d.retired_at&&<div className={css.row}>
    {active&&["OWNER","REVIEWER"].includes(p.role)&&!d.reviewed_at&&
     (data.canReview?<button className="primary-button" onClick={()=>open({op:"review",id:d.id,kind:d.kind,note:d.title})}>{label("review")}</button>:<small>{t("审核需要强化认证","AAL2 required to review")}</small>)}
+   {writer&&p.status!=="CANCELLED"&&d.kind==="FINDING"&&d.verdict==="REVIEWED"&&
+    <a className="secondary-button" href={"/product-improvement?project="+p.id+"&source="+d.id}>{t("用于客户需求","Use for a need")}</a>}
    {writer&&active&&<button className="secondary-button" onClick={()=>open({op:"document",kind:d.kind,id:d.id,row:d})}>{t("新版本","Revise")}</button>}
    {writer&&<button className="text-button" onClick={()=>open({op:"retire",kind:d.kind,id:d.id,note:d.title})}>{label("retire")}</button>}
   </div>}
@@ -217,6 +219,8 @@ function Workspace({query}:{query:string}){
   <PageHeader title={p?.name??title} eyebrow={p?<a href={url(undefined,"projects")}>← {title}</a>:undefined}
     description={p?label(p.status)+" · "+p.owner+" · "+label(p.role):t("管理研究样本、核对证据并记录适用边界。","Manage participation, trace evidence and review findings within their scope.")}
     actions={<>
+     {(!p||p.role!=="VIEWER"&&["IN_PROGRESS","IN_REVIEW","COMPLETED"].includes(p.status))&&
+       <a className="secondary-button" href={"/product-improvement"+(p?"?project="+p.id:"")}>{t("客户需求","Customer needs")}</a>}
      {!p&&data.canCreate&&add("create",label("create"))}
      {p&&owner&&view==="overview"&&transitions[p.status].length>0&&<button className="primary-button" onClick={()=>edit({op:"status"})}>{label("status")}</button>}
      {p&&owner&&view==="members"&&add("member",label("member"))}

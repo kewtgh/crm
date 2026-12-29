@@ -29,11 +29,11 @@ module.exports=async({browser,base,report,observe})=>{
   await box.getByRole("option").first().click();
   await input.press("Escape");
  };
- const read=async(label,selector)=>{
+ const read=async(label,selector,path=route)=>{
   await selector.first().waitFor();
   const width=await p.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]);
   assert.ok(width[1]<=width[0]+1,`${label} overflow ${width}`);
-  report.pages.push({route,label,viewport:p.viewportSize(),width});
+  report.pages.push({route:path,label,viewport:p.viewportSize(),width});
   console.log("Verified",label);
  };
  const save=async()=>{
@@ -110,11 +110,14 @@ module.exports=async({browser,base,report,observe})=>{
   await p.getByText("Earlier check-ins",{exact:true}).waitFor();
   await p.goBack();
   await read("source and back",p.getByText("Planning advocate",{exact:true}));
-  await language("zh-CN");await p.reload();await read("中文画像",p.getByText("细分与画像",{exact:true}));
+  const checkImprovement=require("./qa-product-improvement.cjs");
+  await checkImprovement({p,ctx,base,project,users,reader,outside,open,button,dialog,fill,choose,pick,read,date,language});
+  await p.goto(base+route+"?view=profiles&project="+project);await p.reload();await read("中文画像",p.getByText("细分与画像",{exact:true}));
   await tab("参与者");await open("撤回授权");await save();
   await tab("待复核");await read("撤回后复核",p.getByText("建立替代版本",{exact:true}));
   assert.equal(await p.locator("main article").count(),3);
   assert.equal((await (await get(ctx,{view:"profiles",project})).json()).total,0);
+  assert.equal((await (await ctx.request.get(base+"/api/product-improvement?view=board&project="+project)).json()).total,0);
   await p.setViewportSize({width:1440,height:960});
   await p.goto(base+route+"?view=projects&q=Study&status=IN_PROGRESS");await p.reload();
   await read("中文项目筛选",p.getByText("Study cadence",{exact:true}));

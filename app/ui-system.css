@@ -316,8 +316,8 @@ select:not([multiple]) { appearance:none; background-image:url("data:image/svg+x
 .select-trigger { gap:12px; }
 .select-trigger > span { min-width:0; overflow-wrap:anywhere; }
 .select-trigger > svg { flex-shrink:0; color:var(--muted); width:16px; height:16px; }
-.multi-select,.multi-search { display:grid; min-width:0; gap:var(--space-4); }
-.multi-search .search-field { width:100%; box-sizing:border-box; }
+.multi-select,.multi-search { display:grid; grid-template-columns:minmax(0,1fr); min-width:0; gap:var(--space-4); }
+.multi-search .search-field { width:100%; min-width:0; box-sizing:border-box; }
 .multi-selection-summary { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:var(--space-8); color:var(--muted); font-size:var(--text-annotation); }
 .multi-selected { display:flex; flex-wrap:wrap; gap:var(--space-4); padding:0; margin:0; list-style:none; max-height:9rem; overflow:auto; }
 .multi-selected > li { display:flex; align-items:center; gap:var(--space-4); max-width:100%; padding:var(--space-4) var(--space-8); border-radius:var(--radius-control); background:var(--brand-soft); }
