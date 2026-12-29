@@ -1,5 +1,14 @@
 # Product Intelligence
 
+## Research handoff in v3.61.0
+
+Open [Customer Research](CUSTOMER_RESEARCH.md) in the commercial workspace. Projects can
+reference multiple existing products. Product links do not authorize CRM material, represent
+customers or change financial attribution. Findings, segments and personas keep their project
+scope. No research AI, demand taxonomy, improvement decisions or task automation in this increment.
+Phase 9C owns the next workflow. Phase 9D still needs a single positive fixture for posted revenue,
+commission and guardian feedback on the same product. Separate domain checks do not close it.
+
 ## Using the workspace in v3.60.1
 
 Open **Products → Performance**. The default period is the last 30 workspace dates including

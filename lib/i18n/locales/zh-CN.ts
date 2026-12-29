@@ -196,6 +196,7 @@ export const zhCN: Messages = {
   "nav.opportunities": "商机",
   "nav.performance": "业绩目标与分析",
   "nav.contracts": "合同与续约",
+  "nav.research": "用户研究",
   "nav.products": "产品与服务",
   "nav.schedule": "日程与任务",
   "nav.calendar": "双月日历",

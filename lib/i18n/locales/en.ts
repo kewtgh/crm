@@ -198,6 +198,7 @@ export const en: Messages = {
   "nav.opportunities": "Opportunities",
   "nav.performance": "Targets & performance",
   "nav.contracts": "Contracts & renewals",
+  "nav.research": "Customer research",
   "nav.products": "Products & services",
   "nav.schedule": "Schedule & tasks",
   "nav.calendar": "Two-month calendar",

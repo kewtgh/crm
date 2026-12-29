@@ -251,6 +251,7 @@ async function privacyExport(job){
   appendPrivacyRecords(rows,"student_analysis_history",academic.studentAnalysis);
   appendPrivacyRecords(rows,"student_report",academic.studentReports);
   appendPrivacyRecords(rows,"guardian_report_access",academic.guardianAccess);
+  appendPrivacyRecords(rows,"research_participation",academic.research);
   const enrollmentRecords=await enrollmentPrivacyRecords(requestAll,job.workspace_id,students.map(item=>item.id));
   appendPrivacyRecords(rows,"student_enrollment",enrollmentRecords.enrollments);
   appendPrivacyRecords(rows,"commission_accrual",await commissionPrivacyRecords(requestAll,job.workspace_id,enrollmentRecords.enrollments.map(item=>item.id)));
@@ -392,6 +393,7 @@ async function expireArtifacts(){const expired=await request(`/db/table/generate
 
 try{
   await expireArtifacts();
+  await request("/db/rpc/research_expire",{method:"POST",body:"{}"});
   await request("/db/rpc/ai_maintain_runs", { method:"POST", body:"{}" }).catch(() => {
     process.stderr.write("[generated-jobs] AI run maintenance deferred\n");
   });

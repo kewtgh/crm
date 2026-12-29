@@ -1,6 +1,10 @@
 # ewaya CRM
 
-Current release candidate: **v3.60.1**
+Current release candidate: **v3.61.0**
+
+## v3.61.0 — Customer research
+
+[Customer Research](docs/CUSTOMER_RESEARCH.md) adds a project workspace for authorized samples, evidence, reviewed findings, segments and personas. Migration 168 extends the existing privacy export and retention worker. Research cannot change product settings, issue marketing permission or dispatch AI.
 
 ## v3.60.1 — Product performance
 

@@ -35,6 +35,7 @@ export const navigationDestinations: readonly NavigationDestination[] = [
   entry("leads", "commercial", "nav.leads", "/leads", "leads.view"),
   entry("opportunities", "commercial", "nav.opportunities", "/opportunities", "opportunities.view"),
   entry("products", "commercial", "nav.products", "/products"),
+  entry("research", "commercial", "nav.research", "/customer-research", "education.view"),
   entry("contracts", "commercial", "nav.contracts", "/contracts", "contracts.view"),
   entry("finance", "commercial", "nav.finance", "/finance", "finance.view"),
   entry("revenue", "commercial", "revenue.workspace", "/finance/revenue", "revenue.recognition.view"),

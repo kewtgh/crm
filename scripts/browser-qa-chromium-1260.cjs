@@ -24,7 +24,7 @@ if(process.env.CI==="true"&&gitState!=="clean")throw new Error(`CI browser evide
 
 function envFile(){
   const values={};
-  if(["student-progress","student-360","education-journey","service-continuity","lifecycle-actions","academic-development","product-acceptance","business-continuity","student-reports","student-ai","ai-platform"].includes(process.env.QA_SCOPE))return values;
+  if(["customer-research","student-progress","student-360","education-journey","service-continuity","lifecycle-actions","academic-development","product-acceptance","business-continuity","student-reports","student-ai","ai-platform"].includes(process.env.QA_SCOPE))return values;
   if(["privacy-calendar","personal-settings","global-discovery","approval-review","communications-recovery","recycle-recovery","student-lifecycle","task-completion","notification-integrity","quality-triage","calendar-exports","action-review","staff-lifecycle","personal-governance"].includes(process.env.QA_SCOPE))return values;
   const filename=path.resolve(".env.local");
   if(!fs.existsSync(filename))return values;
@@ -517,6 +517,8 @@ async function main(){
       await require("./qa-commercial-links.cjs")({browser,base,output,report,observe});
     }else if(env.QA_SCOPE==="enrollments"){
       await require("./qa-enrollments.cjs")({browser,base,output,report,observe});
+    }else if(env.QA_SCOPE==="customer-research"){
+      await require("./qa-customer-research.cjs")({browser,base,report,observe});
     }else if(env.QA_SCOPE==="product-cohorts"){
       await require("./qa-product-cohorts.cjs")({browser,base,output,report,observe});
     }else if(env.QA_SCOPE==="family-purchasing"){
