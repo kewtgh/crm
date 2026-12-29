@@ -1,6 +1,10 @@
 # ewaya CRM
 
-Current release candidate: **v3.60.0**
+Current release candidate: **v3.60.1**
+
+## v3.60.1 — Product performance
+
+[Product Intelligence](docs/PRODUCT_INTELLIGENCE.md) adds permission-filtered product and cohort comparisons, monthly events, source details and a paged catalogue. Customer research stays separate.
 
 ## v3.60.0 — Product portfolio preview
 

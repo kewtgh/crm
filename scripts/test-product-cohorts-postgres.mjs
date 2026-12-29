@@ -32,6 +32,11 @@ try {
   for (const role of ["APP", "SYSTEM", "WORKER", "MIGRATOR", "BACKUP"]) env[`CRM_${role}_DB_PASSWORD`] = randomBytes(32).toString("hex");
   run(process.execPath, ["scripts/db-bootstrap.mjs"], env);
   run(process.execPath, ["scripts/db-migrate.mjs"], env);
+  if(process.argv.includes("--performance")){
+    const {runBusinessContinuity}=await import("./test-business-continuity-postgres.mjs");
+    const {verifyPerformance}=await import("./verify-product-performance.mjs");
+    await runBusinessContinuity(client,verifyPerformance);
+  }
   const ws = "00000000-0000-4000-8000-000000000001", actor = randomUUID(), otherWs = randomUUID(), foreignActor = randomUUID();
   await client.query("insert into app_auth.accounts(id,email,username) values($1,'cohorts-admin@example.test','cohorts-admin'),($2,'cohorts-other@example.test','cohorts-other')", [actor, foreignActor]);
   await client.query("insert into public.workspaces(id,slug,name) values($1,'cohorts-other','Other')", [otherWs]);

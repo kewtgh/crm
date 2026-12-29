@@ -1,4 +1,8 @@
-# Implementation status — v3.60.0 release candidate
+# Implementation status — v3.60.1 release candidate
+
+## v3.60.1 — Product performance
+
+[Product Intelligence](PRODUCT_INTELLIGENCE.md) adds permission-filtered product and cohort comparisons, monthly events, source details and a paged catalogue. Customer research stays separate.
 
 ## v3.60.0 — Product portfolio preview
 

@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import pg from "pg";
 import {randomUUID as id} from "node:crypto";
 import {safeTestDatabase} from "./student-ai-fixture.mjs";
-const db=new pg.Client({connectionString:safeTestDatabase()});
-await db.connect();
+import {pathToFileURL} from "node:url";
+
+export async function runBusinessContinuity(db,extra){
 const q=(sql,args)=>db.query(sql,args);
 const finance=id(),academic=id(),ws=id(),u=id(),v=id(),h=id(),b=id(),p=id(),c=id(),s=id(),school=id(),ct=id();
 try{
@@ -137,7 +138,14 @@ try{
  assert.deepEqual(await financial(),beforeClose);
  assert.ok(Number(beforeClose.outstanding)>0);
  assert.equal(await visible("recognized_revenue_facts"),0);
+ if(extra)await extra({db,ws,u,as,v,finance,p,c,siblings,school,contract,h});
  console.log("PASS two payments plus replay, refund, shared scope, expired contract with active service, closure with outstanding balance and no automatic Revenue");
  console.log("PASS A family lead, conversion replay, quote conversion, one shared contract, two enrollments, application, visa preparation, confirmed entry, transfer plan and separate service");
  console.log("PASS two siblings, buyer guard, owner eligibility, receipt replay, independent roles, acceptance, stale source, revocation and withdrawal");
-} finally {await q("rollback");await db.end()}
+} finally {await q("rollback")}
+}
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
+ const db=new pg.Client({connectionString:safeTestDatabase()});
+ await db.connect();
+ try {await runBusinessContinuity(db)} finally {await db.end()}
+}

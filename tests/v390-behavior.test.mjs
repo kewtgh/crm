@@ -13,7 +13,11 @@ test("makes product editing discoverable and exposes Markdown details with purch
   assert.match(page,/className="product-row-actions"/);
   assert.match(page,/setEditProduct\(product\)/);
   assert.match(page,/setDetailProduct\(product\)/);
-  assert.match(await source("components/product-detail-panel.tsx"),/product\.purchasers\.map/);
+  assert.match(await source("components/product-detail-panel.tsx"),/tab === "purchasers" && <Buyers product=\{product\}/);
+  const buyers=await source("components/product-directory-controls.tsx");
+  assert.match(buyers,/\/api\/product-directory\?buyers=/);
+  assert.match(buyers,/buyers\.map\(buyer=><article key=\{buyer\.contractId\}/);
+  assert.match(buyers,/result\?\.items\?\?product\.purchasers/);
   assert.match(page,/data-markdown="true"/);
 });
 

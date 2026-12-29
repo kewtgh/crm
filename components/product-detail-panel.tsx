@@ -1,5 +1,6 @@
 "use client";
 
+import { Buyers } from "./product-directory-controls";
 import { useState } from "react";
 import { CircleDollarSign, Pencil, Trash2 } from "lucide-react";
 import type { ProductRecord } from "@/lib/product-repository";
@@ -27,7 +28,7 @@ export function ProductDetailPanel({product, canManage, canDelete, pending, onEd
       {tab === "cohorts" && <ProductCohortsPanel product={product} canManage={canManage} onPendingChange={onPendingChange}/>}
       {tab === "overview" && <section className="detail-section"><h3>{t("products.introduction")}</h3><MarkdownContent value={description} empty={t("products.introductionEmpty")}/></section>}
       {tab === "prices" && <section className="detail-section"><h3>{t("productDetail.prices")}</h3><p className="detail-list-caption">{t("productDetail.priceHelp")}</p><div className="detail-record-list">{product.prices.map(price=><article key={price.currency}><div><b>{price.currency}</b><small>{t("productDetail.effective")}: {price.effectiveFrom?formatDate(price.effectiveFrom,{dateOnly:true}):"—"}</small></div><strong>{money(price.amount,price.currency)}</strong></article>)}</div>{!product.prices.length&&<p className="detail-empty">{t("productDetail.noPrices")}</p>}</section>}
-      {tab === "purchasers" && <section className="detail-section"><h3>{t("products.purchasers")} <small>{product.purchasers.length}</small></h3><div className="detail-record-list">{product.purchasers.map(buyer=><article key={buyer.contractId}><div><b>{(locale==="en"?buyer.nameEn:buyer.nameZh)||buyer.nameZh||buyer.nameEn}</b><small>{buyer.contractNumber} · {t(`contracts.status.${buyer.contractStatus.toLowerCase()==="pending_approval"?"pending":buyer.contractStatus.toLowerCase()}`)}</small></div><div><strong>{money(buyer.confirmedSpend,buyer.currency)}</strong><small>{t("contracts.relationshipLevel",{level:buyer.relationshipLevel})}</small></div></article>)}</div>{!product.purchasers.length&&<p className="detail-empty">{t("products.noPurchasers")}</p>}</section>}
+      {tab === "purchasers" && <Buyers product={product} money={money}/>}
     </DetailTabs>
     {(canManage||canDelete)&&<footer className="detail-actions">{canManage&&<><button className="secondary-button" type="button" disabled={pending} onClick={onPrice}><CircleDollarSign size={16}/>{t("products.managePrice")}</button><button className="primary-button" type="button" disabled={pending} onClick={onEdit}><Pencil size={16}/>{t("common.edit")}</button></>}{canDelete&&<MoreActions label={t("ui.moreActionsFor",{name:(locale==="en"?product.nameEn:product.nameZh)||product.nameZh||product.nameEn})}><button className="danger-menu-action" role="menuitem" type="button" disabled={pending} onClick={onDelete}><Trash2 size={16}/>{t("common.delete")}</button></MoreActions>}</footer>}
   </div>;

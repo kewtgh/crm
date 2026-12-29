@@ -7,7 +7,10 @@ module.exports = async ({browser, base, output, report, observe}) => {
     const page = await context.newPage(); observe(page); page.setDefaultTimeout(4000);
     const health = await page.goto(`${base}/api/health`); assert.ok(health?.ok()); assert.equal((await health.json()).version, report.evidence.appVersion);
     assert.equal((await context.request.get(`${base}/api/product-cohorts?productId=00000000-0000-4000-8000-000000000001`)).status(), 401);
-    assert.equal((await context.request.post(`${base}/api/product-cohorts`, {data: {}})).status(), 401);
+    // Production checks the mutation origin before resolving the session.
+    const endpoint = `${base}/api/product-cohorts`;
+    assert.equal((await context.request.post(endpoint, {headers:{Origin:"https://untrusted.example.invalid"}, data:{}})).status(), 403);
+    assert.equal((await context.request.post(endpoint, {headers:{Origin:new URL(base).origin}, data:{}})).status(), 401);
     await page.route("**/api/product-cohorts**", async route => {
       if (route.request().method() === "GET") {
         if (failRead) { failRead = false; return route.fulfill({status: 503, json: {code: "COHORT_LOAD_FAILED"}}); }
@@ -19,7 +22,7 @@ module.exports = async ({browser, base, output, report, observe}) => {
       let row = receipts.get(body.requestKey);
       if (!row) {
         const index = rows.findIndex(item => item.id === body.id);
-        row = {...body.data, id: body.id, workspaceId: "00000000-0000-4000-8000-000000000001", revision: (body.expectedRevision ?? 0) + 1, createdBy: null, createdAt: "2026-10-03", updatedAt: "2026-10-03"};
+        row = {...body.data, code:body.data.code==="AUTO"?"COH-2027-001":body.data.code, id: body.id, workspaceId: "00000000-0000-4000-8000-000000000001", revision: (body.expectedRevision ?? 0) + 1, createdBy: null, createdAt: "2026-10-03", updatedAt: "2026-10-03"};
         if (index < 0) rows.push(row); else rows[index] = row;
         receipts.set(body.requestKey, row);
       }
@@ -36,7 +39,7 @@ module.exports = async ({browser, base, output, report, observe}) => {
     await dialog.getByText("此产品尚无招生与交付批次。", {exact:true}).waitFor();
     await dialog.getByRole("button", {name:"新建批次", exact:true}).click();
     await dialog.locator('[name="nameZh"]').fill("GAPP 秋季 2027");
-    await dialog.locator('[name="code"]').fill("GAPP-FALL-2027");
+    assert.equal(await dialog.locator('[name="code"]').inputValue(),"AUTO");
     await dialog.locator('[name="intakeType"]').selectOption("FALL");
     await dialog.locator('[name="status"]').selectOption("RECRUITING");
     await dialog.locator('[name="applicationDeadline"]').fill("2027-10-01");
@@ -47,11 +50,13 @@ module.exports = async ({browser, base, output, report, observe}) => {
     await dialog.locator('[name="targetEnrollment"]').fill("0"); await dialog.locator('[name="capacity"]').fill("30");
     unknownNext = true; await dialog.getByRole("button", {name:"保存", exact:true}).click();
     await dialog.getByRole("button", {name:"重试并确认保存结果", exact:true}).waitFor();
-    assert.equal(await dialog.locator('[name="code"]').isDisabled(), true);
+    assert.equal(await dialog.locator('[name="nameZh"]').isDisabled(), true);
     await page.keyboard.press("Escape"); assert.equal(await dialog.isVisible(), true);
     await dialog.getByRole("button", {name:"重试并确认保存结果", exact:true}).click();
     await dialog.getByText("批次已保存。", {exact:true}).waitFor();
     assert.deepEqual(requests[0], requests[1]); assert.equal(rows.length, 1); assert.equal(rows[0].targetEnrollment, 0);
+    assert.equal(requests[0].data.code,"AUTO");
+    await dialog.getByText("COH-2027-001",{exact:false}).first().waitFor();
     await dialog.getByRole("button", {name:"编辑批次：GAPP 秋季 2027", exact:true}).click();
     await dialog.locator('[name="academicYear"]').fill("保留冲突草稿"); conflictNext = true;
     await dialog.getByRole("button", {name:"保存", exact:true}).click(); await dialog.getByText(/此批次已被其他人修改/).waitFor();

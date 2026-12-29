@@ -4,10 +4,14 @@ export type ProductPrice={currency:string;amount:number;effectiveFrom:string};
 export type ProductCurrencyMetric={revenue:number;customers:number};
 export type ProductPurchaser={organizationId:string;buyerType?:"ORGANIZATION"|"HOUSEHOLD"|"CONTACT";nameZh:string;nameEn:string;contractId:string;contractNumber:string;contractStatus:string;relationshipLevel:number;currency:string;contractValue:number;confirmedSpend:number};
 export type ProductLifecycleStatus="DRAFT"|"ACTIVE"|"PAUSED";
-export type ProductRecord={id:string;nameZh:string;nameEn:string;code:string;descriptionZhMarkdown:string;descriptionEnMarkdown:string;price:number;prices:ProductPrice[];metrics:Record<string,ProductCurrencyMetric>;purchasers:ProductPurchaser[];billing:string;billingCode:"PROJECT"|"TERM"|"MONTH"|"YEAR"|"SCHOOL_YEAR"|"SEASON";duration:string;durationEn:string;customers:number;revenue:number;active:boolean;lifecycleStatus:ProductLifecycleStatus;isDefault:boolean;currency:string;updatedAt:string};
+export type ProductRecord={id:string;nameZh:string;nameEn:string;code:string;descriptionZhMarkdown:string;descriptionEnMarkdown:string;price:number;prices:ProductPrice[];metrics:Record<string,ProductCurrencyMetric>;purchasers:ProductPurchaser[];purchaserCount?:number;billing:string;billingCode:"PROJECT"|"TERM"|"MONTH"|"YEAR"|"SCHOOL_YEAR"|"SEASON";duration:string;durationEn:string;customers:number;revenue:number;active:boolean;lifecycleStatus:ProductLifecycleStatus;isDefault:boolean;currency:string;updatedAt:string};
 
 export async function listProducts():Promise<ProductRecord[]>{
   const products=await databaseJson<Array<Record<string,unknown>>>("/db/rpc/product_catalog_snapshot",{method:"POST",body:"{}"});
+  return productRecords(products);
+}
+
+export function productRecords(products:Array<Record<string,unknown>>):ProductRecord[]{
   return products.map((item)=>{
     const prices=(item.prices as ProductPrice[]|undefined)??[];
     const metrics=(item.metrics as Record<string,ProductCurrencyMetric>|undefined)??{};
@@ -21,7 +25,7 @@ export async function listProducts():Promise<ProductRecord[]>{
     return {
       id:String(item.id),nameZh:String(item.nameZh),nameEn:String(item.nameEn),code:String(item.code),
       descriptionZhMarkdown:String(item.descriptionZhMarkdown??""),descriptionEnMarkdown:String(item.descriptionEnMarkdown??""),
-      price:Number(primary.amount),prices,metrics,purchasers,
+      price:Number(primary.amount),prices,metrics,purchasers,purchaserCount:item.purchaserCount==null?undefined:Number(item.purchaserCount),
       billing:`products.billing.${String(item.billing).toLowerCase().replace("school_year","schoolYear")}`,
       billingCode:String(item.billing) as ProductRecord["billingCode"],
       duration:String(item.durationZh),durationEn:String(item.durationEn),
