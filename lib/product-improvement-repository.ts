@@ -108,9 +108,76 @@ const planColumns=`select i.*,p.name project,public.research_role(p.id) member,b
 const coverColumns=`select c.*,p.code,p.name_zh zh,p.name_en en,${staff("u")} assessor
  from public.product_need_coverage c join public.products p on p.id=c.product_id
  left join public.user_profiles u on u.user_id=c.assessor`;
-const scopeColumns=`select c.id,c.level,n.id need_id,n.title zh,n.title en,n.version,'v'||n.version||' · '||c.level detail
- from public.improvement_scope l join public.product_need_coverage c on c.id=l.coverage_id
- join public.customer_needs n on n.id=c.need_id`;
+const scopeColumns=`select c.id,c.level,n.id need_id,n.title zh,n.title en,n.version,'v'||n.version||' · '||c.level detail,l.improvement_id
+ from links l join assessments c on c.id=l.coverage_id join needs n on n.id=c.need_id`;
+
+// The isolated acceptance harness explains this same query under crm_app and the actor's RLS context.
+export function improvementListSql(q:ImprovementQuery,ids:string[]){
+  const args:unknown[]=[],b=(v:unknown)=>"$"+args.push(v);
+  let body:string,order:string,expand="select * from page";
+  if(q.view==="categories"){
+   body=`select c.*,p.name parent from public.need_categories c left join public.need_categories p on p.id=c.parent_id
+     where strpos(lower(c.name),lower(${b(q.q)}))>0`+(q.history?"":" and c.archived_at is null");
+   order="position,name,id";
+  }else if(q.view==="attention"){
+   if(!q.project)denied();
+   body=`select * from public.improvement_attention(${b(q.project)})`;order="recorded desc,id";
+  }else if(q.view==="board"){
+   body=planColumns;order="created_at desc,id";
+   if(q.project)body+=" and i.project_id="+b(q.project);
+   if(q.product)body+=" and i.product_id="+b(q.product);
+   if(q.focus)body+=" and i.id="+b(q.focus);
+   if(q.owner)body+=" and i.owner_id="+b(q.owner);
+   if(q.outcome)body+=" and v.verdict="+b(q.outcome);
+   if(q.stage)body+=" and i.status="+b(q.stage);
+   if(q.grade)body+=" and i.priority="+b(q.grade);
+   if(q.q)body+=" and strpos(lower(i.title),lower("+b(q.q)+"))>0";
+   if(q.need)body+=` and exists(select from public.improvement_scope l join public.product_need_coverage c on c.id=l.coverage_id
+      where l.improvement_id=i.id and c.need_id=${b(q.need)})`;
+   // Limit each RLS traversal to this page's keys before joining the protected sets.
+   expand=`with links as materialized(
+      select improvement_id,coverage_id from public.improvement_scope where improvement_id=any(array(select id from page))
+    ), assessments as materialized(
+      select id,level,need_id from public.product_need_coverage where id=any(array(select coverage_id from links))
+    ), needs as materialized(
+      select id,title,version from public.customer_needs where id=any(array(select need_id from assessments))
+    ), visible_scope as materialized(
+      ${scopeColumns}
+    ), decision as (
+      select distinct on (e.improvement_id) e.improvement_id,e.action,e.review_on
+      from public.improvement_events e join page p on p.id=e.improvement_id
+      order by e.improvement_id,(p.status='PROPOSED' and e.action in ('ADJUST','RESEARCH')) desc,e.revision desc
+    )
+    select i.*,d.action decision,d.review_on,
+      coalesce((select jsonb_agg(to_jsonb(s)-'improvement_id' order by s.zh,s.id)
+        from visible_scope s where s.improvement_id=i.id),'[]') scope
+    from page i left join decision d on d.improvement_id=i.id`;
+  }else{
+   body=needColumns;order="parent nulls first,category,created_at desc,id";
+   if(q.project)body+=" and n.project_id="+b(q.project);
+   if(q.focus)body+=" and n.id="+b(q.focus);
+   if(!q.history&&!q.focus)body+=" and n.retired_at is null";
+   if(q.q)body+=" and strpos(lower(n.title||' '||n.problem),lower("+b(q.q)+"))>0";
+   if(q.stage)body+=" and n.status="+b(q.stage);
+   if(q.category)body+=" and (n.category_id="+b(q.category)+" or c.parent_id="+b(q.category)+")";
+   if(q.grade)body+=" and n.importance="+b(q.grade);
+   if(q.product&&q.view==="needs")body+=` and exists(select from public.product_need_coverage x where x.need_id=n.id and x.product_id=${b(q.product)} and x.retired_at is null)`;
+   const scope=ids.length?" and c.product_id=any("+b(ids)+"::uuid[])":"";
+   const historical=q.history&&q.focus;
+   expand=`select n.*,
+    coalesce((select jsonb_agg(s order by purpose,id) from (select d.id,d.kind,d.title zh,d.title en,d.version,s.purpose,
+     d.kind||' · v'||d.version detail from public.need_sources s join public.research_documents d on d.id=s.document_id where s.need_id=n.id)s),'[]') sources,
+    (select count(*) from public.product_need_coverage c where c.need_id=n.id ${historical?"":"and c.retired_at is null"}${scope}) linked,
+    coalesce((select jsonb_agg(a) from (${coverColumns} where c.need_id=n.id ${historical?"":"and c.retired_at is null"}${scope}
+      order by c.assessed_at desc,c.id limit 12 offset ${b((q.part-1)*size)}) a),'[]') coverage,
+    (select count(distinct l.improvement_id) from public.improvement_scope l join public.product_need_coverage c on c.id=l.coverage_id
+     where c.need_id=n.id) plans from page n`;
+  }
+  const text=`with matched as materialized(${body}), page as (
+   select * from matched order by ${order} limit 12 offset ${b((q.page-1)*size)})
+   select (select count(*)::int from matched) total,coalesce(jsonb_agg(x order by ${order}),'[]') items from (${expand}) x`;
+  return {text,args};
+}
 
 export async function readImprovement(actor:AiActor,input:unknown){
  const parsed=improvementQuery.safeParse(input);
@@ -144,55 +211,8 @@ export async function readImprovement(actor:AiActor,input:unknown){
       where u.user_id=$1 and exists(select from public.product_improvements i where i.owner_id=u.user_id)`,[q.owner])).rows[0];
     if(!owner)denied();data.filters.owner=owner;
   }
-  const args:unknown[]=[],b=(v:unknown)=>"$"+args.push(v);
-  let body:string,order:string,expand="select * from page";
-  if(q.view==="categories"){
-   body=`select c.*,p.name parent from public.need_categories c left join public.need_categories p on p.id=c.parent_id
-     where strpos(lower(c.name),lower(${b(q.q)}))>0`+(q.history?"":" and c.archived_at is null");
-   order="position,name,id";
-  }else if(q.view==="attention"){
-   if(!q.project)denied();
-   body=`select * from public.improvement_attention(${b(q.project)})`;order="recorded desc,id";
-  }else if(q.view==="board"){
-   body=planColumns;order="created_at desc,id";
-   if(q.project)body+=" and i.project_id="+b(q.project);
-   if(q.product)body+=" and i.product_id="+b(q.product);
-   if(q.focus)body+=" and i.id="+b(q.focus);
-   if(q.owner)body+=" and i.owner_id="+b(q.owner);
-   if(q.outcome)body+=" and v.verdict="+b(q.outcome);
-   if(q.stage)body+=" and i.status="+b(q.stage);
-   if(q.grade)body+=" and i.priority="+b(q.grade);
-   if(q.q)body+=" and strpos(lower(i.title),lower("+b(q.q)+"))>0";
-   if(q.need)body+=` and exists(select from public.improvement_scope l join public.product_need_coverage c on c.id=l.coverage_id
-      where l.improvement_id=i.id and c.need_id=${b(q.need)})`;
-   expand=`select i.*,d.action decision,d.review_on,
-      coalesce((select jsonb_agg(s order by zh,id) from (${scopeColumns} where l.improvement_id=i.id)s),'[]') scope
-    from page i left join lateral(select action,review_on from public.improvement_events where improvement_id=i.id
-       order by (i.status='PROPOSED' and action in ('ADJUST','RESEARCH')) desc,revision desc limit 1)d on true`;
-  }else{
-   body=needColumns;order="parent nulls first,category,created_at desc,id";
-   if(q.project)body+=" and n.project_id="+b(q.project);
-   if(q.focus)body+=" and n.id="+b(q.focus);
-   if(!q.history&&!q.focus)body+=" and n.retired_at is null";
-   if(q.q)body+=" and strpos(lower(n.title||' '||n.problem),lower("+b(q.q)+"))>0";
-   if(q.stage)body+=" and n.status="+b(q.stage);
-   if(q.category)body+=" and (n.category_id="+b(q.category)+" or c.parent_id="+b(q.category)+")";
-   if(q.grade)body+=" and n.importance="+b(q.grade);
-   if(q.product&&q.view==="needs")body+=` and exists(select from public.product_need_coverage x where x.need_id=n.id and x.product_id=${b(q.product)} and x.retired_at is null)`;
-   const scope=ids.length?" and c.product_id=any("+b(ids)+"::uuid[])":"";
-   const historical=q.history&&q.focus;
-   expand=`select n.*,
-    coalesce((select jsonb_agg(s order by purpose,id) from (select d.id,d.kind,d.title zh,d.title en,d.version,s.purpose,
-     d.kind||' · v'||d.version detail from public.need_sources s join public.research_documents d on d.id=s.document_id where s.need_id=n.id)s),'[]') sources,
-    (select count(*) from public.product_need_coverage c where c.need_id=n.id ${historical?"":"and c.retired_at is null"}${scope}) linked,
-    coalesce((select jsonb_agg(a) from (${coverColumns} where c.need_id=n.id ${historical?"":"and c.retired_at is null"}${scope}
-      order by c.assessed_at desc,c.id limit 12 offset ${b((q.part-1)*size)}) a),'[]') coverage,
-    (select count(distinct l.improvement_id) from public.improvement_scope l join public.product_need_coverage c on c.id=l.coverage_id
-     where c.need_id=n.id) plans from page n`;
-  }
-  const {rows:[result]}=await db.query(`with matched as materialized(${body}), page as (
-   select * from matched order by ${order} limit 12 offset ${b((q.page-1)*size)})
-   select (select count(*)::int from matched) total,coalesce(jsonb_agg(x order by ${order}),'[]') items from (${expand}) x`,args);
+  const {text,args}=improvementListSql(q,ids);
+  const {rows:[result]}=await db.query(text,args);
   data.total=result.total;
   Object.assign(data,{[q.view==="matrix"?"needs":q.view]:result.items});
   if(q.focus&&data.needs?.[0]){

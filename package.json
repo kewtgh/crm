@@ -1,6 +1,6 @@
 {
   "name": "lumina-crm",
-  "version": "3.62.0",
+  "version": "3.62.1",
   "private": true,
   "packageManager": "npm@12.2.3",
   "engines": {
@@ -43,6 +43,7 @@
     "test:cohorts": "node --import tsx --test --test-isolation=none --test-concurrency=1 tests/product-cohorts.test.mjs",
     "test:commissions": "node --import tsx --test --test-isolation=none tests/commissions.test.mjs",
     "test:commissions:postgres": "node scripts/run-bounded.mjs --label commission-postgres --timeout-seconds 55 --idle-seconds 25 -- node scripts/test-commission-postgres.mjs",
+    "test:phase9:integrated": "node --import tsx scripts/test-phase9-integrated.mjs",
     "test:research:postgres": "node scripts/run-bounded.mjs --label research-postgres --timeout-seconds 200 --idle-seconds 145 -- node --import tsx scripts/test-customer-research-postgres.mjs",
     "test:product-performance:postgres": "node scripts/run-bounded.mjs --label product-performance --timeout-seconds 100 --idle-seconds 65 -- node --import tsx scripts/test-product-cohorts-postgres.mjs --performance",
     "test:business-continuity:postgres": "node scripts/run-bounded.mjs --label business-continuity --timeout-seconds 55 --idle-seconds 30 -- node scripts/test-business-continuity-postgres.mjs",

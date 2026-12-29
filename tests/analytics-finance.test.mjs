@@ -13,6 +13,11 @@ test('collection visualization preserves exact per-currency server values and st
  const data=financeChartFixture(),before=structuredClone(data);
  const html=render(React.createElement(FinanceCollectionChart,{series:data.collectionSeries}));
  assert.equal((html.match(/class="finance-currency-chart"/g)||[]).length,2);
+ assert.match(html,/<title [^>]*>CNY · 按应收月份分组的应收与已结算金额<\/title>/);
+ for(const row of data.collectionSeries){
+  assert.ok(html.includes(`<title>${row.month} · 应收 ${row.currency} ${row.scheduled}</title>`));
+  assert.ok(html.includes(`<title>${row.month} · 已结算 ${row.currency} ${row.settled}</title>`));
+ }
  for(const amount of ['CNY 1000.00','CNY 700.00','USD 200.00','USD 100.00'])assert.ok(html.includes(amount));
  assert.ok(html.includes('这些金额不是已确认收入'));assert.ok(!html.includes('2700.00'));assert.deepEqual(data,before);
 });

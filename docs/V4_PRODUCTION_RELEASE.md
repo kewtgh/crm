@@ -1,6 +1,8 @@
 # V4.0 生产发布操作手册
 
-**决策为 NO-GO。** 本地存储治理候选为 [v3.59.4](PRODUCTION_STORAGE.md)，当前没有经批准的生产目标 SHA。管理员已报告接受版本 v3.59.3（08d845f8）及回退版本 f160bdef，仍需现场核对回执和迁移账本。本页仅供演练和审批使用。以下生产命令均未执行。先看[候选证据及阻断清单](V4_RELEASE_CANDIDATE.md)，再按[现行 Bash 合同](PRODUCTION_BASH_RELEASE.md)与[备份恢复规程](BACKUP_RESTORE.md)执行。
+**生产 NO-GO，等待 Owner 授权。** 最近确认的接受版本为 v3.59.4，完整 SHA 为 `7e377087ebd9a50a71dc7c95afb6bcdf76127c0c`。本地 [Phase 9D 候选](PHASE_9_INTEGRATED_ACCEPTANCE.md) 使用此版本的 Git 原始对象和合成业务数据进行演练。线上接受回执、待处理请求、镜像和迁移指纹仍需当场核实。以下操作仅供获批管理员使用。先看[发布合同](PRODUCTION_BASH_RELEASE.md)、[存储治理](PRODUCTION_STORAGE.md)和[备份与恢复](BACKUP_RESTORE.md)。
+
+本次计划从 172 项账本一次前进到 175 项。168 建立用户研究，169 建立需求及改进，170 限定报告来源的报名查询。先对照接受版本和目标树核对每个历史文件摘要。若基线不同、有额外对象漂移或待恢复请求，停止并复核适用路径。构建前确认磁盘和 inode 准入、备份独立预算、受保护的完整加密集合以及可用的恢复密钥。迁移后禁止仅凭旧镜像存在切回。验收后核查 Web、Worker、HTTPS、存储维护结果和每日维护定时器，使用已批准的非个人测试资料核实权限与经营口径。
 
 ## 1. 变更单与基线
 
@@ -32,7 +34,7 @@ systemctl show -p ActiveState -p SubState -p Result lumina-crm.service lumina-cr
 
 | 能力 | 候选要求 | 放行条件 |
 | --- | --- | --- |
-| 基础运行 | 保留现行 Rootless 身份、Compose、数据库各用途角色、对象存储、认证及加密 Secrets。保持 TLS 校验和代理隔离 | 对实际旧版逐文件检查单元和运行配置。从本地 v3.58.0、v3.59.0 到该候选没有新增 systemd、Compose、Dockerfile 或部署脚本差异。生产差异未知 |
+| 基础运行 | 保留现行 Rootless 身份、Compose、数据库各用途角色、对象存储、认证及加密 Secrets。保持 TLS 校验和代理隔离 | v3.59.4 至本候选未改部署目录和 Dockerfile。核对现场单元、每日清理器及恢复点。不得假定运行配置与 Git 一致 |
 | 备份及恢复 | 沿用配置的模式、存储标识、对象根、密钥、完整标记和保护凭据 | 本地集合最多三份，保护集合占槽。先查容量及恢复凭据，禁止人工删除标记。上传要求向本地模式过渡须走单独批准的[转换流程](BACKUP_RESTORE.md#first-deployment-from-the-upload-required-operations-image) |
 | AI | 首次升级保持未批准的 Provider 和 Route 关闭。核对历史启用项，不假设迁移会禁用它们 | 逐项核对模型、提示版本、字段、学生及用途、地域、保留和删除、限额、授权撤销与备用路由。报告用途另批 |
 | 密钥 | 启用 AI 时由管理员独立保管 `LUMINA_AI_KEYS` 和 `LUMINA_AI_ACTIVE_KEY`，旧版本随可恢复的密文保留 | 按[管理指南](AI_PLATFORM_ADMIN.md)采用 32 字节随机密钥与标准 Base64。离线核验密钥版本、绑定对象及解密。丢失时停用受影响服务并轮换凭据，无法恢复的临时草稿过期处理。AI 密钥和备份密钥分别保管 |

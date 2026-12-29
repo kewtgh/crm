@@ -1,8 +1,12 @@
-# Implementation status — v3.62.0 release candidate
+# Implementation status — v3.62.1 release candidate
+
+## v3.62.1 — Integrated acceptance
+
+The Phase 9 scope is frozen. See [integrated acceptance](PHASE_9_INTEGRATED_ACCEPTANCE.md) for the candidate identity, isolated upgrade from v3.59.4, cross-role checks and outstanding release conditions. Historical test counts below apply only to their respective candidates.
 
 ## v3.62.0 — Customer needs and product improvement
 
-[Product improvement](PRODUCT_IMPROVEMENT.md) connects reviewed research to versioned needs, product coverage, decisions, CRM tasks and human impact reviews. Migration 169 extends research erasure to downstream content. Product configuration, contracts and financial records remain independent. Phase 9D joint acceptance is pending.
+[Product improvement](PRODUCT_IMPROVEMENT.md) connects reviewed research to versioned needs, product coverage, decisions, CRM tasks and human impact reviews. Migration 169 extends research erasure to downstream content. Product configuration, contracts and financial records remain independent. Joint acceptance was deferred to Phase 9D at this baseline.
 
 ## v3.61.0 — Customer research
 

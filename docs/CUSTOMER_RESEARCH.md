@@ -60,4 +60,6 @@
 
 浏览器源码指纹 `e4c45e0356dda34cab2a06d929b98b0c841696d74d5e82457d5386c3b98d8e2c`，构建摘要 `dffa640262fe4808c1418e110562e4461f6e9c5f98c12185da06c7ecaea96823`。本地保留 `work/p9b/` 下的迁移清单、契约、数据库、Worker 与构建结果及 `work/browser-qa-chromium-1260/p9b/phases/customer-research/report.json`。复验时先在开发 Docker 执行 `npm run release:verify -- --iidfile work/p9b/verify.iid`，再在没有其他构建占用 `dist` 的工作区设置 `RESEARCH_BROWSER=1` 执行 `npm run test:research:postgres`。该命令只启动临时本机服务和独立数据库，调用定向 `qa:chromium-1260`。
 
-未执行全站浏览器矩阵、生产规模验证、远端 CI 或生产发布。Phase 9C 接续需求及产品改进决策。Phase 9D 仍须补验同一产品的收入过账、佣金和家长反馈联合正例。
+v3.61.0 未执行全站浏览器矩阵、生产规模验证、远端 CI 或生产发布。后续见[产品改进](PRODUCT_IMPROVEMENT.md)和[同产品联合验收](PHASE_9_INTEGRATED_ACCEPTANCE.md)。
+
+选取支持证据和反例时，按实际摘要确认具体来源。一个细分若只引用另一位匿名受访者的独立材料，家长撤回授权不会使该细分自动失效。若其依据中包含该家长的反馈，正式擦除将沿关联版本处理该细分及下游画像。不能仅凭同属一个项目判定资料应当删除或保留。

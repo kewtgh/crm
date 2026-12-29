@@ -7,7 +7,10 @@ Each entry filters the [improvement workspace](PRODUCT_IMPROVEMENT.md) and reche
 Coverage requires an explicit assessment of one product and one reviewed need version. No implicit coverage
 comes from the project product list. Impact review uses the existing **created** metric for new enrollments.
 It preserves the product and optional cohort selection, workspace dates and authority checks.
-The Phase 9D combined revenue, commission and feedback fixture remains open.
+[Phase 9D](PHASE_9_INTEGRATED_ACCEPTANCE.md) covers one product, one cohort, one reporting entity
+and the same period. Read the three drill targets independently. The revenue entry identifies the
+contract. The accrual and guardian response identify the enrollment. A single required quote line
+supplies the specified service reference. The receipt amount has no role in calculating that revenue.
 
 ## Research handoff in v3.61.0
 
@@ -15,8 +18,7 @@ Open [Customer Research](CUSTOMER_RESEARCH.md) in the commercial workspace. Proj
 reference multiple existing products. Product links do not authorize CRM material, represent
 customers or change financial attribution. Findings, segments and personas keep their project
 scope. No research AI, demand taxonomy, improvement decisions or task automation in this increment.
-Phase 9C owns the next workflow. Phase 9D still needs a single positive fixture for posted revenue,
-commission and guardian feedback on the same product. Separate domain checks do not close it.
+The original domain checks were separate. See the integrated case above for the later joint result.
 
 ## Using the workspace in v3.60.1
 
