@@ -240,3 +240,7 @@ Lumina Revenue runtime
 Tenant policy approval
 ≠ automatic recognition of every transaction
 ```
+
+## 后续衔接 · v3.67.0
+
+迁移 175 允许同一工作区逐主体审批和启用多个报告主体。多主体入口显式选择。仅 [产品经济性](PRODUCT_ECONOMICS.md) 使用新增管理核验，不改变正式收入、履约证据或原验收结论。

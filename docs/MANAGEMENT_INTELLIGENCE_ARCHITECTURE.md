@@ -1,5 +1,9 @@
 # Management Intelligence — v3.23
 
+## v3.67.0 · [产品经济性](PRODUCT_ECONOMICS.md)
+
+经济性采用单主体、单币种、明确期间和人工覆盖复核。不得在经营总览另行合并主体、发布未经同等准入的贡献率或自动产品评分。
+
 ## v3.66.0 · [产品成本管理](PRODUCT_COST_MANAGEMENT.md)
 
 指定范围成本复核不表示机构整体成本完整，不推导利润。

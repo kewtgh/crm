@@ -32,7 +32,8 @@ function Picker({name,filters="",initial,onPick,field=name}:{name:string;filters
  const {l,tr}=useText();
  const [value,set]=useState(initial),[q,search]=useState(""),[page,turn]=useState(1);
  const [data,load]=useState<{items:Option[];more:boolean;key:string}>();
- const key=endpoint+"?picker="+name+"&page="+page+"&"+filters+(q?"&q="+encodeURIComponent(q):"");
+ const entity=useSearchParams().get("entity");
+ const key=endpoint+"?"+(entity?"entity="+entity+"&":"")+"picker="+name+"&page="+page+"&"+filters+(q?"&q="+encodeURIComponent(q):"");
  useEffect(()=>{
   const c=new AbortController();
   const timer=setTimeout(()=>{apiFetch<{items:Option[];more:boolean}>(key,{signal:c.signal}).then(r=>{if(!c.signal.aborted)load({...r,key});}).catch(()=>{if(!c.signal.aborted)load({items:[],more:false,key:"error"});});},180);
@@ -80,7 +81,7 @@ function Editor({data,row,op,kind,back}:{data:CostData;row?:Row;op:string;kind:s
   lock(true);fail("");
   try{
    const r=await apiFetch<{id:string}>(endpoint,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({...JSON.parse(body),requestKey:last.current.key})});
-   window.location.href=root+(op==="category"?"?view=categories":"?focus="+r.id);
+   window.location.href=root+(op==="category"?"?view=categories":"?focus="+r.id)+"&entity="+data.info.entity;
   }catch(err){
    fail(err instanceof ApiClientError&&labels[err.code]?l(err.code):tr("结果未确定，请保持输入重试或刷新核对。","Result uncertain. Retry unchanged or refresh to verify."));lock(false);
   }
@@ -109,7 +110,7 @@ function Editor({data,row,op,kind,back}:{data:CostData;row?:Row;op:string;kind:s
 const tabs=["overview","COST","USAGE","categories","REVIEW","commissions"];
 function Workspace({query}:{query:string}){
  const {tr,l}=useText(),{t}=useI18n();
- const [data,load]=useState<CostData>(),[error,fail]=useState(""),[editor,open]=useState<{op:string;row?:Row}>();
+ const [data,load]=useState<CostData|Pick<CostData,"profiles">>(),[error,fail]=useState(""),[editor,open]=useState<{op:string;row?:Row}>();
  const params=new URLSearchParams(query),page=Number(params.get("page")||1);
  useEffect(()=>{
   const c=new AbortController();
@@ -119,25 +120,31 @@ function Workspace({query}:{query:string}){
   return ()=>c.abort();
  },[query]);
  if(!data)return <section className="surface" role="status">{error==="denied"?l("COST_DENIED"):error?<button onClick={()=>location.reload()}>{tr("读取失败，重试","Load failed. Retry")}</button>:t("common.loading")}</section>;
+ if(!("info" in data))return <section className="surface page-stack"><h2>{tr("选择报告主体","Select reporting entity")}</h2>{data.profiles.map(x=><a className="secondary-button" key={x.entity} href={root+"?"+query+"&entity="+x.entity}>{x.name}</a>)}</section>;
  const {rows,info,summary,events,splits}=data;
  const r=params.has("focus")?rows[0]:undefined,view=String(r?.kind??params.get("view")??"overview");
  const button=(op:string,row?:Row)=><button className="secondary-button" key={op} onClick={()=>open({op,row})}>{l(op)}</button>;
  const status=(a:Row)=>l(a.status==="SCOPED"&&!a.valid?"stale":String(a.status));
- const href=(k:string)=>root+"?view="+k+["product","cohort","plan"].filter(n=>params.get(n)&&!(n==="plan"&&k==="commissions")).map(n=>"&"+n+"="+params.get(n)).join("");
+ const href=(k:string)=>root+"?entity="+info.entity+"&view="+k+["product","cohort","plan"].filter(n=>params.get(n)&&!(n==="plan"&&k==="commissions")).map(n=>"&"+n+"="+params.get(n)).join("");
  const paging=(n:number)=>{const q=new URLSearchParams(query);q.set("page",String(n));return root+"?"+q;};
  const action=!r&&!editor&&(view==="REVIEW"?info.checker&&button("review"):info.maker&&(view==="categories"?button("category"):["COST","USAGE"].includes(view)&&button("create")));
  return <div className={"page-stack "+css.workspace}>
  <PageHeader title={t("ia.productCosts")} description={info.name+" · "+tr("管理发生口径，按币种分别核对。佣金另列。","Management costs by currency. Commission is separate.")} actions={action}/>
+ <div className={css.row}>{data.profiles.length>1&&<a href={root}>{tr("切换主体","Switch entity")}</a>}
+ <a href={"/product-economics?entity="+info.entity+["product","cohort","currency","from","to"].map(k=>{
+ const value=r?.[{from:"starts",to:"ends",product:"product_id",cohort:"cohort_id"}[k]??k]||params.get(k);
+ return value?"&"+k+(["product","cohort"].includes(k)?"s":"")+"="+encodeURIComponent(String(value)):"";
+ }).join("")}>{t("ia.productEconomics")}</a></div>
  <nav className={css.tabs}>{tabs.map(k=><a key={k} href={href(k)} aria-current={view===k?"page":undefined}>{l(k)}</a>)}</nav>
  {editor&&<Editor data={data} row={editor.row} op={editor.op} kind={view} back={()=>open(undefined)}/>}
  {!editor&&!r&&view!=="categories"&&<form action={root} className={"surface "+css.filters}>
- <input type="hidden" name="view" value={view}/>
+ <input type="hidden" name="view" value={view}/><input type="hidden" name="entity" value={info.entity}/>
  {params.get("product")?<><input type="hidden" name="product" value={params.get("product")!}/>{["cohort","plan"].map(k=>params.get(k)&&<input key={k} type="hidden" name={k} value={params.get(k)!}/>)}<a href={"/products?focus="+params.get("product")}>{tr("已限定业务范围","Filtered scope")} · {data.scopeLabel||l("product")}</a></>:<Context kind="filter"/>}
  <label className="field"><span>{l("starts")}</span><DateInput name="from" defaultValue={params.get("from")??""}/></label>
  <label className="field"><span>{l("ends")}</span><DateInput name="to" defaultValue={params.get("to")??""}/></label>
  {view!=="USAGE"&&<label className="field"><span>{l("currency")}</span><select name="currency" defaultValue={params.get("currency")??""}><option value="">—</option>{info.currencies.map(c=><option key={c}>{c}</option>)}</select></label>}
  {view!=="commissions"&&<label className="field"><span>{l("status")}</span><select name="status" defaultValue={params.get("status")??""}><option value="">—</option>{(view==="REVIEW"?["INCOMPLETE","INSUFFICIENT"]:view==="USAGE"?["DRAFT","PENDING","VERIFIED","VOID"]:["DRAFT","PENDING","POSTED","ALLOCATING","REVERSING","REVERSED","VOID"]).map(k=><option key={k} value={k}>{l(k)}</option>)}</select></label>}
- <div className={css.actions}><button className="primary-button">{tr("筛选","Filter")}</button><a className="secondary-button" href={root+"?view="+view}>{tr("重置","Reset")}</a></div></form>}
+ <div className={css.actions}><button className="primary-button">{tr("筛选","Filter")}</button><a className="secondary-button" href={root+"?entity="+info.entity+"&view="+view}>{tr("重置","Reset")}</a></div></form>}
  {!editor&&view==="overview"&&<section className={"surface "+css.panel}><h2>{tr("期间内已确认净额","Confirmed net within period")}</h2>
  <p>{tr("仅含完整落入期间的记录。产品汇总只含本产品归属，明细列出原始来源全额。","Fully contained periods only. Product totals use attributed shares. Rows show whole sources.")}</p>
  <div className={css.stats}>{summary.map(s=><div key={String(s.currency)}><strong>{s.currency} {s.net}</strong>{s.remaining!=null&&<span>{l("remaining")} · {s.remaining}</span>}</div>)}</div>

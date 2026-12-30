@@ -1,7 +1,7 @@
 /** Read projections, never financial owners. Money crosses the boundary as decimal strings. */
 export type RevenueRow = Record<string, unknown>;
 export type RevenueWorkspace = {
-  state: 'READY' | 'NO_DESIGNATION' | 'NO_CONFIGURATION';
+  state: 'READY' | 'SELECT_ENTITY' | 'NO_DESIGNATION' | 'NO_CONFIGURATION';
   entities: RevenueRow[]; entity?: string; actor?: string; aal2?: boolean;
   profile?: RevenueRow; authorities?: string[]; page?: number;
   queue?: RevenueRow[]; facts?: RevenueRow[]; services?: RevenueRow[];

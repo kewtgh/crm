@@ -13,7 +13,7 @@ const command=z.strictObject({
  currency:z.string().regex(/^[A-Z]{3}$/),amount,rate:text,rateFrom:date,rateTo:date,rateBasis:text,basis:text,origin:text.max(80),document:text.max(100),line:text.max(80),behavior:text,
  expected:text,checked:text,limitations:text,conclusion:text,adjustment:date,lines:z.array(z.strictObject({...selection,amount})).max(20)}).partial().shape
 });
-const query=z.strictObject({...z.object({...selection,plan:id,focus:id,from:date,to:date,currency:text.max(3),status:text.max(24),
+const query=z.strictObject({...z.object({...selection,entity:id,plan:id,focus:id,from:date,to:date,currency:text.max(3),status:text.max(24),
  view:z.enum(["overview","COST","USAGE","REVIEW","categories","commissions"]),picker:z.enum(["product","cohort","plan","item","category","usage","replaces","parent"]),
  q:text.max(100),page:z.coerce.number().int().min(1).max(10000)}).partial().shape});
 const capability="revenue.configuration.view";
@@ -52,28 +52,34 @@ export async function readCosts(a:AiActor,input:unknown){
  const q=parsed.data,offset=((q.page??1)-1)*20;
  return withAiActor(a,async db=>{
   const read=async(sql:string,args:unknown[]=[])=>z.array(row).parse((await db.query(sql,args)).rows);
-  const scope=profile.safeParse((await db.query(`select reporting_entity_id entity,legal_name name,allowed_currencies currencies,
+  const profiles=z.array(profile).parse((await db.query(`select reporting_entity_id entity,legal_name name,allowed_currencies currencies,
     public.revenue_has_authority(reporting_entity_id,'POLICY_OWNER') maker,public.revenue_has_authority(reporting_entity_id,'POLICY_APPROVER') checker
-    from public.revenue_reporting_profiles where public.cost_access(reporting_entity_id) and status='ACTIVE' limit 1`)).rows[0]);
-  if(!scope.success)throw new ApiError("COST_DENIED",403);
-  const info=scope.data;
+    from public.revenue_reporting_profiles where public.cost_access(reporting_entity_id) and status='ACTIVE' order by legal_name,id limit 51`)).rows);
+  const selected=q.entity??(q.focus?(await db.query("select entity_id from public.cost_records where id=$1",[q.focus])).rows[0]?.entity_id:undefined);
+  const info=profiles.find(p=>p.entity===selected)??(!selected&&profiles.length===1?profiles[0]:undefined);
+  if(!info){
+   if(!q.entity&&!q.focus&&!q.picker&&profiles.length>1)return {profiles};
+   throw new ApiError("COST_DENIED",403);
+  }
+  // Validated UUID from the authorized profile, never interpolated from input.
+  const entity="'"+info.entity+"'::uuid";
   if(q.picker){
    const sql={
     product:"select id,concat_ws(' · ',code,name_zh,name_en) label from public.products where archived_at is null",
     cohort:"select id,concat_ws(' · ',code,name_zh,name_en) label from public.product_cohorts where archived_at is null and product_id=$3",
     plan:"select id,title label from public.operating_plans where product_id=$3 and cohort_id is not distinct from $4::uuid and status not in ('DRAFT','IN_REVIEW')",
     item:"select id,title||' · '||unit label from public.operating_items where plan_id=$3 and unit is not null",
-    category:"select c.id,concat_ws(' / ',p.title,c.title) label from public.cost_categories c left join public.cost_categories p on p.id=c.parent_id where c.enabled and coalesce(p.enabled,true)",
-    parent:"select id,title label from public.cost_categories where enabled and parent_id is null",
-    usage:"select id,'#'||number||' '||title||' · '||quantity||' '||unit label from public.cost_records where status='VERIFIED' and product_id=$3",
-    replaces:"select id,'#'||number||' '||title label from public.cost_records where status='REVERSED'"
+    category:"select c.id,concat_ws(' / ',p.title,c.title) label from public.cost_categories c left join public.cost_categories p on p.id=c.parent_id where c.enabled and coalesce(p.enabled,true) and c.entity_id="+entity,
+    parent:"select id,title label from public.cost_categories where enabled and parent_id is null and entity_id="+entity,
+    usage:"select id,'#'||number||' '||title||' · '||quantity||' '||unit label from public.cost_records where status='VERIFIED' and product_id=$3 and entity_id="+entity,
+    replaces:"select id,'#'||number||' '||title label from public.cost_records where status='REVERSED' and entity_id="+entity
    }[q.picker];
    const args=[q.q??"",offset,...q.picker==="plan"?[q.product,q.cohort]:q.picker==="item"?[q.plan]:sql.includes("$3")?[q.product]:[]];
    const items=z.array(picker).parse((await db.query(`select * from (`+sql+`) o where strpos(lower(label),lower($1))>0 order by label,id limit 21 offset $2`,args)).rows);
    return {items:items.slice(0,20),more:items.length>20};
   }
   const args=[q.product,q.cohort,q.from,q.to,q.currency,q.plan,q.status];
-  const filter=`($1::uuid is null or (r.product_id=$1 and ($2::uuid is null or r.cohort_id=$2)) or (r.status<>'REVERSED' and exists(
+  const filter=`r.entity_id=${entity} and ($1::uuid is null or (r.product_id=$1 and ($2::uuid is null or r.cohort_id=$2)) or (r.status<>'REVERSED' and exists(
    select from public.cost_splits s where s.record_id=r.id and s.batch=r.allocation and s.product_id=$1 and ($2::uuid is null or s.cohort_id=$2))))
    and ($2::uuid is null or $1::uuid is not null) and ($3::date is null or r.starts>=$3) and ($4::date is null or r.ends<=$4)
    and ($5::text is null or r.currency=$5) and ($6::uuid is null or r.plan_id=$6) and ($7::text is null or r.status=$7)`;
@@ -83,14 +89,14 @@ export async function readCosts(a:AiActor,input:unknown){
     ${labels},o.title plan,i.title item,u.number usage,u.quantity actual,u.unit actual_unit,b.number original
     from public.cost_balances r ${context} left join public.cost_categories k on k.id=r.category_id
     left join public.operating_plans o on o.id=r.plan_id left join public.operating_items i on i.id=r.item_id
-    left join public.cost_records u on u.id=r.usage_id left join public.cost_records b on b.id=r.replaces where r.id=$1`,[q.focus]);
+    left join public.cost_records u on u.id=r.usage_id left join public.cost_records b on b.id=r.replaces where r.id=$1 and r.entity_id=${entity}`,[q.focus]);
    if(!rows.length)throw new ApiError("COST_DENIED",403);
    delete rows[0].commission_stamp;delete rows[0].watermark;
    events=await read(`select e.record_id id,e.revision,e.reason,e.recorded::text,e.action,e.delta,e.effective::text,coalesce(p.display_name_zh,p.display_name_en) performer
     from public.cost_events e left join public.user_profiles p on p.user_id=e.actor where e.record_id=$1 order by e.revision desc limit 21 offset $2`,[q.focus,offset]);
    splits=await read(`select r.record_id id,r.batch,r.amount,${names} from public.cost_splits r ${context} where record_id=$1 and (batch=$2 or batch between $3 and $4) order by batch desc,r.product_id`,[q.focus,rows[0].allocation,events.at(19)?.revision??1,events[0]?.revision??0]);
   }else if(q.view==="categories"){
-   rows=await read(`select c.*,p.title parent from public.cost_categories c left join public.cost_categories p on p.id=c.parent_id order by c.position,c.id limit 21 offset $1`,[offset]);
+   rows=await read(`select c.*,p.title parent from public.cost_categories c left join public.cost_categories p on p.id=c.parent_id where c.entity_id=${entity} order by c.position,c.id limit 21 offset $1`,[offset]);
   }else if(q.view==="commissions"){
    rows=await read(`select r.id,r.currency,r.commission_amount net,r.accrued_at::text,${names},
     sum(commission_amount) over(partition by currency)::text total from public.cost_commissions r ${context}
@@ -110,7 +116,7 @@ export async function readCosts(a:AiActor,input:unknown){
   const scopeLabel=q.product?z.string().optional().parse((await db.query(`select concat_ws(' · ',p.code,p.name_zh,p.name_en,h.code,o.title) label from public.products p
    left join public.product_cohorts h on h.product_id=p.id and h.id=$2 and h.archived_at is null
    left join public.operating_plans o on o.product_id=p.id and o.id=$3 where p.id=$1 and p.archived_at is null`,[q.product,q.cohort,q.plan])).rows[0]?.label):undefined;
-  return {info,scopeLabel,rows:rows.slice(0,20),events:events.slice(0,20),splits,summary,more:Math.max(rows.length,events.length)>20};
+  return {profiles,info,scopeLabel,rows:rows.slice(0,20),events:events.slice(0,20),splits,summary,more:Math.max(rows.length,events.length)>20};
  },{capability}).catch(failure);
 }
 export type CostData=Extract<Awaited<ReturnType<typeof readCosts>>,{info:z.infer<typeof profile>}>;

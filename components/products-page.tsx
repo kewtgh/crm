@@ -69,7 +69,7 @@ export function ProductsPage({pricing=false,initialDirectory,initialProducts,ini
     {!pricing&&extensions}
     {detailProduct&&<Drawer pending={productPending} title={(locale==="en"?detailProduct.nameEn:detailProduct.nameZh)||detailProduct.nameZh||detailProduct.nameEn} close={()=>setDetailProduct(null)}><a className="secondary-button" href={"/products?view=design&focus="+detailProduct.id}>{locale==="en"?"Service Design":"服务设计"}</a>{canSeeEducation&&<div className="drawer-actions">
       {canManageCatalog&&<a className="secondary-button" href={"/product-strategy?product="+detailProduct.id}>{t("ia.strategy")}</a>}
-      {canSeeCosts&&<a className="secondary-button" href={"/product-costs?product="+detailProduct.id}>{t("ia.productCosts")}</a>}
+      {canSeeCosts&&<a className="secondary-button" href={"/product-costs?product="+detailProduct.id}>{t("ia.productCosts")}</a>}{canSeeCosts&&<a className="secondary-button" href={"/product-economics?products="+detailProduct.id}>{t("ia.productEconomics")}</a>}
       {canManageCatalog&&<a className="secondary-button" href={"/product-operations?product="+detailProduct.id}>{t("ia.productOperations")}</a>}
       <a className="secondary-button" href={"/product-improvement?view=needs&product="+detailProduct.id}>{locale==="zh-CN"?"需求覆盖":"Need coverage"}</a>
       <a className="secondary-button" href={"/product-improvement?view=board&product="+detailProduct.id}>{locale==="zh-CN"?"产品改进":"Improvements"}</a>

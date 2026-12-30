@@ -1,4 +1,8 @@
-# Navigation · v3.66.0
+# Navigation · v3.67.0
+
+## v3.67.0 · [产品经济性](PRODUCT_ECONOMICS.md)
+
+产品管理第七项为产品经济性 / Product Economics（`/product-economics`），入口使用 `revenue.configuration.view`。分析前显式选择报告主体、产品或批次、期间和币种。原有九个分组不变。
 
 ## v3.66.0 · [产品成本管理](PRODUCT_COST_MANAGEMENT.md)
 
@@ -27,7 +31,7 @@ The nine groups follow the order below. The route registry keeps each page’s o
 | Student Services | Education Services | Students, Enrollments | /students (also /households except families) · /enrollments |
 | Operations & Governance, Student Services | Education Services | Academic Affairs & Admissions · Admissions Workspace, Applications, Workflow Templates, Academic Years & Progression | /education-business · /applications · /workflow-templates · /progression |
 | Student Services | Education Services | Student Success | /student-success |
-| Commercial | Product Management | Product Strategy & Planning, Products & Services, Pricing & Bundles, Product Operations, Product Cost Management, Product Intelligence | /product-strategy · /products · /products?view=pricing · /product-operations · /product-costs · /products?view=performance |
+| Commercial | Product Management | Product Strategy & Planning, Products & Services, Pricing & Bundles, Product Operations, Product Cost Management, Product Intelligence, Product Economics | /product-strategy · /products · /products?view=pricing · /product-operations · /product-costs · /products?view=performance · /product-economics |
 | Commercial | Contracts & Finance | Contracts & Renewals, Quotes & Payments, Revenue Recognition, Commission & Settlement | /contracts · /finance · /finance/revenue · /commissions |
 | Management | Business Intelligence | Management Intelligence, Channel Analytics, Sales Performance, Reports, Spending Analytics | /reports/executive · /reports/channels · /sales/performance (also /sales/allocation) · /reports · /analytics/consumption |
 | Operations & Governance, Management | Data Governance | Data Management · Import, Export | /imports · /reports/exports |

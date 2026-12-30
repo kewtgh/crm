@@ -1,5 +1,9 @@
 # Channel commercial architecture — v3.21.0
 
+## v3.67.0 · [产品经济性](PRODUCT_ECONOMICS.md)
+
+经济性仅在有明确管理政策依据时允许逐笔独立核验 EARNED 的主体。冲回沿原应计读取，原应计、结算及收付款均不改写。无参与归属时不推断产品。
+
 ## v3.66.0 · [产品成本管理](PRODUCT_COST_MANAGEMENT.md)
 
 应计及冲回只读投影，结算和付款不重复计费，无明确主体时独立展示。

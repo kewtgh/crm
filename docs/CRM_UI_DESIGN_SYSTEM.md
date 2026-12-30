@@ -1,5 +1,9 @@
 # CRM UI 设计规范
 
+## v3.67.0 · [产品经济性](PRODUCT_ECONOMICS.md)
+
+经济性使用 PageHeader、SearchableSelect、DateInput 和 MetricStrip。选择范围和已分析范围分别呈现。比较表右对齐，窄屏仅表内横向滚动。受限、未知与零值应有不同文案。
+
 ## v3.66.0 · [产品成本管理](PRODUCT_COST_MANAGEMENT.md)
 
 成本页面沿用目录筛选与表单，区分源金额、有效净额、余额及待审核分配。

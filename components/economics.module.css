@@ -1,0 +1,32 @@
+form.filters {grid-template-columns:repeat(4,minmax(0,1fr))}
+.select {display:grid;gap:6px;min-width:0}
+.chip {text-align:left;border:1px solid var(--line);border-radius:8px;background:var(--surface-soft);color:var(--brand);padding:6px 10px;font-size:var(--text-annotation);overflow-wrap:anywhere}
+.evidence,.form {display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr))}
+.evidence>div,.form {border:1px solid var(--line);border-radius:10px;padding:14px}
+.evidence>div {display:grid;gap:6px;align-content:start}
+.form {grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;background:var(--surface-soft)}
+.form>strong,.form>small,.form>label:only-of-type {grid-column:1/-1}
+.table {max-width:100%;overflow:auto}
+.table table {width:100%;border-collapse:collapse}
+.table td,.table th {text-align:right;padding:12px;min-width:120px;border-bottom:1px solid var(--line)}
+.table th:first-child {text-align:left;min-width:170px}
+.table td,.amount,.evidence strong {font-variant-numeric:tabular-nums;white-space:nowrap}
+.table th small {display:block;color:var(--muted);font-weight:400}
+.source {display:grid;gap:10px;padding:14px 0;border-top:1px solid var(--line)}
+.amount {margin-left:auto;color:var(--brand)}
+@media(max-width:1220px){form.filters {grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){form.filters {grid-template-columns:minmax(0,1fr)}}
+
+.metrics :global(.ux-metric-strip) {grid-template-columns:repeat(3,minmax(0,1fr))}
+.units :global(.ux-metric-strip) {grid-template-columns:repeat(4,minmax(0,1fr))}
+.metrics :global(.ux-metric-strip) article>strong,.units :global(.ux-metric-strip) article>strong {font-size:clamp(18px,1.55vw,24px)}
+@media(min-width:1690px){
+ form.filters {grid-template-columns:1.15fr .65fr 1fr 1fr 1.2fr 1.2fr 1.1fr}
+ .metrics :global(.ux-metric-strip) {grid-template-columns:repeat(6,minmax(0,1fr))}
+}
+@media(max-width:1140px){.units :global(.ux-metric-strip) {grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:940px){.metrics :global(.ux-metric-strip) {grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.form {grid-template-columns:minmax(0,1fr)}}
+@media(max-width:374px){
+ .metrics :global(.ux-metric-strip),.units :global(.ux-metric-strip) {grid-template-columns:minmax(0,1fr)}
+}

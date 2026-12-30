@@ -1,4 +1,12 @@
-# Implementation status — v3.66.0 release candidate
+# Implementation status — v3.67.0 release candidate
+
+## v3.67.0 · [产品经济性](PRODUCT_ECONOMICS.md)
+
+迁移 175 支持多个独立审批的报告主体，增加佣金归属决定和个人范围复核。经济性读取以同一快照验证收入、管理成本、应计及计价小时。机构佣金政策未启用时限制归属和正式贡献。无自动历史回填。
+
+### 独立待办 · 个人导出的佣金范围
+
+在 179 条迁移基线和 180 条迁移候选上，使用两条明确关联同一参与记录的合成佣金复现。隐私导出包含参与记录，未包含这两条应计。原 Worker 已调用 commissionPrivacyRecords，crm_worker 具备表级 SELECT，但 commission_accruals 当前没有适用的 Worker 行策略。依 Owner 决定，本轮保留原权限。后续单独确认应导出字段、审批及任务有效期，再验证仅限相应工作区、联系人及明确参与关系的导出和拒绝路径。此项不计为验证通过。
 
 ## v3.66.0 · [产品成本管理](PRODUCT_COST_MANAGEMENT.md)
 
