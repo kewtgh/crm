@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 const assert=require("node:assert/strict");
 
-module.exports=async({p,ctx,base,project,users,reader,outside,open,button,dialog,fill,choose,pick,read,date,language})=>{
+module.exports=async({p,ctx,base,project,users,reader,outside,open,button,dialog,fill,choose,pick,read,date,language,shot})=>{
  const path="/product-improvement", url=base+path+"?project="+project;
  const get=(user,params)=>user.request.get(base+"/api"+path+"?project="+project+"&"+params);
  const check=async(label,loc)=>read(label,loc,path);
@@ -67,11 +67,35 @@ module.exports=async({p,ctx,base,project,users,reader,outside,open,button,dialog
  assert.equal(new URL(p.url()).searchParams.get("product"),product);
  await p.getByRole("link",{name:/Earlier planning pilot/}).click();
  await check("decision history",p.getByText("Proceed with pilot",{exact:true}));
+ await shot("decision");
+ await p.goto(url+"&view=board");
+ await check("active customer intelligence board",p.getByRole("link",{name:/Earlier planning pilot/}));
+ await p.locator('#main-navigation a[aria-current=page][aria-label="Customer Intelligence"]').waitFor();
+ await shot("kanban");
+ await p.goto(url+"&view=needs");
+ await check("populated needs",p.getByRole("link",{name:/Early planning/}));
+ await shot("needs");
+ await p.goto(url+"&view=matrix&products="+product);
+ await check("coverage comparison",p.locator('a[data-level="PARTIAL"]'));
+ await shot("matrix");
  await language("zh-CN");await p.setViewportSize({width:375,height:812});
  await p.goto(url+"&view=matrix&products="+product);
  const cell=p.getByRole("link",{name:/部分满足 · v1/});
  await check("手机覆盖矩阵",cell);
+ await shot("matrix-mobile");
+ await p.locator(".mobile-menu").click();
+ const activeMenu=p.locator('#main-navigation a[href="/customer-research"][aria-current="page"]');
+ await activeMenu.click({trial:true});
+ const rect=await activeMenu.boundingBox();
+ assert.ok(rect&&rect.x>=0&&rect.x+rect.width<=375&&rect.y>=0&&rect.y+rect.height<=812);
+ assert.equal(await activeMenu.getAttribute("aria-label"),"客户洞察");
+ await shot("mobile-nav");
+ await p.keyboard.press("Escape");
  await cell.focus();await cell.press("Enter");
  await check("键盘进入评估",p.getByText(/Regular calls/));
  assert.equal(new URL(p.url()).searchParams.get("focus"),need.id);
+ await p.locator(".mobile-menu").click();
+ await activeMenu.click();
+ await p.waitForURL(u=>u.pathname==="/customer-research");
+ await read("mobile commercial navigation",p.getByRole("heading",{name:"客户洞察",exact:true}));
 };

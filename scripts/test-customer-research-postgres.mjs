@@ -151,7 +151,7 @@ try{
  console.log("PASS migrated populated research project from 173 to",upgraded.length);
  if(process.env.RESEARCH_BROWSER==="1"){
    const {verifyResearchBrowser}=await import("./verify-research-browser.mjs");
-   await verifyResearchBrowser({owner,reviewer,reader,outside,env,ws,container,run,db,project,root});
+   await verifyResearchBrowser({finance:await staff("FINANCE_SPECIALIST"),owner,reviewer,reader,outside,env,ws,container,run,db,project,root});
  }
  const {exerciseImprovement}=await import("./test-product-improvement.mjs");
  const downstream=await exerciseImprovement({owner,reviewer,viewer,reader,outside,db,app,ws,project,send,review,staff,

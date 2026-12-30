@@ -34,13 +34,13 @@ function Filters({data,t,group}:{data:PerformanceResult;t:Pair;group:string}) {
     return {items:result.items.map(option),more:result.more};
   };
   const education=data.allowed.includes("education");
-  return <form className={`surface ${styles.filters}`} method="get" action="/products">
+  return <form className={`surface phase-filter ${styles.filters}`} method="get" action="/products">
     <input type="hidden" name="view" value="performance"/>
     <input type="hidden" name="products" value={selection}/>
     <input type="hidden" name="cohorts" value={ids(cohorts)}/>
-    <SearchableMultiSelect label={t("产品 · 留空选全部","Products · All by default")} value={products} max={8}
+    <SearchableMultiSelect floating label={t("产品 · 留空选全部","Products · All by default")} value={products} max={8}
       search={search("product")} onChange={items=>{setProducts(items);setCohorts([])}}/>
-    {education&&<SearchableMultiSelect key={selection} label={t("批次 · 留空选全部","Cohorts · All by default")}
+    {education&&<SearchableMultiSelect floating key={selection} label={t("批次 · 留空选全部","Cohorts · All by default")}
       value={cohorts} onChange={setCohorts} search={search("cohort")} max={8}/>}
     {education&&<label className="field"><span>{t("比较维度","Compare by")}</span><select defaultValue={group} name="group">
       <option value="product">{t("产品","Product")}</option><option value="cohort">{t("招生批次","Cohort")}</option>
@@ -50,7 +50,7 @@ function Filters({data,t,group}:{data:PerformanceResult;t:Pair;group:string}) {
     <label className="field"><span>{t("币种","Currency")}</span><input name="currency" pattern="[A-Z]{3}" required maxLength={3} defaultValue={data.currency} list="performance-currencies"/>
       <datalist id="performance-currencies">{["CNY","USD","EUR","CAD","HKD","GBP","AUD","TWD","JPY","SGD"].map(c=><option key={c}>{c}</option>)}</datalist>
     </label>
-    <div className={styles.row}><button type="submit" className="primary-button">{t("应用筛选","Apply")}</button><a href={root}>{t("重置","Reset")}</a></div>
+    <div className={styles.row}><button type="submit" className="primary-button">{t("应用筛选","Apply")}</button><a className="secondary-button" href={root}>{t("重置","Reset")}</a></div>
   </form>;
 }
 

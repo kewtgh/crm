@@ -519,7 +519,7 @@ async function main(){
       await require("./qa-enrollments.cjs")({browser,base,output,report,observe});
     }else if(env.QA_SCOPE==="customer-research"){
       if(process.env.QA_PHASE9)await require("./qa-phase9-integrated.cjs")({browser,base,report,observe,output});
-      else await require("./qa-customer-research.cjs")({browser,base,report,observe});
+      else await require("./qa-customer-research.cjs")({browser,base,report,observe,output});
     }else if(env.QA_SCOPE==="product-cohorts"){
       await require("./qa-product-cohorts.cjs")({browser,base,output,report,observe});
     }else if(env.QA_SCOPE==="family-purchasing"){

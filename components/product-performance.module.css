@@ -1,7 +1,7 @@
 .workspace {
-  --accent: var(--primary, #0f8279);
-  --faint: color-mix(in srgb, currentColor 9%, transparent);
-  --subtle: var(--muted, #546a72);
+  --accent: var(--brand);
+  --faint: var(--line);
+  --subtle: var(--muted);
   font-variant-numeric: tabular-nums;
   min-width: 0;
 }
@@ -12,7 +12,7 @@
 .filters {
   padding:18px;
   grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr));
-  align-items:end;
+  align-items:start;
   overflow:visible;
 }
 .row,.source,.tile span,.inventory > * {display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
@@ -48,3 +48,6 @@
   .tiles {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   .filters {grid-template-columns:minmax(0,1fr)}
 }
+
+.filters > .row {margin-top:calc(var(--text-annotation)*1.45 + var(--space-4));justify-content:flex-start}
+@media(max-width:550px){.filters > .row {margin-top:0}}

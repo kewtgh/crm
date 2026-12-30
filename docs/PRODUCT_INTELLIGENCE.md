@@ -14,7 +14,7 @@ supplies the specified service reference. The receipt amount has no role in calc
 
 ## Research handoff in v3.61.0
 
-Open [Customer Research](CUSTOMER_RESEARCH.md) in the commercial workspace. Projects can
+Open [Customer Intelligence](CUSTOMER_RESEARCH.md) in the commercial workspace. Projects can
 reference multiple existing products. Product links do not authorize CRM material, represent
 customers or change financial attribution. Findings, segments and personas keep their project
 scope. No research AI, demand taxonomy, improvement decisions or task automation in this increment.

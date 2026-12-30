@@ -44,3 +44,17 @@ test('locale additions have identical coverage and do not leak internal translat
  assert.deepEqual(Object.keys(workspaceRedesignEn).sort(),Object.keys(workspaceRedesignZh).sort());
  for(const dictionary of [workspaceRedesignEn,workspaceRedesignZh])for(const value of Object.values(dictionary))assert.doesNotMatch(value,/undefined|\[object Object\]|workspace\./);
 });
+
+test("research owns both route trees without duplicating the commercial menu",()=>{
+ const query=new URLSearchParams("view=board&focus=example");
+ const all=visibleDestinations("SUPER_ADMIN");
+ const restricted=visibleDestinations("FINANCE_SPECIALIST");
+ for(const path of ["/customer-research","/customer-research/study","/product-improvement","/product-improvement/detail"]){
+  const current=activeDestination(path,query,all);
+  assert.equal(current?.href,"/customer-research");
+  assert.equal(current?.space,"commercial");
+  assert.equal(activeDestination(path,query,restricted),undefined);
+ }
+ assert.equal(all.filter(d=>["/customer-research","/product-improvement"].includes(d.href)).length,1);
+ assert.equal(activeDestination("/product-improvement-extra",query,all),undefined);
+});

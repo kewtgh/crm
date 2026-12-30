@@ -27,7 +27,7 @@ export function ResearchPicker({name,picker,title,project,sample,max=1,initial=[
    return {items:result.items.map(convert),more:result.more};
  };
  return <div data-picker={name}>
-  <SearchableMultiSelect label={title} required={required} max={max} search={search} value={value}
+  <SearchableMultiSelect floating label={title} required={required} max={max} search={search} value={value}
     onChange={items=>{set(items);change?.(items[0]?.value??"");}}/>
   {value.map(o=><input key={o.value} type="hidden" name={name} value={o.value}/>)}
   {value[0]?.fingerprint&&<input type="hidden" name="fingerprint" value={value[0].fingerprint}/>}

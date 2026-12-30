@@ -41,7 +41,7 @@ module.exports=async({browser,base,report,observe,output})=>{
   await input.click();
   if(q)await input.fill(q);
   await box.getByRole("option").first().click();
-  await input.press("Escape");
+  if(await input.getAttribute("aria-expanded")==="true")await input.press("Escape");
  };
  const read=async(label,selector,path=route)=>{
   await selector.first().waitFor();

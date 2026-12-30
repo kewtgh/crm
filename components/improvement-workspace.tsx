@@ -5,6 +5,8 @@ import {ArrowUpRight,Layers,Plus} from "lucide-react";
 import {apiFetch} from "@/lib/api-client";
 import {views,planStages,needStages,importance,levels,outcomes,moves,
  type ImprovementPage,type Need,type Plan} from "@/lib/product-improvement";
+import {ResearchNavigation} from "./research-navigation";
+import {useI18n} from "./i18n-provider";
 import {PageHeader} from "./workspace-heading";
 import {InlineMessage} from "./ui";
 import {useUserPreferences} from "./user-preferences-context";
@@ -25,7 +27,7 @@ function Filters({data,params,view}:{data:ImprovementPage;params:URLSearchParams
  const select=(key:string,caption:string,items:readonly string[])=><label className="field"><span>{caption}</span>
   <select name={key} defaultValue={params.get(key)??""}><option value="">{t("全部","All")}</option>
   {items.map(x=><option key={x} value={x}>{key==="outcome"&&x==="PARTIAL"?t("部分达到","Partly met"):label(x)}</option>)}</select></label>;
- return <form className={`surface ${css.filters}`} onSubmit={e=>{
+ return <form className={`surface phase-filter ${css.filters}`} onSubmit={e=>{
    e.preventDefault();
    const form=new FormData(e.currentTarget),filters:Record<string,string>={};
    for(const [k,v] of form)if(v)filters[k]=String(v);
@@ -47,8 +49,8 @@ function Filters({data,params,view}:{data:ImprovementPage;params:URLSearchParams
    {params.has("need")&&<input name="need" type="hidden" value={params.get("need")!}/>}
   </>}
   {(needs||view==="categories")&&<label className={css.check}><input type="checkbox" name="history" value="1" defaultChecked={params.has("history")}/>{t("含历史","History")}</label>}
-  <button type="submit" className="primary-button">{t("筛选","Apply")}</button>
-  <a href={href(view)}>{t("重置","Reset")}</a>
+  <div className={css.actions}><button type="submit" className="primary-button">{t("筛选","Apply")}</button>
+  <a className="secondary-button" href={href(view)}>{t("重置","Reset")}</a></div>
  </form>;
 }
 
@@ -230,7 +232,7 @@ function Board({plans}:{plans:Plan[]}){
   <small>{t("按本页方案分组，审批、实施和复核分别确认。","Grouped by page. Decisions, implementation and impact are confirmed separately.")}</small>
   <div className={css.board}>{planStages.map(stage=>{
     const items=plans.filter(p=>p.status===stage);
-    return <section key={stage} className={css.lane}>
+    return <section key={stage} data-stage={stage} className={css.lane}>
      <h3>{label(stage)}<span>{items.length}</span></h3>
      {items.map(p=><a key={p.id} className={css.project} href={planUrl(p)}>
       <span className={css.kicker}>{p.code} · v{p.version}<ArrowUpRight size={16}/></span>
@@ -269,33 +271,38 @@ function Workspace({query}:{query:string}){
   fetchPage();window.addEventListener("focus",fetchPage);window.addEventListener("pageshow",fetchPage);
   return ()=>{controller.abort();window.removeEventListener("focus",fetchPage);window.removeEventListener("pageshow",fetchPage);};
  },[query,tick]);
- const title=view==="board"?label("board"):label("needs");
+ const {t:translate}=useI18n();
+ const title=translate("nav.research");
  if(!data)return <div className="page-stack"><PageHeader title={title}/>
    {error?<InlineMessage type="error">{t("权限、来源或查询不可用。请重新核对。","Access, source or filters unavailable. Check the selection.")}
     <a href={href("needs")}>{title}</a></InlineMessage>:<p role="status">{t("加载中…","Loading…")}</p>}</div>;
- const project=data.project?.id,projectLink=project?"/customer-research?project="+project:"/customer-research";
+ const project=data.project?.id;
  const page=focus?Number(params.get("part")??1):data.page;
  const other=(n:number)=>{const q=new URLSearchParams(params);q.set(focus?"part":"page",String(n));return "/product-improvement?"+q;};
  const pages=Math.ceil((focus?data.subTotal??0:data.total)/12);
  const writer=project&&["OWNER","RESEARCHER"].includes(data.project!.detail!);
  const readonly=!!data.needs?.[0]?.retired_at;
  return <div className={`page-stack ${css.workspace}`}>
-  <PageHeader title={title} eyebrow={<a href={projectLink}>← {data.project?.zh??t("用户研究","Customer research")}</a>}
-   description={t("从已审核的研究发现追溯产品覆盖、实施责任与验证结果。","Trace reviewed findings to coverage, delivery and impact.")}
+  <PageHeader title={title} description={translate("nav.research.description")}
    actions={<>
     {view==="categories"&&data.manager&&<button className="primary-button" onClick={()=>open({op:"category"})}><Plus size={16}/>{t("新增分类","New category")}</button>}
     {view==="needs"&&!focus&&writer&&<button className="primary-button" onClick={()=>open({op:"need",finding:data.source})}>
       <Plus size={16}/>{label("need")}</button>}
     <a className="secondary-button" href="/products">{t("产品目录","Products")}</a>
    </>}/>
-  <nav className={css.tabs} aria-label={title}>{views.filter(v=>v!=="attention"||project).map(v=>
+  <ResearchNavigation active="needs" project={project}/>
+  <nav className={css.tabs} aria-label={label("needs")}>{views.filter(v=>v!=="attention").map(v=>
    <a key={v} href={href(v,{project,...(v==="matrix"?{products:params.get("product")??params.get("products")??undefined}:
      ["board","needs"].includes(v)?{product:params.get("product")??undefined}:{})})}
-    aria-current={v===view?"page":undefined}>{label(v)}</a>)}</nav>
+    aria-current={v===view||v==="needs"&&view==="attention"?"page":undefined}>{v==="needs"?t("需求库","Needs Library"):v==="board"?t("产品改进","Product Improvement"):v==="categories"?t("需求分类","Need Categories"):t("覆盖矩阵","Coverage Matrix")}</a>)}</nav>
+  {project&&<div className={css.row}>
+   <a href={"/customer-research?project="+project}>{data.project?.zh}</a>
+   <a className="secondary-button" aria-current={view==="attention"?"page":undefined} href={href("attention",{project})}>{label("attention")}</a>
+  </div>}
   {!focus&&view!=="attention"&&<Filters view={view} data={data} params={params}/>}
   {!focus&&view==="needs"&&!project&&<small>{t("选择研究项目并筛选后可登记需求。","Select a study and apply to register a need.")}</small>}
   {data.source&&<InlineMessage type="info">{t("将引用审核版本","Selected reviewed version")} · {data.source.zh} · {data.source.detail}</InlineMessage>}
-  {!focus&&<small>{t("当前授权范围","Authorized matches")} · {data.total}</small>}
+  {!focus&&<small>{!data.total&&params.get("q")&&t("无匹配结果 · ","No matches · ")}{t("当前授权范围","Authorized matches")} · {data.total}</small>}
   {data.categories&&<div className={css.grid}>{data.categories.map(c=><article className={`surface ${css.panel}`} key={c.id}>
    <div className={css.kicker}>{c.parent??t("一级分类","Top level")} · {c.position}</div><h2>{c.name}</h2><p>{c.description}</p>
    {c.archived_at?<small>{t("已归档","Archived")}</small>:data.manager&&<div className={css.row}>
@@ -318,7 +325,7 @@ function Workspace({query}:{query:string}){
    <h2>{label(x.kind)} · v{x.version} · {day(x.recorded)}</h2>
    <p>{t("引用依据已变化。停止使用旧内容，请重新核实并以有效版本登记。","Source changed. Old content is withheld. Reassess against current versions.")}</p>
   </article>)}
-  {data.total===0&&<section className={`surface ${css.empty}`}><Layers/><h3>{t("当前范围内没有可见记录","No visible records in scope")}</h3></section>}
+  {data.total===0&&view!=="board"&&(view!=="matrix"||data.products.length>0)&&<section className={`surface ${css.empty}`}><Layers/><h3>{t("当前范围内没有可见记录","No visible records in scope")}</h3></section>}
   {pages>1&&<nav className={css.row}>{page>1&&<a href={other(page-1)}>{t("上一页","Previous")}</a>}
     <span>{page} / {pages}</span>{page<pages&&<a href={other(page+1)}>{t("下一页","Next")}</a>}</nav>}
   {edit&&!(readonly&&edit.need)&&<ImprovementEditor edit={edit} data={data} close={()=>open(undefined)}

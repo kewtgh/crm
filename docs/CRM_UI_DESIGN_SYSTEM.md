@@ -62,3 +62,9 @@ CRM 工作区统一使用 **Professional Teal**。业务页面以一条可读的
 使用 Chromium 1260 的既有 `ui-system` 阶段对真实本地生产构建检查导航头部、代表性业务类型和 DOM 几何。工作台、行动中心和学生目录覆盖 1920 × 1080、1440 × 900、1366 × 768、768 px 与 390 px，以及简体中文和英文。使用独立 PostgreSQL 和虚构身份。故障、部分结果及重试可使用同一工作流的组件夹具测试，证据应标明来源。整改前后截图、私有参考和运行结果保存在 Git 忽略的 `work/browser-qa-chromium-1260/`。
 
 `npm run qa:chromium-1260` 使用 `QA_PHASE=ui-system` 选择共享组件阶段。实际路由检查使用回环地址上的生产构建与名为 `lumina_crm_ui_qa` 的独立迁移库。设置 `QA_UI_SYSTEM_REAL=examples` 检查五个视口，`destinations` 遍历导航注册表，`records` 读回虚构记录并验证只读路径。导航检查可用 `QA_UI_SYSTEM_LOCALE` 选择语言，用 `QA_UI_SYSTEM_SPACES` 指定逗号分隔的导航区，保持每个阶段可单独运行。
+
+## 客户洞察 / Customer Intelligence
+
+理解客户需求，以研究证据驱动产品改进。
+
+商业合作下的「客户洞察」同时匹配 `/customer-research` 与 `/product-improvement`。一级导航用标准 page-tabs 展示概览、研究项目与客户需求。需求库、覆盖矩阵、产品改进和需求分类使用下划线二级导航。项目详情保留项目名、成员角色和项目内导航。两个入口使用相同的 education.view 页面门禁，各项读取与操作仍由独立领域授权。筛选区的选择器在浮层展示结果，单选不显示多选计数。

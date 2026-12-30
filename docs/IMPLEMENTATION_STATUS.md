@@ -1,4 +1,8 @@
-# Implementation status — v3.62.1 release candidate
+# Implementation status — v3.62.2 release candidate
+
+## v3.62.2 — Customer Intelligence navigation
+
+Customer research and product improvement share one commercial navigation destination. Needs Library, Coverage Matrix, Product Improvement and Need Categories retain their original URLs and authorization. No data migration.
 
 ## v3.62.1 — Integrated acceptance
 

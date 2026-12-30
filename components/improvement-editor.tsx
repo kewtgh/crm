@@ -26,7 +26,7 @@ export function PickerField({name,picker,scope={},initial=[],max=1,required=fals
   const result=await apiFetch<{items:Option[];more:boolean}>(endpoint+"?"+params,{signal,cache:"no-store"});
   return {items:result.items.map(convert),more:result.more};
  };
- return <div data-picker={name}><SearchableMultiSelect label={label(name)} required={required} max={max} search={search}
+ return <div data-picker={name}><SearchableMultiSelect floating label={label(name)} required={required} max={max} search={search}
   value={value} onChange={items=>{set(items);onChange?.(items[0]?.value??"");}}/>
   {value.map(x=><input key={x.value} type="hidden" name={name} value={x.value}/>)}
   {picker==="task"&&value[0]&&<input type="hidden" name="taskRevision" value={value[0].revision}/>}

@@ -2,8 +2,8 @@
 .scroll:focus-visible {outline:3px solid var(--brand);outline-offset:2px}
 .scroll table {border-collapse:collapse;min-width:570px;width:100%;font-size:14px;text-align:start}
 .scroll :is(td,th) {border-bottom:1px solid var(--line);min-width:125px;padding:12px;text-align:start;white-space:normal;overflow-wrap:anywhere}
-.scroll thead {background:var(--brand-soft);color:var(--brand)}
-.scroll tbody th {min-width:160px}
+.scroll thead {background:var(--surface-soft);color:var(--ink)}
+.scroll tbody th {min-width:145px}
 .scroll tbody tr:last-child>* {border:0}
 .scroll tr:hover {background:var(--canvas)}
 .cell {display:block;background:var(--canvas);border-inline-start:4px solid var(--control-border);border-radius:6px;padding:10px 12px;line-height:1.45;font-weight:600}
@@ -12,3 +12,8 @@
 .cell[data-level=PARTIAL] {border-color:var(--warning)}
 .cell[data-level=FULL] {border-color:var(--brand);background:var(--brand-soft)}
 @media(max-width:620px){.scroll :is(td,th){padding:8px}.cell{min-height:44px}}
+
+@media(min-width:768px){
+ .scroll th:first-child {position:sticky;left:0;background:var(--surface-soft);box-shadow:1px 0 var(--line)}
+}
+.scroll a:focus-visible {outline-offset:-2px}

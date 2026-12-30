@@ -1,8 +1,12 @@
 # ewaya CRM
 
-Current release candidate: **v3.62.1**
+Current release candidate: **v3.62.2**
 
 [Phase 9 integrated acceptance](docs/PHASE_9_INTEGRATED_ACCEPTANCE.md) covers cross-role operations, evidence, migration and recovery for this candidate.
+
+## v3.62.2 — Customer Intelligence
+
+Understand customer needs and drive evidence-based product improvement. Open [Research Projects](docs/CUSTOMER_RESEARCH.md) or [Customer Needs](docs/PRODUCT_IMPROVEMENT.md) from the same commercial workspace.
 
 ## v3.62.0 — Customer needs and product improvement
 

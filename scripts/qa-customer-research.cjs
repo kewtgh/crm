@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 const assert=require("node:assert/strict");
 
-module.exports=async({browser,base,report,observe})=>{
+module.exports=async({browser,base,report,observe,output})=>{
  assert.equal(base,"http://127.0.0.1:37952");
  const users=JSON.parse(process.env.QA_RESEARCH_USERS),existing=process.env.QA_RESEARCH_PROJECT;
  const route="/customer-research",api="/api/customer-research";
@@ -12,6 +12,7 @@ module.exports=async({browser,base,report,observe})=>{
  };
  const ctx=await session(users.owner),reader=await session(users.reader),outside=await session(users.outside);
  const p=await ctx.newPage();observe(p);p.setDefaultTimeout(5500);
+ const shot=name=>p.screenshot({path:require("node:path").join(output,name+".png")});
  const button=(name,root=p)=>root.getByRole("button",{name,exact:true});
  const tab=async name=>p.getByRole("navigation").getByRole("link",{name,exact:true}).last().click();
  const dialog=p.getByRole("dialog");
@@ -27,7 +28,7 @@ module.exports=async({browser,base,report,observe})=>{
   await input.click();
   if(q)await input.fill(q);
   await box.getByRole("option").first().click();
-  await input.press("Escape");
+  if(await input.getAttribute("aria-expanded")==="true")await input.press("Escape");
  };
  const read=async(label,selector,path=route)=>{
   await selector.first().waitFor();
@@ -62,12 +63,19 @@ module.exports=async({browser,base,report,observe})=>{
   const get=(who,params)=>who.request.get(base+api+"?"+new URLSearchParams(params));
   assert.ok([401,403].includes((await get(outside,{project:existing})).status()));
   assert.equal((await (await get(reader,{project:existing,view:"evidence",kind:"FEEDBACK"})).json()).total,0);
+  const restrictedPage=await reader.newPage();
+  observe(restrictedPage);
+  await restrictedPage.goto(base+route+"?project="+existing+"&view=evidence&kind=FEEDBACK");
+  await restrictedPage.locator("main form.phase-filter").waitFor();
+  assert.doesNotMatch(await restrictedPage.locator("main").innerText(),/Review timing matters|Private raw feedback/);
+  await restrictedPage.close();
   await p.goto(base+route+"?project="+existing);
   await p.locator('main a[href*="bucket=reviewed"]').click();
   await read("reviewed versions only",p.getByRole("link",{name:"Show all",exact:true}));
   assert.equal(await p.locator("main article").count(),3);
   await p.goto(base+route+"?view=evidence&kind=FEEDBACK&project="+existing);
   await read("authorized feedback",p.getByText("Review timing matters"));
+  await shot("evidence");
   assert.doesNotMatch(await p.locator("body").innerText(),/Private raw feedback/);
   await p.goto(base+route+"?view=evidence&project="+existing);
   await p.getByRole("link",{name:"Next",exact:true}).click();
@@ -76,6 +84,7 @@ module.exports=async({browser,base,report,observe})=>{
   assert.equal(await p.locator("main article").count(),3);
   await p.goto(base+route);
   await read("portfolio",button("New project"));
+  await require("./qa-research-navigation.cjs")({base,p,users,session,read,shot,observe});
   await open("New project");
   await fill({name:"Study cadence",question:"When do families need advice?",objective:"Plan check-ins",audience:"Families",ends:date(20),expected:"10"});
   await pick("products");
@@ -111,7 +120,7 @@ module.exports=async({browser,base,report,observe})=>{
   await p.goBack();
   await read("source and back",p.getByText("Planning advocate",{exact:true}));
   const checkImprovement=require("./qa-product-improvement.cjs");
-  await checkImprovement({p,ctx,base,project,users,reader,outside,open,button,dialog,fill,choose,pick,read,date,language});
+  await checkImprovement({p,ctx,base,project,users,reader,outside,open,button,dialog,fill,choose,pick,read,date,language,shot});
   await p.goto(base+route+"?view=profiles&project="+project);await p.reload();await read("中文画像",p.getByText("细分与画像",{exact:true}));
   await tab("参与者");await open("撤回授权");await save();
   await tab("待复核");await read("撤回后复核",p.getByText("建立替代版本",{exact:true}));
@@ -121,6 +130,12 @@ module.exports=async({browser,base,report,observe})=>{
   await p.setViewportSize({width:1440,height:960});
   await p.goto(base+route+"?view=projects&q=Study&status=IN_PROGRESS");await p.reload();
   await read("中文项目筛选",p.getByText("Study cadence",{exact:true}));
+  assert.match(await p.title(),/客户洞察/);
+  await p.locator('#main-navigation [aria-current="page"][aria-label="客户洞察"]').waitFor();
+  await p.getByRole("heading",{name:"客户洞察",exact:true}).waitFor();
+  await shot("projects-zh");
+  await tab("客户需求");
+  await read("中文需求库",p.getByRole("link",{name:"需求库",exact:true}),"/product-improvement");
  }finally{
   await ctx.close();await reader.close();await outside.close();
  }

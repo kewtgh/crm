@@ -859,3 +859,21 @@ select:not([multiple]) { appearance:none; background-image:url("data:image/svg+x
   .student-action-task { grid-template-columns:minmax(0,1fr); justify-items:start; gap:var(--space-4); }
   .student-actions :is(.text-button,summary) { min-height:44px; }
 }
+
+/* Phase 9 scope forms: one label row, controls, then selected items. */
+.phase-filter > .field { margin:0; min-width:0; }
+.phase-filter .multi-search { grid-row:2; }
+.phase-filter .multi-search .search-field,
+.phase-filter > .field > :is(input,select) { height:var(--control-height); margin:0; width:100%; }
+.phase-filter .multi-search input { min-width:0; }
+.phase-filter .multi-selection-summary { line-height:1.5; }
+.phase-filter .multi-selection-summary .text-button { min-height:28px; }
+.multi-select-panel[popover] {
+ position:fixed; inset:auto; margin:0; padding:6px; color:var(--ink);
+ box-shadow:var(--shadow-md); overflow:auto; overscroll-behavior:contain;
+}
+.multi-select-panel[popover] .select-options { margin:0; }
+.multi-select-panel[popover] .select-empty { padding:10px; }
+.multi-select-panel[popover] .page-actions { justify-content:space-between; flex-wrap:wrap; }
+
+.sidebar-nav .nav-link[href="/customer-research"] > span { white-space:normal; line-height:1.35; }
