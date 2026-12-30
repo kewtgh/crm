@@ -68,6 +68,7 @@ export function ProductsPage({pricing=false,initialDirectory,initialProducts,ini
     {!pricing&&extensions}
     {detailProduct&&<Drawer pending={productPending} title={(locale==="en"?detailProduct.nameEn:detailProduct.nameZh)||detailProduct.nameZh||detailProduct.nameEn} close={()=>setDetailProduct(null)}><a className="secondary-button" href={"/products?view=design&focus="+detailProduct.id}>{locale==="en"?"Service Design":"服务设计"}</a>{canSeeEducation&&<div className="drawer-actions">
       {canManageCatalog&&<a className="secondary-button" href={"/product-strategy?product="+detailProduct.id}>{t("ia.strategy")}</a>}
+      {canManageCatalog&&<a className="secondary-button" href={"/product-operations?product="+detailProduct.id}>{t("ia.productOperations")}</a>}
       <a className="secondary-button" href={"/product-improvement?view=needs&product="+detailProduct.id}>{locale==="zh-CN"?"需求覆盖":"Need coverage"}</a>
       <a className="secondary-button" href={"/product-improvement?view=board&product="+detailProduct.id}>{locale==="zh-CN"?"产品改进":"Improvements"}</a>
     </div>}<ProductDetailPanel key={detailProduct.id} product={detailProduct} canManage={canManageCatalog} canDelete={canDeleteProduct} pending={productPending} onPendingChange={setProductPending} onPrice={()=>{setPriceProduct(detailProduct);setDetailProduct(null);setFormError("");}} onEdit={()=>{setEditProduct(detailProduct);setDetailProduct(null);setFormError("");}} onDelete={()=>{setDeleteProduct(detailProduct);setDetailProduct(null);setFormError("");}}/></Drawer>}

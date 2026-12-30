@@ -38,6 +38,7 @@ export const navigationDestinations: readonly NavigationDestination[] = [
     ...entry("product-"+view,"product","ia."+view,"/products?view="+view),
     matches:[{pathname:"/products",query:{view}}]
   })),
+  entry("product-operations","product","ia.productOperations","/product-operations","catalog.manage"),
   entry("strategy","product","ia.strategy","/product-strategy","catalog.manage"),
   entry("products", "product", "nav.products", "/products"),
   { ...entry("research", "relationships", "nav.research", "/customer-research", "education.view"), matches: [{ pathname: "/customer-research", descendants: true }, { pathname: "/product-improvement", descendants: true }] },
@@ -107,7 +108,7 @@ export const workspaceGroups = [
 const sidebarOrder = [
   "dashboard","calendar","messages","approvals","admin-approvals","assistance",
   "organizations","contacts","families","research","leads","opportunities","agreements","growth",
-  "students","enrollments","education-business","support","strategy","products","product-pricing","product-performance",
+  "students","enrollments","education-business","support","strategy","products","product-pricing","product-operations","product-performance",
   "contracts","finance","revenue","commissions","executive","channels","performance","reports","consumption",
   "imports","quality","admin-workspace","admin","admin-security","admin-recycle","personal-recycle",
 ];

@@ -1,3 +1,4 @@
+import {checkTask} from "./test-product-operations.mjs";
 import {exercisePlanning} from "./test-product-planning.mjs";
 import assert from "node:assert/strict";
 import {randomUUID as id} from "node:crypto";
@@ -64,6 +65,7 @@ export async function exerciseImprovement({owner,reviewer,viewer,reader,outside,
  const allocated=await run(taskCmd,reviewer);
  assert.equal((await run(taskCmd,reviewer)).task,allocated.task);
  const tid=allocated.task;
+ const afterCompletion=await checkTask({owner,reader,product,task:tid,reviewer,db});
  const checkPlanning=await exercisePlanning({owner,reviewer,reader,outside,viewer,product,second,project,need:approved.id,task:tid,improvement:active.id,db,ws});
  const task=(await db.query("select * from crm_tasks where workspace_id=$1 and owner_id=$2",[ws,assignee])).rows;
  assert.equal(task.length,1);assert.equal(task[0].related_type,"PRODUCT");assert.equal(task[0].related_id,product);
@@ -78,6 +80,7 @@ export async function exerciseImprovement({owner,reviewer,viewer,reader,outside,
  await app.query("select set_config('app.user_id',$1,false)",[assignee]);
  await app.query("select complete_crm_tasks_command($1,$2)",[{operation:"complete",tasks:[{id:tid,expectedRevision:1}]},id()]);
  await app.query("select set_config('app.user_id',$1,false)",[owner.authorization.userId]);
+ await afterCompletion();
  const after=await readPlan();
  assert.equal(after.tasks[0].status,"DONE");assert.equal(after.status,"IMPLEMENTING");
  const verify=await run(move("VERIFY",{id:relinked.id,revision:relinked.revision}),reviewer);

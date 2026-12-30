@@ -1,5 +1,9 @@
 # CRM UI 设计规范
 
+## v3.65.0 · [产品运营](PRODUCT_OPERATIONS.md)
+
+计划详情分区显示准备事项、资源和复盘，实时指标按需加载。
+
 ## v3.64.0 · [产品设计与服务定义](PRODUCT_DESIGN_AND_SPECIFICATION.md)
 
 服务设计使用分区编辑、文本状态、顺序按钮和按需版本对照。

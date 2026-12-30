@@ -1,5 +1,9 @@
 # Cohort and Enrollment architecture contract
 
+## v3.65.0 · [产品运营](PRODUCT_OPERATIONS.md)
+
+目标、容量及招生日期仍由批次维护。运营计划只引用批次。
+
 ## v3.64.0 · [产品设计与服务定义](PRODUCT_DESIGN_AND_SPECIFICATION.md)
 
 批次计划版本与报名合同的适用版本分别展示，计划不产生服务权益。

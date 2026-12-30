@@ -1,5 +1,9 @@
 # Product Intelligence
 
+## v3.65.0 · [产品运营](PRODUCT_OPERATIONS.md)
+
+运营计划按相同口径查看报名及确认入学，不合并重叠期间。
+
 ## v3.64.0 · [产品设计与服务定义](PRODUCT_DESIGN_AND_SPECIFICATION.md)
 
 产品详情按需进入服务设计，不在经营分析中重复读取历史定义。

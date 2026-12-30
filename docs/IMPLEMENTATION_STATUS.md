@@ -1,4 +1,8 @@
-# Implementation status — v3.64.0 release candidate
+# Implementation status — v3.65.0 release candidate
+
+## v3.65.0 · [产品运营](PRODUCT_OPERATIONS.md)
+
+迁移 173 新增产品与批次级计划、准备核验、资源确认、任务关联及复盘。
 
 ## v3.64.0 · [产品设计与服务定义](PRODUCT_DESIGN_AND_SPECIFICATION.md)
 

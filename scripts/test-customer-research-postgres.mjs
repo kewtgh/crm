@@ -152,6 +152,10 @@ try{
  copyFileSync("db/migrations/"+planning,path.join(temp,"db/migrations",planning));
  run(process.execPath,[migrator]);
  assert.equal((await db.query("select count(*)::int n from app_meta.schema_migrations")).rows[0].n,176);
+ const specifications=files.find(name=>name.endsWith("_product_specifications.sql"));
+ copyFileSync("db/migrations/"+specifications,path.join(temp,"db/migrations",specifications));
+ run(process.execPath,[migrator]);
+ assert.equal((await db.query("select count(*)::int n from app_meta.schema_migrations")).rows[0].n,177);
  run(process.execPath,["scripts/db-migrate.mjs"]);
  const upgraded=(await db.query("select name,checksum from app_meta.schema_migrations order by name")).rows;
  assert.deepEqual(upgraded,files.map(name=>({name,checksum:hash(readFileSync("db/migrations/"+name))})));

@@ -1,4 +1,4 @@
-# Navigation · v3.63.0
+# Navigation · v3.65.0
 
 ## v3.64.0 · [产品设计与服务定义](PRODUCT_DESIGN_AND_SPECIFICATION.md)
 
@@ -23,7 +23,7 @@ The nine groups follow the order below. The route registry keeps each page’s o
 | Student Services | Education Services | Students, Enrollments | /students (also /households except families) · /enrollments |
 | Operations & Governance, Student Services | Education Services | Academic Affairs & Admissions · Admissions Workspace, Applications, Workflow Templates, Academic Years & Progression | /education-business · /applications · /workflow-templates · /progression |
 | Student Services | Education Services | Student Success | /student-success |
-| Commercial | Product Management | Product Strategy & Planning, Products & Services, Pricing & Bundles, Product Intelligence | /product-strategy · /products · /products?view=pricing · /products?view=performance |
+| Commercial | Product Management | Product Strategy & Planning, Products & Services, Pricing & Bundles, Product Operations, Product Intelligence | /product-strategy · /products · /products?view=pricing · /product-operations · /products?view=performance |
 | Commercial | Contracts & Finance | Contracts & Renewals, Quotes & Payments, Revenue Recognition, Commission & Settlement | /contracts · /finance · /finance/revenue · /commissions |
 | Management | Business Intelligence | Management Intelligence, Channel Analytics, Sales Performance, Reports, Spending Analytics | /reports/executive · /reports/channels · /sales/performance (also /sales/allocation) · /reports · /analytics/consumption |
 | Operations & Governance, Management | Data Governance | Data Management · Import, Export | /imports · /reports/exports |
@@ -36,4 +36,4 @@ The nine groups follow the order below. The route registry keeps each page’s o
 
 The overview retains today’s task queue and its contextual link. The Action Center keeps its own suggestions. Only Tasks owns task execution. Channel Management opens the existing organization agreement editor under the same finance.view check. The original finance view keeps its agreement disclosure and ledger. Pricing brings bundles and exchange rates first and reuses the product list to choose a price history. Catalog changes still require their original permissions. Customer Needs remains within Customer Intelligence.
 
-Product Operations and Product Economics are planning options only.
+[Product Operations](PRODUCT_OPERATIONS.md) uses catalog.manage and AAL2. Product Economics remains outside the current scope.

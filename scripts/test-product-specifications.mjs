@@ -1,3 +1,4 @@
+import {checkOperations} from "./test-product-operations.mjs";
 import assert from "node:assert/strict";
 import {randomUUID as id} from "node:crypto";
 import {withAiActor} from "../lib/ai/repository.ts";
@@ -51,6 +52,7 @@ export async function exerciseSpecs({owner,reviewer,reader,outside,db,ws,draft})
  };
  await assert.rejects(bind("cohort",cohort,second),{code:"SPEC_CONFLICT"});
  await bind("cohort",cohort,v1);
+ const afterPublication=await checkOperations({owner,reviewer,reader,outside,p,other,cohort,v1,db});
  const q=await quote();
  await bind("quote",q,v1);
  const accept=async key=>{
@@ -75,6 +77,7 @@ export async function exerciseSpecs({owner,reviewer,reader,outside,db,ws,draft})
  assert.equal((await readSpec(owner,{product:p})).current.id,v1.id);
  const race=await Promise.allSettled([post(publish2),post(publish2)]);
  assert.equal(race.filter(x=>x.status==="fulfilled").length,1);
+ await afterPublication();
  const compared=await readSpec(owner,{product:p,compare:v1.id});
  assert.equal(compared.selected.sections[1].properties.quantity,3);
  assert.equal(compared.comparison.sections[1].properties.quantity,1);
