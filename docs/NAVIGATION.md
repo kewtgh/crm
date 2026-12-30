@@ -1,0 +1,31 @@
+# Navigation · v3.62.4
+
+The nine groups follow the order below. The route registry keeps each page’s original role and capability checks. The shell groups only visible destinations and opens the first available tab in the listed order. Restricted children never fall through to a more general parent. Bookmarks retain their own URL and filters. Settings remain searchable and accessible from the account menu.
+
+| Previous group | Current group | Entry and tab order | Routes in order |
+|---|---|---|---|
+| Work | My Work | My Workspace · Overview, Action Center, My Tasks | /dashboard · /action-center · /tasks |
+| Work | My Work | Calendar (two-month view), Customer Communication | /calendar · /messages (also /notifications, /guardian-portal) |
+| Administration | My Work | Approvals by role | /approvals or /admin/approvals |
+| Operations & Governance | My Work | Intelligence & Automation · review, automation configuration | /ai · /automation |
+| Relationships | Customer Relationships | Organizations, Contacts | /schools · /people |
+| Student Services | Customer Relationships | Households | /households?tab=families |
+| Commercial | Customer Relationships | Customer Intelligence · Overview, Research Projects, Customer Needs | /customer-research · /product-improvement |
+| Commercial | Sales & Marketing | Leads, Opportunities, Channel Management, Growth & Attribution | /leads · /opportunities · /commissions?view=agreements · /growth |
+| Student Services | Education Services | Students, Enrollments | /students (also /households except families) · /enrollments |
+| Operations & Governance, Student Services | Education Services | Academic Affairs & Admissions · Admissions Workspace, Applications, Workflow Templates, Academic Years & Progression | /education-business · /applications · /workflow-templates · /progression |
+| Student Services | Education Services | Student Success | /student-success |
+| Commercial | Product Management | Products & Services, Pricing & Bundles, Product Intelligence | /products · /products?view=pricing · /products?view=performance |
+| Commercial | Contracts & Finance | Contracts & Renewals, Quotes & Payments, Revenue Recognition, Commission & Settlement | /contracts · /finance · /finance/revenue · /commissions |
+| Management | Business Intelligence | Management Intelligence, Channel Analytics, Sales Performance, Reports, Spending Analytics | /reports/executive · /reports/channels · /sales/performance (also /sales/allocation) · /reports · /analytics/consumption |
+| Operations & Governance, Management | Data Governance | Data Management · Import, Export | /imports · /reports/exports |
+| Operations & Governance | Data Governance | Data Quality · Quality Checks, Deduplication, Data Cleanup | /data-quality · /duplicates · /record-cleanup |
+| Administration | Administration | Organization & Access · settings, users | /admin/workspace · /admin/users |
+| Administration | Administration | System Operations · overview, workflow operations, AI | /admin · /admin/operations · /admin/ai |
+| Administration, Operations & Governance | Administration | Security & Compliance · security, privacy requests | /admin/security · /privacy-requests |
+| Administration | Administration | Recycle Bin by role | /recycle-bin or /admin/recycle-bin |
+| Account | Profile menu | personal settings and security | /settings/profile · /settings/security |
+
+The overview retains today’s task queue and its contextual link. The Action Center keeps its own suggestions. Only Tasks owns task execution. Channel Management opens the existing organization agreement editor under the same finance.view check. The original finance view keeps its agreement disclosure and ledger. Pricing brings bundles and exchange rates first and reuses the product list to choose a price history. Catalog changes still require their original permissions. Customer Needs remains within Customer Intelligence.
+
+Product Strategy & Planning, Product Operations and Product Economics are planning options only.

@@ -3,7 +3,7 @@ import test from 'node:test';
 import {readFile} from 'node:fs/promises';
 import {APP_ROLES} from '../lib/roles.ts';
 import {hasCapability} from '../lib/capabilities.ts';
-import {navigationDestinations,visibleDestinations,activeDestination} from '../lib/navigation-destinations.ts';
+import {sidebarEntries,sidebarSpaces,navigationDestinations,visibleDestinations,activeDestination} from '../lib/navigation-destinations.ts';
 import {localeIdentity,presentMissing,presentEnum,safeTranslation} from '../lib/ux-presentation.ts';
 import {organizationAdvancedCount} from '../lib/organization-filter-presentation.ts';
 import {zhCN} from '../lib/i18n/locales/zh-CN.ts';
@@ -33,10 +33,10 @@ test('query-aware navigation preserves Student/Family aliases and ignores non-id
   for(const [href,id] of Object.entries(examples)){const url=new URL(href,'http://example.test');assert.equal(activeDestination(url.pathname,url.searchParams,visibleDestinations('ADMIN'))?.id,id,href);}
   assert.equal(activeDestination('/reports/executive/attention',new URLSearchParams(),visibleDestinations('ADMIN'))?.id,'executive');
   assert.equal(activeDestination('/imports',new URLSearchParams(),visibleDestinations('SALES_SUPPORT')),undefined);
-  assert.equal(new Set(navigationDestinations.filter(d=>d.space!=='account').map(d=>d.space)).size,7);
+  assert.equal(new Set(navigationDestinations.filter(d=>d.space!=='account').map(d=>d.space)).size,9);
 });
-test('Workflow Templates is governance; student route loaders and bare household semantics remain intact',async()=>{
-  assert.equal(navigationDestinations.find(d=>d.id==='workflows').space,'governance');
+test('Workflow Templates belongs to Academic Affairs; student route loaders and bare household semantics remain intact',async()=>{
+  assert.equal(navigationDestinations.find(d=>d.id==='workflows').space,'students');
   const household=await source('app/(crm)/households/page.tsx');
   assert.match(household,/StudentsWorkspace/);assert.match(household,/HouseholdsWorkspace/);
   for(const page of ['students','households','enrollments','applications','student-success','progression','workflow-templates'])assert.doesNotMatch(await source(`app/(crm)/${page}/page.tsx`),/<WorkspaceTabs items=\{familyTabs\}/);
@@ -65,4 +65,21 @@ test('missing translation diagnostics never echo internal keys; enum failures re
 test('advanced badge counts only applied advanced values, independent of primary filters',()=>{
   assert.equal(organizationAdvancedCount({commercialTier:'',keyContact:'',potentialMin:'',ownerId:'synthetic',q:'search',status:'RISK'}),0);
   assert.equal(organizationAdvancedCount({commercialTier:'A',keyContact:'KEY',potentialMin:'80'}),3);
+});
+
+test("all authorized leaves have exactly one reachable navigation home for every CRM role",()=>{
+ for(const role of APP_ROLES){
+  const visible=visibleDestinations(role),sidebar=sidebarEntries(visible);
+  const reachable=sidebar.flatMap(entry=>entry.tabs.length?entry.tabs:[entry]);
+  assert.deepEqual(reachable.map(d=>d.id).sort(),visible.filter(d=>d.id!=="settings").map(d=>d.id).sort(),role);
+  for(const entry of sidebar){
+   assert.ok(sidebarSpaces.includes(entry.space));
+   for(const leaf of entry.tabs.length?entry.tabs:[entry]){
+    const url=new URL(leaf.href,"https://example.invalid");
+    assert.equal(activeDestination(url.pathname,url.searchParams,visible)?.id,leaf.id,leaf.href);
+    assert.equal(leaf.space,entry.space);
+    assert.ok(visible.some(d=>d.href===leaf.href));
+   }
+  }
+ }
 });

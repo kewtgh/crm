@@ -42,7 +42,7 @@ test("product deletion stays behind a disclosure and retains guarded confirmatio
 test("suggestion review and automation share navigation while retaining independent canonical guards", async () => {
   const {navigationDestinations,visibleDestinations}=await import('../lib/navigation-destinations.ts');
   const entry=navigationDestinations.find(item=>item.id==='assistance');
-  assert.equal(entry.space,'governance');assert.deepEqual(entry.anyCapabilities,['ai.review','automation.manage']);
+  assert.equal(entry.space,'work');assert.deepEqual(entry.anyCapabilities,['ai.review','automation.manage']);
   assert.equal(visibleDestinations('ADMIN').filter(item=>item.id==='assistance').length,1);
   assert.ok(!navigationDestinations.some(item=>['ai','automation'].includes(item.id)));
   assert.match(await source("app/(crm)/ai/page.tsx"), /requireCapability\("ai.review"\)/);

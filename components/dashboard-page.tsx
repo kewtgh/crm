@@ -10,7 +10,7 @@ import {SectionHeader} from "./responsive-detail-layout";
 import {localeIdentity} from "@/lib/ux-presentation";
 import {dashboardDefaultMode,readDashboardMode,saveDashboardMode,type DashboardMode} from "@/lib/frontline-presentation";
 import { useEffect, useState } from "react";
-import { ArrowRight,CalendarDays,Check,CircleDollarSign,FileCheck2,GraduationCap,ListTodo,Megaphone,PackageCheck,RefreshCw,ShieldCheck,Target } from "lucide-react";
+import { ArrowRight,CalendarDays,Check,CircleDollarSign,FileCheck2,GraduationCap,Megaphone,PackageCheck,RefreshCw,ShieldCheck,Target } from "lucide-react";
 import type { DashboardSnapshot,DashboardTask } from "@/lib/dashboard-repository";
 import { useAppUser } from "./app-user-context";
 import { useCapability } from "./app-user-context";
@@ -48,7 +48,7 @@ export function DashboardPage({initialSnapshot}:{initialSnapshot:DashboardSnapsh
   <PageHeader eyebrow={<time dateTime={todayKey()}>{formatFullDate(new Date())}</time>}
     title={t("dashboard.greeting",{name:localeIdentity(locale,user.displayNameZh,user.displayName).primary})}
     description={t("frontline.dashboardHelp")}
-    actions={<><Link className="secondary-button" href="/calendar"><CalendarDays size={17}/>{t("dashboard.viewCalendar")}</Link><Link className="secondary-button" href="/tasks"><ListTodo size={17}/>{t("dashboard.allTasks")}</Link></>}/>
+    actions={<><Link className="secondary-button" href="/calendar"><CalendarDays size={17}/>{t("dashboard.viewCalendar")}</Link></>}/>
   <div className="workflow-audience ux-dashboard-mode" role="group" aria-label={t("frontline.mode")}><button type="button" aria-pressed={mode==="daily"} onClick={()=>chooseMode("daily")}>{t("frontline.daily")}</button>{managementAllowed&&<button type="button" aria-pressed={mode==="management"} onClick={()=>chooseMode("management")}>{t("frontline.management")}</button>}</div>
   {snapshot.approvalUnavailable&&<InlineMessage type="warning">{t("actionReview.approvalUnavailable")} <Link href={approvalHref}>{t("nav.personalApprovals")}</Link></InlineMessage>}
   {(error||completion.error)&&<InlineMessage type="error">{error||completion.error} {!completion.uncertain&&<Link href="/tasks">{t("dashboard.allTasks")}</Link>}</InlineMessage>}

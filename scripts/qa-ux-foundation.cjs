@@ -79,7 +79,7 @@ module.exports=async({browser,base,output,report,observe})=>{
       }
       for(const [href,label] of [['/students','学生'],['/households?tab=families','家庭']]){
         await nav(href);await page.locator('.sidebar a[aria-current=page]').waitFor({state:'attached'});assert.equal(await page.locator('.sidebar a[aria-current=page]').getAttribute('aria-label'),label);
-        if(viewport.width===375){await page.locator('.mobile-menu').click();await page.waitForFunction(()=>document.querySelector('.sidebar')?.contains(document.activeElement));await page.locator('.sidebar a[aria-current=page]').scrollIntoViewIfNeeded();await page.keyboard.press('Shift+Tab');assert.ok(await page.locator('.sidebar').evaluate(e=>e.contains(document.activeElement)));if(await page.getByRole('button',{name:'运营治理',exact:true}).getAttribute('aria-expanded')==='false')await page.getByRole('button',{name:'运营治理',exact:true}).click();await page.locator('.sidebar a[href="/workflow-templates"]').waitFor();await page.keyboard.press('Escape');await page.waitForFunction(()=>document.querySelector('.mobile-menu')===document.activeElement);}
+        if(viewport.width===375){await page.locator('.mobile-menu').click();await page.waitForFunction(()=>document.querySelector('.sidebar')?.contains(document.activeElement));await page.locator('.sidebar a[aria-current=page]').scrollIntoViewIfNeeded();await page.keyboard.press('Shift+Tab');assert.ok(await page.locator('.sidebar').evaluate(e=>e.contains(document.activeElement)));if(await page.getByRole('button',{name:'教育服务',exact:true}).getAttribute('aria-expanded')==='false')await page.getByRole('button',{name:'教育服务',exact:true}).click();await page.locator('.sidebar a[href="/education-business"]').waitFor();await page.keyboard.press('Escape');await page.waitForFunction(()=>document.querySelector('.mobile-menu')===document.activeElement);}
         await screenshot(`ux-${label==='学生'?'student':'family'}-${viewport.width}`,viewport,['correct-global-location','no-family-workspace-strip','mobile-nav']);
       }
       await nav('/help');await screenshot(`ux-primitives-${viewport.width}`,viewport,['long-bilingual-header','MetricStrip','AttentionPanel']);
@@ -89,7 +89,8 @@ module.exports=async({browser,base,output,report,observe})=>{
       else {for(const [term,href] of [['学生','/students'],['家庭','/households?tab=families'],['渠道协议','/commissions'],['经营','/reports/executive'],['流程模板','/workflow-templates']]){await page.keyboard.press('Control+k');await page.locator('.global-search input').fill(term);await page.locator(`.global-results a[href="${href}"]`).waitFor();await page.keyboard.press('Escape');}}
     }
     await page.setViewportSize({width:1920,height:1080});await page.evaluate(()=>window.uxRole('SALES_SUPPORT'));await nav('/students');
-    for(const href of ['/approvals','/progression','/imports','/data-quality','/admin'])assert.equal(await page.locator(`.sidebar a[href="${href}"]`).count(),0);
+    assert.equal(await page.locator('.sidebar a[href="/approvals"]').count(),1);
+    for(const href of ['/progression','/imports','/data-quality','/admin'])assert.equal(await page.locator(`.sidebar a[href="${href}"]`).count(),0);
     await page.locator('.global-search input').fill('导入');await page.waitForTimeout(250);assert.equal(await page.locator('.global-results a[href="/imports"]').count(),0);await page.keyboard.press('Escape');
     await screenshot('ux-restricted-navigation',{width:1920,height:1080},['capability-visibility','permitted-finance-view','no-admin','no-inaccessible-page-commands']);
     await page.locator('.sidebar-collapse').click();assert.ok(await page.locator('.app-frame').evaluate(e=>e.classList.contains('sidebar-collapsed')));await page.locator('.sidebar-collapse').click();

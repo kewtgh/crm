@@ -1,6 +1,7 @@
 "use client";
 import {PreferencesUnavailableNotice} from "./preferences-unavailable-notice";
 
+import {WorkspaceNav} from "./workspace-tabs";
 import {WorkspaceIconContext} from "./workspace-heading";
 import {destinationIcon} from "@/lib/workspace-visuals";
 import {uiIcons} from "./ui-icon";
@@ -11,11 +12,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bell,
   Sparkles,
-  Building2,
   ChevronDown,
   ChevronRight,
-  DatabaseZap,
-  FileBarChart,
   HelpCircle,
   LayoutDashboard,
   LogOut,
@@ -24,13 +22,11 @@ import {
   Search,
   Settings,
   ShieldCheck,
-  Target,
-  Users,
   X,
 } from "lucide-react";
 import type { AppUser } from "@/lib/user";
 import { roleMessageKey } from "@/lib/roles";
-import { activeDestination, visibleDestinations, type NavigationSpace } from "@/lib/navigation-destinations";
+import { activeDestination, visibleDestinations, sidebarEntries, sidebarSpaces } from "@/lib/navigation-destinations";
 import { APP_VERSION } from "@/lib/version";
 import { AppUserProvider } from "./app-user-context";
 import { useI18n } from "./i18n-provider";
@@ -47,23 +43,9 @@ import {useGlobalSearch} from "@/hooks/use-global-search";
 import {globalRecordHref,visibleGlobalRecordTypes,type GlobalRecordType,type GlobalSearchScope} from "@/lib/global-search-contract";
 import { UserAvatar } from "./user-avatar";
 
-type NavItem = { labelKey: string; href?: string; icon: React.ElementType; badge?: string; documentChildNavigation?: boolean; children?: { labelKey: string; href: string; badge?: string }[] };
-type NavigationGroup = { titleKey: string; items: NavItem[] };
 type GlobalSearchResult = { title: string; detail: string; href: string; source: "page" | "record" };
 const SIDEBAR_SCROLL_STORAGE_KEY = "lumina.sidebar.scroll-top";
-
-const spaceIcons = { work: LayoutDashboard, relationships: Building2, students: Users, commercial: Target, management: FileBarChart, governance: DatabaseZap, admin: ShieldCheck, account: Settings };
-function navigationFor(role: AppUser["role"]): NavigationGroup[] {
-  const visible = visibleDestinations(role);
-  return (Object.keys(spaceIcons) as NavigationSpace[]).map(space => ({
-    titleKey: space === "account" ? "nav.account" : "ux.space." + space,
-    items: visible.filter(d => d.space === space && (!d.parentId || !visible.some(parent => parent.id === d.parentId))).map(d => {
-      const children = visible.filter(child => child.parentId === d.id);
-      return { labelKey: d.labelKey, href: d.href, icon: uiIcons[destinationIcon(d.id)], documentChildNavigation: d.documentNavigation,
-        ...(children.length ? { children: [{ labelKey: "nav.messages", href: d.href }, ...children.map(child => ({ labelKey: child.labelKey, href: child.href }))] } : {}) };
-    }),
-  })).filter(group => group.items.length);
-}
+type NavItem = { labelKey:string; href:string; icon:React.ElementType; documentChildNavigation?:boolean };
 
 export function AppShell({ user, relationshipHealth, relationshipHealthUnavailable = false, preferencesUnavailable = false, preferences, preferredLocale, avatarSource = null, children }: { user: AppUser; relationshipHealth: RelationshipHealth; relationshipHealthUnavailable?: boolean; preferencesUnavailable?:boolean; preferences:Pick<UserSettings,"timezone"|"dateFormat">; preferredLocale:UserSettings["locale"]; avatarSource?:string|null; children: React.ReactNode }) {
   const [avatarOverride,setAvatarOverride]=useState<string|null>(null);
@@ -125,11 +107,19 @@ export function AppShell({ user, relationshipHealth, relationshipHealthUnavailab
       window.removeEventListener("pagehide", persistScrollPosition);
     };
   }, []);
-  const visibleNavigation = useMemo(() => navigationFor(user.role), [user.role]);
-  const currentDestination = activeDestination(pathname, searchParams, visibleDestinations(user.role));
-  const activeNavigationHref = currentDestination?.href;
-  const activeSpaceKey = currentDestination?.space === "account" ? "nav.account" : "ux.space." + currentDestination?.space;
-  const [expandedSpaces, setExpandedSpaces] = useState<string[]>(["ux.space.work"]);
+  const destinations=useMemo(()=>visibleDestinations(user.role),[user.role]);
+  const entries=useMemo(()=>sidebarEntries(destinations),[destinations]);
+  const visibleNavigation=useMemo(()=>sidebarSpaces.map(space=>({
+    titleKey:"ux.space."+space,
+    items:entries.filter(d=>d.space===space).map(d=>({
+      labelKey:d.labelKey,href:d.href,icon:uiIcons[destinationIcon(d.id)],documentChildNavigation:d.documentNavigation
+    }))
+  })).filter(group=>group.items.length),[entries]);
+  const currentDestination=activeDestination(pathname,searchParams,destinations);
+  const section=entries.find(e=>e.id===currentDestination?.id||e.tabs.some(tab=>tab.id===currentDestination?.id));
+  const activeNavigationHref=section?.href;
+  const activeSpaceKey="ux.space."+(section?.space??"work");
+  const [expandedSpaces,setExpandedSpaces]=useState<string[]>([]);
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
       const nav = sidebarNavRef.current;
@@ -141,17 +131,14 @@ export function AppShell({ user, relationshipHealth, relationshipHealthUnavailab
     });
     return () => window.cancelAnimationFrame(frame);
   }, [activeNavigationHref, mobileOpen, collapsed]);
-  const [expanded, setExpanded] = useState<string[]>([]);
-  const pageCommands=useMemo<GlobalSearchResult[]>(()=>visibleNavigation.flatMap(group=>group.items.flatMap(item=>{
-    const own=item.href?[{title:t(item.labelKey),detail:t("search.type.page"),href:item.href,source:"page" as const}]:[];
-    const children=(item.children??[]).map(child=>({title:t(child.labelKey),detail:t("search.type.page"),href:child.href,source:"page" as const}));
-    return[...own,...children];
-  })),[t,visibleNavigation]);
+  const pageCommands=useMemo<GlobalSearchResult[]>(()=>[
+    ...entries,...destinations,...entries.flatMap(e=>e.tabs)
+  ].map(item=>({title:t(item.labelKey),detail:t("search.type.page"),href:item.href,source:"page" as const})),[t,entries,destinations]);
   const matchingPageCommands=useMemo(()=>{
     const query=globalSearch.trim().toLocaleLowerCase(locale);
     if(query.length<2)return[];
     if(discovery.scope!=="all"&&discovery.scope!=="pages")return[];
-    return Array.from(new Map(pageCommands.map(item=>[item.href,item])).values()).filter(item=>`${item.title} ${item.href}`.toLocaleLowerCase(locale).includes(query)).slice(0,6);
+    return Array.from(new Map(pageCommands.filter(item=>`${item.title} ${item.href}`.toLocaleLowerCase(locale).includes(query)).map(item=>[item.href,item])).values()).slice(0,6);
   },[globalSearch,locale,pageCommands,discovery.scope]);
   const searchResults=(()=>{
     const hrefs=new Set(matchingPageCommands.map(item=>item.href));
@@ -240,7 +227,7 @@ export function AppShell({ user, relationshipHealth, relationshipHealthUnavailab
     <AppUserProvider user={user}>
     <UserPreferencesProvider initialPreferences={preferences} initialUnavailable={preferencesUnavailable}>
     <a className="skip-link" href="#main-content">{t("nav.skipContent")}</a>
-    <div className={`app-frame ${collapsed ? "sidebar-collapsed" : ""}`}>
+    <div className={`app-frame ${collapsed&&!mobileOpen ? "sidebar-collapsed" : ""}`}>
       {mobileOpen && <button className="mobile-overlay" onClick={closeMobile} aria-label={t("nav.close")} />}
       <aside ref={sidebarRef} id="main-navigation" className={`sidebar ${mobileOpen ? "open" : ""}`} aria-label={t("nav.main")} role={mobileOpen?"dialog":undefined} aria-modal={mobileOpen||undefined}>
         <div className="sidebar-header">
@@ -253,15 +240,10 @@ export function AppShell({ user, relationshipHealth, relationshipHealthUnavailab
         </div>
         <nav ref={sidebarNavRef} className="sidebar-nav">
           {visibleNavigation.map((group) => <div className="nav-group" key={group.titleKey}>
-            <button type="button" className="nav-space-heading" tabIndex={collapsed ? -1 : 0} aria-expanded={collapsed || expandedSpaces.includes(group.titleKey) || activeSpaceKey === group.titleKey} aria-controls={`space-${group.titleKey}`} onClick={() => setExpandedSpaces(current => current.includes(group.titleKey) ? current.filter(key => key !== group.titleKey) : [...current, group.titleKey])}>{t(group.titleKey)}<ChevronDown size={14}/></button>
-            <div id={`space-${group.titleKey}`} hidden={!collapsed && !expandedSpaces.includes(group.titleKey) && activeSpaceKey !== group.titleKey}>{group.items.map((item) => <NavEntry key={item.labelKey} item={item} activeHref={activeNavigationHref} expanded={expanded.includes(item.labelKey) || Boolean(item.children?.some((child) => child.href === activeNavigationHref))} onExpand={() => { if (collapsed) setCollapsed(false); setExpanded((current) => current.includes(item.labelKey) ? current.filter((value) => value !== item.labelKey) : [...current, item.labelKey]); }} onNavigate={closeMobile} />)}</div>
+            <button type="button" className="nav-space-heading" aria-disabled={(!collapsed||mobileOpen)&&activeSpaceKey===group.titleKey} tabIndex={collapsed&&!mobileOpen ? -1 : 0} aria-expanded={collapsed&&!mobileOpen || expandedSpaces.includes(group.titleKey) || activeSpaceKey === group.titleKey} aria-controls={`space-${group.titleKey}`} onClick={() => activeSpaceKey!==group.titleKey && setExpandedSpaces(current => current.includes(group.titleKey) ? current.filter(key => key !== group.titleKey) : [...current, group.titleKey])}>{t(group.titleKey)}<ChevronDown size={14}/></button>
+            <div id={`space-${group.titleKey}`} hidden={(!collapsed||mobileOpen) && !expandedSpaces.includes(group.titleKey) && activeSpaceKey !== group.titleKey}>{group.items.map((item) => <NavEntry key={item.labelKey} item={item} activeHref={activeNavigationHref} onNavigate={closeMobile} />)}</div>
           </div>)}
         </nav>
-        <div className="sidebar-insight">
-          <span><Sparkles size={16} /></span>
-          <div><b>{relationshipHealthUnavailable ? t("nav.relationshipHealthUnavailable") : relationshipHealth.hasData && relationshipHealth.score !== null ? t("nav.relationshipHealthValue", { score: relationshipHealth.score }) : t("nav.relationshipHealthEmpty")}</b><small>{relationshipHealthUnavailable ? t("nav.relationshipHealthUnavailableHelp") : relationshipHealth.hasData && relationshipHealth.weeklyDelta !== null ? t("nav.relationshipChangeValue", { delta: relationshipHealth.weeklyDelta }) : t("nav.relationshipSample", { count: relationshipHealth.sampleSize })}</small></div>
-          <ChevronRight size={16} />
-        </div>
         <button className="sidebar-collapse" type="button" aria-label={t(collapsed ? "nav.expand" : "nav.collapse")} title={t(collapsed ? "nav.expand" : "nav.collapse")} aria-pressed={collapsed} onClick={() => setCollapsed((value) => !value)}><PanelLeftClose size={17} /><span>{t(collapsed ? "nav.expand" : "nav.collapse")}</span><small>v{APP_VERSION}</small></button>
       </aside>
 
@@ -289,7 +271,15 @@ export function AppShell({ user, relationshipHealth, relationshipHealthUnavailab
             </div>
           </div>
         </header>
-        <main id="main-content" tabIndex={-1} className="app-content" data-workspace-space={currentDestination?.space??"work"} data-workspace-destination={currentDestination?.id??"other"}><WorkspaceIconContext.Provider value={destinationIcon(currentDestination?.id)}><PreferencesUnavailableNotice/>{children}</WorkspaceIconContext.Provider></main>
+        <main id="main-content" tabIndex={-1} className="app-content" data-workspace-space={currentDestination?.space??"work"} data-workspace-destination={currentDestination?.id??"other"}><WorkspaceIconContext.Provider value={destinationIcon(currentDestination?.id)}><PreferencesUnavailableNotice/>
+          {section?.tabs.length && currentDestination ? <div className="workspace-switcher">
+            <WorkspaceNav label={t(section.labelKey)} items={section.tabs.map(d=>({href:d.href,label:d.labelKey,documentNavigation:d.documentNavigation}))} active={currentDestination.href}/>
+            {currentDestination.id==="dashboard"&&(<div className="workspace-health">
+          <span><Sparkles size={16} /></span>
+          <div><b>{relationshipHealthUnavailable ? t("nav.relationshipHealthUnavailable") : relationshipHealth.hasData && relationshipHealth.score !== null ? t("nav.relationshipHealthValue", { score: relationshipHealth.score }) : t("nav.relationshipHealthEmpty")}</b><small>{relationshipHealthUnavailable ? t("nav.relationshipHealthUnavailableHelp") : relationshipHealth.hasData && relationshipHealth.weeklyDelta !== null ? t("nav.relationshipChangeValue", { delta: relationshipHealth.weeklyDelta }) : t("nav.relationshipSample", { count: relationshipHealth.sampleSize })}</small></div>
+        </div>)}
+          </div>:null}
+          {children}</WorkspaceIconContext.Provider></main>
       </div>
     </div>
     {mobileSearchOpen&&<AccessibleDrawer title={t("nav.globalSearch")} onClose={()=>{setMobileSearchOpen(false);changeSearch("");}}><div ref={mobileSearchRef} className="mobile-global-search"><label className="global-search"><Search size={18}/><input autoFocus maxLength={80} role="combobox" aria-autocomplete="list" aria-expanded={globalSearch.trim().length>=2} aria-controls="mobile-global-search-results" aria-activedescendant={searchResults[activeResult]?`mobile-global-result-${activeResult}`:undefined} value={globalSearch} onKeyDown={searchKeyDown} onChange={event=>changeSearch(event.target.value)} placeholder={t("nav.globalSearch")} aria-label={t("nav.globalSearch")}/></label>{globalSearch.trim().length>=2&&<GlobalSearchResults className="mobile-global-results" id="mobile-global-search-results" itemIdPrefix="mobile-global-result" {...searchScopeProps} results={searchResults} activeResult={activeResult} loading={searchLoading} error={searchError} onActive={setActiveResult} onChoose={()=>{setMobileSearchOpen(false);changeSearch("");}}/>}</div></AccessibleDrawer>}
@@ -340,16 +330,11 @@ function GlobalSearchResults({
   </div>;
 }
 
-function NavEntry({ item, activeHref, expanded, onExpand, onNavigate }: { item: NavItem; activeHref?: string; expanded: boolean; onExpand: () => void; onNavigate: () => void }) {
-  const { t } = useI18n();
-  const Icon = item.icon;
-  const active = activeHref === item.href || item.children?.some((child) => child.href === activeHref);
-  if (item.children) return <div className={`nav-parent ${active ? "active" : ""}`}>
-    <button type="button" className="nav-link" aria-label={t(item.labelKey)} title={t(item.labelKey)} aria-expanded={expanded} onClick={onExpand}><Icon size={18} /><span>{t(item.labelKey)}</span>{item.badge && <b className="nav-badge">{item.badge}</b>}<ChevronDown className={`nav-chevron ${expanded ? "rotate" : ""}`} size={15} /></button>
-    {expanded && <div className="nav-children">{item.children.map((child) => {const childActive=activeHref===child.href;const properties={className:childActive?"active":"",...(childActive?{"aria-current":"page" as const}:{}),href:child.href,onClick:onNavigate};const content=<><span>{t(child.labelKey)}</span>{child.badge&&<b className="nav-badge">{child.badge}</b>}</>;return item.documentChildNavigation?<a {...properties} data-navigation="document" key={child.href}>{content}</a>:<Link {...properties} key={child.href}>{content}</Link>;})}</div>}
-  </div>;
+function NavEntry({item,activeHref,onNavigate}:{item:NavItem;activeHref?:string;onNavigate:()=>void}){
+  const {t}=useI18n(), Icon=item.icon;
+  const active=activeHref===item.href;
   const properties = { className: `nav-link ${active ? "active" : ""}`, "aria-label": t(item.labelKey), title: t(item.labelKey), "aria-current": active ? "page" as const : undefined, href: item.href ?? "#", onClick: onNavigate };
-  const content = <><Icon size={18}/><span>{t(item.labelKey)}</span>{item.badge && <b className="nav-badge">{item.badge}</b>}</>;
+  const content = <><Icon size={18} strokeWidth={1.75}/><span>{t(item.labelKey)}</span></>;
   return item.documentChildNavigation ? <a {...properties} data-navigation="document">{content}</a> : <Link {...properties}>{content}</Link>;
 }
 

@@ -83,7 +83,7 @@ test("keeps organization structure and CAPTCHA policy on their admin pages with 
   assert.match(securityComponent, /<CaptchaPolicySection initialEnabled=\{turnstileEnabled\}/);
   assert.match(policy, /"\/api\/admin\/workspace", \{\s*method: "PATCH"/);
   assert.match(policy, /turnstileEnabled: enabled/);
-  assert.match(shell, /visibleDestinations\(role\)/);
+  assert.match(shell, /visibleDestinations\(user\.role\)/);
   const workspaceSettings = navigationDestinations.find(destination => destination.id === "admin-workspace");
   assert.ok(workspaceSettings, "workspace settings must remain a navigation destination");
   assert.equal(workspaceSettings.labelKey, "nav.workspaceSettings");

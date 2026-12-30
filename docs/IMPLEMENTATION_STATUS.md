@@ -1,4 +1,8 @@
-# Implementation status — v3.62.3 release candidate
+# Implementation status — v3.62.4 release candidate
+
+## v3.62.4 — Navigation and workspaces
+
+[Navigation map](NAVIGATION.md) covers nine sidebar groups, role-specific landing pages and route compatibility. Relationship health moves to the dashboard. No database, workflow or authority changes.
 
 ## v3.62.3 · Communication Center
 

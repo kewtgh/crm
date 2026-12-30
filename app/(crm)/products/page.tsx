@@ -25,7 +25,7 @@ export default async function Page({searchParams}:{searchParams:Promise<Record<s
     listExchangeRates(),
   ]);
   if (productsResult.status !== "fulfilled") return <DataLoadError detailKey="products.loadFailed"/>;
-  return <div className="page-stack">{params.focus&&<FocusedRecordNotice found={Boolean(focus&&productsResult.value.focus)} href="/products"/>}<ProductsPage key={focus??"directory"}
+  return <div className="page-stack">{params.focus&&<FocusedRecordNotice found={Boolean(focus&&productsResult.value.focus)} href="/products"/>}<ProductsPage pricing={params.view==="pricing"} key={focus??"directory"}
     initialFocus={focus}
     initialProducts={productsResult.value.items}
     initialDirectory={productsResult.value}

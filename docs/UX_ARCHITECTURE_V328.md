@@ -1,3 +1,5 @@
+> Current sidebar and page grouping are defined in [Navigation](NAVIGATION.md). The v3.28 findings below describe their original baseline.
+
 # v3.28 Phase 0 — UX Architecture & Redesign Contract
 
 状态：`V328_UX_ARCHITECTURE_READY`。这是下一轮实施的设计契约，不表示 v3.28 已发布，也不批准新的领域能力。

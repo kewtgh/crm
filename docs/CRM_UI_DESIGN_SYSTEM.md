@@ -74,3 +74,7 @@ CRM 工作区统一使用 **Professional Teal**。业务页面以一条可读的
 Use the existing communication tabs above the compact header. Wide layouts show a collapsible context panel. Below 1360 px use the context drawer. At 760 px and below an explicit thread URL opens detail and Back preserves list filters. Quick views apply the existing open/closed or delivery predicates. Advanced filters combine state, purpose and delivery. Only pagination gives an authorized total.
 
 The optional no-store context read uses the authorized thread identity and contact visibility, owner and channel/purpose consent under database policies. Up to five visible family links require education access. An unavailable context never grants permission to send. The send command still checks consent, restrictions and do-not-contact. Text remains plain. Current contact email identifies the contact and does not certify a historical delivery address.
+
+### Sidebar and workspace navigation · v3.62.4
+
+Use [the destination map](NAVIGATION.md) for current placement. Keep one scrollable rail. The current group stays open. Other groups can be expanded independently. Workspace route links use aria-current and retain document navigation for protected administration pages. Only the current child provides an H1. Dashboard relationship health uses the existing workspace metric. Account preferences and security remain in the profile menu.
