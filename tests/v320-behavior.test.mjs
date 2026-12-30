@@ -56,5 +56,8 @@ test("reports communication result capacity and blocks duplicate client operatio
   assert.match(route, /communicationResultSchema.parse\(await executeCommunicationCommand/);
   assert.match(workspace, /!canManage\|\|busy.current/);
   assert.match(workspace, /original.current=JSON.stringify\(parsed.data\)/);
-  assert.doesNotMatch(component, /<Search size=/);
+  const filters=component.slice(component.indexOf('className="communications-filters"'),component.indexOf('</fieldset>'));
+  assert.match(filters, /<SearchField value=\{view.q\}/);
+  assert.doesNotMatch(filters, /<Search\s/); // SearchField already owns its icon.
+  assert.match(component, /aria-label=\{t\("center.search"\)\} aria-expanded=/);
 });

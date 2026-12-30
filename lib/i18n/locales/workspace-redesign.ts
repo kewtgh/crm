@@ -43,7 +43,7 @@ export const workspaceRedesignZh: Record<string, string> = {
   "workspace.importWorkspace": "导入工作区", "workspace.moreDetails": "查看全部详情",
 };
 export const workspaceRedesignEn: Record<string, string> = {
-  "workspace.communications": "Customer communications",
+  "workspace.communications": "Customer Communication",
   "workspace.programCohort": "Product / cohort", "workspace.applicationTarget": "Application target",
   "workspace.viewAll": "View all", "workspace.supportCases": "Support cases",
   "workspace.loading": "Loading", "workspace.restricted": "Restricted", "workspace.unavailable": "Unavailable",

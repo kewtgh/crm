@@ -13,6 +13,10 @@ module.exports=async({browser,base,output,report})=>{
   await page.route('**/api/**',async route=>{
    const request=route.request(),url=new URL(request.url());
    if(url.pathname==='/api/search/related')return route.fulfill({json:{items:[{value:'CONTACT:'+id(90),labelZh:'示例联系人',labelEn:'Fictional Contact',type:'CONTACT'}]}});
+   if(url.pathname==='/api/communications/context'){
+    if(url.searchParams.get('threadId')===id(2))return route.fulfill({status:403,json:{code:'COMMUNICATION_ACCESS_DENIED'}});
+    return route.fulfill({json:{contactId:id(90),title:'',owner:{display_name_zh:'示例顾问',display_name_en:'Advisor A'},dnc:false,consent:'GRANTED',families:[{id:id(91),name_zh:'示例家庭',name_en:'Example family'}]}});
+   }
    if(url.pathname!=='/api/communications')return route.fulfill({json:{items:[],total:0}});
    if(request.method()==='POST'){
     const payload=request.postDataJSON(),key=payload.requestKey||payload.idempotencyKey;posts.push(request.postData());assert.ok(key);
@@ -62,14 +66,42 @@ module.exports=async({browser,base,output,report})=>{
    assert.ok(await page.locator('.communications-filters select').evaluateAll(nodes=>nodes.every(node=>{const box=node.getBoundingClientRect();return box.left>=0&&box.right<=innerWidth+1;})),label);
    await page.screenshot({path:path.join(output,label+'.png'),fullPage:true});report.pages.push({label,viewport:page.viewportSize(),checks,boundary:'Actual inbox/hook/AppShell with production CSS and fictional APIs. Database commands verified independently; no provider delivery.'});process.stdout.write(`[QA communications] ${label} passed\n`);
   };
+  const toggle=page.getByRole('button',{name:zh['center.search'],exact:true});
+  await toggle.focus();await page.keyboard.press('Enter');await page.locator('.communications-filters input').waitFor();
+  await page.keyboard.press('Space');await page.locator('.communications-filters input').waitFor({state:'hidden'});
+  for(const width of [1920,1440,1280,1024,768,390]){
+   await page.setViewportSize({width,height:950});await nav('/messages?thread='+id(1));await ready();
+   if(width>=1360){
+    await page.locator('.cc-side a').first().waitFor();
+    const tops=await page.locator('.communications-layout>.surface').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().top));
+    assert.ok(Math.max(...tops)-Math.min(...tops)<2);
+    await shot('center-columns-'+width,['aligned columns','failed delivery','authorized profile']);
+    await page.locator('.cc-toggle').click();assert.equal(await page.locator('.cc-side').isVisible(),false);
+    await shot('center-collapsed-'+width,['collapse']);await page.locator('.cc-toggle').click();
+   }else{
+    await page.locator('.cc-drawer').click();await page.locator('[role=dialog] .cc-profile a').first().waitFor();
+    await shot('center-context-'+width,['context drawer']);await page.keyboard.press('Escape');
+    await page.getByRole('dialog').waitFor({state:'hidden'});await shot('center-thread-'+width,['read and reply']);
+   }
+   if(width===390){
+    await page.locator('.cc-back').click();await page.locator('.communications-threads>button').first().waitFor();
+    await shot('center-list-mobile',['back to conversations']);await page.locator('.communications-threads>button').nth(1).click();
+    await page.locator('.cc-drawer').click();await page.getByText(zh['center.missing']).waitFor();
+    assert.equal(await page.locator('[role=dialog] .cc-profile a').count(),0);await page.keyboard.press('Escape');
+   }
+  }
   for(const lang of ['zh-CN','en'])for(const width of [1440,375,320]){
    const text=lang==='en'?en:zh;await page.setViewportSize({width,height:1000});await locale(lang);await nav('/messages?context=fictional&thread='+id(1));await ready();
+   if(width<760)await page.locator('.cc-back').click();
+   await page.locator('.cc-advanced').click();await page.getByRole('button',{name:text['center.search'],exact:true}).click();
    await page.locator('.communications-filters select').nth(0).selectOption('OPEN');await listReady();assert.equal(new URL(page.url()).searchParams.get('status'),'OPEN');
    await page.locator('.communications-filters select').nth(1).selectOption('SERVICE');await listReady();
    await page.locator('.communications-filters select').nth(2).selectOption('failed');await listReady();
    await page.evaluate(()=>history.back());await page.waitForFunction(()=>new URLSearchParams(location.search).get('delivery')===null);await listReady();
    await page.locator('.communications-filters input').fill('Fictional conversation ');await page.waitForFunction(()=>new URLSearchParams(location.search).get('q')==='Fictional conversation ');assert.equal(await page.locator('.communications-filters input').inputValue(),'Fictional conversation ');
+   await shot('center-advanced-'+lang+'-'+width,['advanced filters']);
    await page.getByRole('button',{name:text['commsRecovery.reset'],exact:true}).click();await listReady();await ready();assert.equal(new URL(page.url()).searchParams.get('context'),'fictional');
+   await page.locator('.cc-advanced').click();await page.getByRole('button',{name:text['center.search'],exact:true}).click();
    await shot(`communications-${lang}-${width}`,['URL/history status/purpose/delivery views','multiword search','context preservation','responsive filters and conversation']);
   }
   await locale('en');await page.setViewportSize({width:1440,height:1000});await nav('/messages?thread='+id(23));await ready();await refreshList();await listReady();assert.equal(await page.locator('.communication-thread h2').textContent(),'Fictional conversation 23');assert.equal(new URL(page.url()).searchParams.get('thread'),id(23));

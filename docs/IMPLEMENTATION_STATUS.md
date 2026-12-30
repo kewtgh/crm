@@ -1,4 +1,9 @@
-# Implementation status — v3.62.2 release candidate
+# Implementation status — v3.62.3 release candidate
+
+## v3.62.3 · Communication Center
+
+The inbox now separates conversation filters, the chronological thread and optional customer context. The read-only context endpoint resolves the contact through the authorized thread. Send, retry, consent and recovery commands remain unchanged. See the UI design system for responsive behavior.
+
 
 ## v3.62.2 — Customer Intelligence navigation
 

@@ -68,3 +68,9 @@ CRM 工作区统一使用 **Professional Teal**。业务页面以一条可读的
 理解客户需求，以研究证据驱动产品改进。
 
 商业合作下的「客户洞察」同时匹配 `/customer-research` 与 `/product-improvement`。一级导航用标准 page-tabs 展示概览、研究项目与客户需求。需求库、覆盖矩阵、产品改进和需求分类使用下划线二级导航。项目详情保留项目名、成员角色和项目内导航。两个入口使用相同的 education.view 页面门禁，各项读取与操作仍由独立领域授权。筛选区的选择器在浮层展示结果，单选不显示多选计数。
+
+### Communication Center · /messages
+
+Use the existing communication tabs above the compact header. Wide layouts show a collapsible context panel. Below 1360 px use the context drawer. At 760 px and below an explicit thread URL opens detail and Back preserves list filters. Quick views apply the existing open/closed or delivery predicates. Advanced filters combine state, purpose and delivery. Only pagination gives an authorized total.
+
+The optional no-store context read uses the authorized thread identity and contact visibility, owner and channel/purpose consent under database policies. Up to five visible family links require education access. An unavailable context never grants permission to send. The send command still checks consent, restrictions and do-not-contact. Text remains plain. Current contact email identifies the contact and does not certify a historical delivery address.

@@ -1,25 +1,78 @@
-.communications-page .communications-layout{grid-template-columns:minmax(270px,350px) minmax(0,1fr);align-items:start}
-.communication-pane-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px;border-bottom:1px solid var(--line)}
-.communication-pane-heading .secondary-button{min-width:0;white-space:normal;text-align:center;flex-shrink:0}
-.communications-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:14px;border:0;margin:0;min-width:0}
-.communications-filters>.search-field,.communications-filters>.field:last-of-type,.communications-filters>button{grid-column:1/-1}
-.communications-filters>.search-field{min-height:44px;align-self:start}
-.communications-filters .field{min-width:0;margin:0}.communications-filters select,.communications-filters input{width:100%;min-width:0}
-.communications-threads{max-height:480px;overflow:auto}
-.communications-threads>button{width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:14px;text-align:left;border:0;border-bottom:1px solid var(--line);background:transparent}
-.communications-threads>button.active{background:var(--green-soft)}.communications-threads>button:disabled{opacity:.6}
-.communications-threads>button>span{display:grid;gap:3px;min-width:0}.communications-threads b{overflow-wrap:anywhere}
-.communications-page .communication-thread{display:flex;flex-direction:column;min-height:620px;min-width:0}
-.communications-page .communication-thread>header{min-width:0}.communication-thread h2,.communication-thread header p,.communication-messages p{overflow-wrap:anywhere}
-.communications-page .communication-messages{flex:1;min-height:200px}.communication-thread>.inline-message{margin:12px}
-.communication-composer .drawer-actions{flex-wrap:wrap}.communication-composer .field small{line-height:1.6}
-.communication-confirm{justify-self:start;max-width:100%;white-space:normal}
-@media(max-width:800px){
- .communications-page .communications-layout{grid-template-columns:minmax(0,1fr)}
- .communications-page .communications-layout>aside{max-height:none;overflow:visible}
- .communications-threads{max-height:240px}.communications-page .communication-thread{min-height:480px}
- .communication-pane-heading{flex-wrap:wrap}.communication-pane-heading .secondary-button{max-width:100%}
- .communications-page .communication-messages>div{max-width:94%}
- .communication-composer .drawer-actions>button{flex:1 1 100%;white-space:normal}
+/* Keep inbox sizing local to the communication tab. */
+.app-content:has(.communications-page){max-width:none}
+.app-content:has(.communications-page)>.page-stack,.communications-page.page-stack{gap:12px;min-width:0}
+.communications-page .page-heading-row{padding:12px 16px}
+.communications-page .page-heading-row h1{font-size:1.35rem}
+.communications-page .communications-layout{
+ display:grid;gap:12px;grid-template-columns:clamp(288px,21vw,320px) minmax(0,1fr) clamp(280px,19vw,340px);
+ min-height:0;height:max(36rem,calc(100dvh - 260px));overflow:visible;min-width:0
 }
-@media(max-width:420px){.communications-filters{grid-template-columns:minmax(0,1fr)}}
+.communications-layout[data-collapsed=true]{grid-template-columns:clamp(288px,21vw,320px) minmax(0,1fr)}
+.communications-layout[data-collapsed=true] .cc-side{display:none}
+.communications-page .communications-layout>.surface{
+ padding:0;min-width:0;min-height:0;max-height:none;border:1px solid var(--line);
+ overflow:auto;overflow-wrap:anywhere
+}
+.communications-page .communications-layout>aside,.communications-page .communication-thread{display:flex;flex-direction:column}
+.communication-pane-heading{display:flex;align-items:center;gap:6px;padding:8px 12px;min-height:54px;border-bottom:1px solid var(--line);flex:none}
+.communication-pane-heading b{margin-right:auto;font-size:.94rem}
+.communication-pane-heading .icon-button{width:32px;height:32px;min-width:32px;min-height:32px;padding:0}
+.communication-pane-heading :is(.cc-drawer,.cc-back){display:none}
+.communications-page fieldset{min-width:0;border:0;padding:0;margin:0}
+.communications-page .communications-filters,.cc-options{display:grid;gap:8px}
+.communications-page .communications-filters{padding:12px;border-bottom:1px solid var(--line)}
+.communications-filters :is(.search-field,.field,select,input){width:100%;min-width:0;margin:0}
+.cc-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.cc-shortcuts button{font:inherit;font-size:.78rem;text-align:start;border:1px solid transparent;background:transparent;color:inherit;padding:7px;border-radius:7px;cursor:pointer}
+.cc-shortcuts button:hover,.communications-threads>button:hover{background:var(--surface-muted)}
+.cc-shortcuts [aria-pressed=true],.communication-pane-heading .cc-advanced[aria-expanded=true]{background:var(--green-soft);color:var(--brand);font-weight:700}
+.cc-applied{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.cc-applied button{flex:none}
+.communications-threads{min-height:7rem;overflow:auto;flex:1}
+.communications-threads:empty{display:none}
+.communications-threads>button{width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:8px;padding:14px 10px;text-align:left;color:inherit;border:0;border-bottom:1px solid var(--line);background:transparent;cursor:pointer}
+.communications-threads>button.active{background:var(--green-soft);box-shadow:inset 3px 0 var(--brand)}
+.communications-threads>button:disabled{opacity:.65}
+.communications-layout .communications-threads .cc-avatar{place-items:center;background:var(--surface);color:var(--brand);width:32px;height:32px;border-radius:50%;border:1px solid var(--line);font-weight:700}
+.communications-threads b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.communications-threads time,.cc-profile :is(dt,small),.cc-side>p,.communication-messages strong,.communication-thread header p{font-size:.78rem;color:var(--muted)}
+.communications-threads time{font-size:.72rem}
+.communications-page .pagination{flex-wrap:wrap;padding:8px;gap:6px}
+.communication-thread>header{padding:12px 16px;max-height:22%;overflow:auto;flex:none}
+.communication-thread h2{font-size:1.05rem;margin:0 0 4px}
+.communication-thread header p{margin:0}
+.communications-page .communication-messages{flex:1;min-height:11rem;padding:14px;gap:12px;background:var(--surface-muted)}
+.communications-page .communication-messages>div{background:var(--surface);max-width:100%;border:1px solid var(--line);border-radius:9px;overflow-wrap:anywhere}
+.communications-page .communication-messages>div.outbound{align-self:stretch;border-left:3px solid var(--brand)}
+.communication-messages p{margin:8px 0;line-height:1.65}
+.communication-messages strong{color:var(--brand)}
+.communication-thread>.inline-message,.communications-loading,.cc-side>p{margin:12px}
+.communications-page .communication-composer{padding:10px 14px}
+.communication-composer .field{margin:0}
+.communication-composer .field textarea{min-height:60px;max-height:22vh}
+.communication-composer .drawer-actions{flex-wrap:wrap;margin:8px 0 0;padding:0;border:0}
+.communication-composer .field small,.cc-profile small{line-height:1.5}
+.communication-confirm{justify-self:start;white-space:normal}
+.cc-profile{display:grid;gap:6px;justify-items:start;padding:16px;overflow-wrap:anywhere;font-size:.87rem}
+.cc-profile svg,.cc-profile a{color:var(--brand)}
+.cc-profile dl{width:100%;margin:8px 0;border-block:1px solid var(--line);padding:4px 0}
+.cc-profile dd{margin:4px 0 14px}
+.cc-profile dt{margin-top:10px}
+.communications-page .cc-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+@media(max-width:1359px){
+ .communications-page .communications-layout{grid-template-columns:280px minmax(0,1fr)}
+ .communications-layout .cc-side,.communication-pane-heading .cc-toggle{display:none}
+ .communication-pane-heading .cc-drawer{display:inline-flex}
+}
+@media(max-width:760px){
+ .communications-page .communications-layout{grid-template-columns:minmax(0,1fr);height:auto}
+ .communications-page .communications-layout[data-detail=true]>aside,.communications-page .communications-layout[data-detail=false]>.communication-thread{display:none}
+ .communication-pane-heading .cc-back{display:inline-flex}
+ .communications-page .communication-messages,.communications-page .communication-thread>header,.communications-threads{max-height:none;overflow:visible}
+ .communication-composer .drawer-actions>button{flex:1 1 auto;white-space:normal}
+ .communications-page .communications-layout>.surface{overflow:visible}
+}
+
+.communications-layout .communications-threads button>span:last-child{display:inline-flex;align-items:center;white-space:nowrap}
+.communications-page .cc-profile,.communications-page .cc-profile dl{min-width:0}
+.communications-page .communications-threads button>span:nth-child(2){min-width:0}
