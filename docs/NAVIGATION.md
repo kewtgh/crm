@@ -1,5 +1,9 @@
 # Navigation · v3.63.0
 
+## v3.64.0 · [产品设计与服务定义](PRODUCT_DESIGN_AND_SPECIFICATION.md)
+
+产品详情通过 /products?view=design&focus=<产品> 进入服务设计，沿用产品与服务入口。
+
 ## v3.63.0 · Phase 10A
 
 [产品战略与规划](PRODUCT_STRATEGY_AND_PLANNING.md)位于产品管理首项，仅对 catalog.manage 开放。

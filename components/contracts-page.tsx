@@ -1,4 +1,5 @@
 "use client";
+import {SpecificationReference} from "./specification-reference";
 import { PageHeader } from "./workspace-heading";
 
 import {AutomaticRecordNumber} from "./automatic-record-number";
@@ -127,6 +128,7 @@ export function ContractsPage({ initialContracts = [], initialTotal = 0, initial
     </section>
     {selectedId&&<section className="surface contract-selected-context" id="selected-contract-context" aria-label={t("closure.selectedContract")} tabIndex={-1}>
       <div className="contract-context-heading"><h2>{t("closure.selectedContract")}</h2><span>{t("closure.contractIdentity")}: <code>{selectedId}</code></span>{canManage&&<RecordDeleteAction kind="CONTRACT" id={selectedId} onDeleted={async()=>{setSelectedId("");await load(page);}}/>}</div>
+      {selectedContract&&<SpecificationReference key={selectedId+selectedContract.status} subject={selectedId} kind="contract"/>}
       {selectedContract?<div className="contract-context-facts"><RecordIdentity nameZh={selectedContract.customer} nameEn={selectedContract.english}/><StatusBadge tone={statusTone(selectedContract.status)}>{t(statusKeys[selectedContract.status])}</StatusBadge><span>{formatDate(selectedContract.start,{dateOnly:true})} – {formatDate(selectedContract.end,{dateOnly:true})}</span><b>{money(selectedContract.value,selectedContract.currency)}</b></div>:<p role="status">{t("closure.contextUnavailable")}</p>}
       <DetailTabs label={t("closure.contractSections")} active={selectedSection} onChange={setSelectedSection} disabled={commercialLocked} items={[{key:"enrollments",label:"enrollments.title"},{key:"documents",label:"documents.title"},...(canViewRevenue?[{key:"revenue",label:"revenue.workspace"}]:[])]}>
         <div hidden={selectedSection!=="enrollments"}>{canViewEducation?<ContractEnrollmentSection key={selectedId} contractId={selectedId} onLocked={setCommercialLocked}/>:<p className="field-help">{locale==="en"?"Enrollment details require education access.":"查看报名明细需要教育业务权限。"}</p>}</div>

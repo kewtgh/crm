@@ -1,3 +1,4 @@
+import {SpecificationWorkspace} from "@/components/product-specification";
 import { ProductsPage } from "@/components/products-page";
 import { ProductPerformance } from "@/components/product-performance";
 import { DataLoadError } from "@/components/data-state";
@@ -11,6 +12,7 @@ export const generateMetadata = () => localizedPageMetadata("meta.products");
 
 export default async function Page({searchParams}:{searchParams:Promise<Record<string,string|undefined>>}) {
   const params=await searchParams,parsed=z.uuid().safeParse(params.focus),focus=parsed.success?parsed.data:undefined;
+  if(params.view==="design"&&focus)return <SpecificationWorkspace key={[focus,params.spec,params.compare,params.page].join("/")} product={focus} focus={params.spec} compare={params.compare} page={Number(params.page||1)}/>;
   if(params.view==="performance"){
     const search=new URLSearchParams();
     for(const key of ["products","cohorts","currency","from","to","page","detail","detailPage","group"]){

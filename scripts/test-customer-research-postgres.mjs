@@ -148,6 +148,10 @@ try{
  for(const f of files.filter(name=>/0169_|0170_/.test(name)))copyFileSync("db/migrations/"+f,path.join(temp,"db/migrations",f));
  run(process.execPath,[migrator]);
  assert.equal((await db.query("select count(*)::int n from app_meta.schema_migrations")).rows[0].n,175);
+ const planning=files.find(name=>name.endsWith("_product_planning.sql"));
+ copyFileSync("db/migrations/"+planning,path.join(temp,"db/migrations",planning));
+ run(process.execPath,[migrator]);
+ assert.equal((await db.query("select count(*)::int n from app_meta.schema_migrations")).rows[0].n,176);
  run(process.execPath,["scripts/db-migrate.mjs"]);
  const upgraded=(await db.query("select name,checksum from app_meta.schema_migrations order by name")).rows;
  assert.deepEqual(upgraded,files.map(name=>({name,checksum:hash(readFileSync("db/migrations/"+name))})));

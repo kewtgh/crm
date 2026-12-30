@@ -1,5 +1,9 @@
 # CRM UI 设计规范
 
+## v3.64.0 · [产品设计与服务定义](PRODUCT_DESIGN_AND_SPECIFICATION.md)
+
+服务设计使用分区编辑、文本状态、顺序按钮和按需版本对照。
+
 ## v3.63.0 · Phase 10A
 
 [产品战略与规划](PRODUCT_STRATEGY_AND_PLANNING.md)采用现有页面标题、一级标签、可搜索选择器与局部滚动看板。

@@ -1,3 +1,4 @@
+import {exerciseSpecs} from "./test-product-specifications.mjs";
 import assert from "node:assert/strict";
 import {randomUUID as id} from "node:crypto";
 import {changePlan,listPlans} from "../lib/product-strategy-repository.ts";
@@ -36,6 +37,7 @@ export async function exercisePlanning({owner,reviewer,reader,outside,viewer,pro
  assert.equal((await write(convert)).product,res.product);
  await assert.rejects(write({...convert,requestKey:id()}),{code:"PLAN_CONFLICT"});
  assert.deepEqual((await db.query("select lifecycle_status,active,exists(select from product_prices where product_id=p.id) priced from products p where id=$1",[res.product])).rows,[{lifecycle_status:"DRAFT",active:false,priced:false}]);
+ await exerciseSpecs({owner,reviewer,reader,outside,db,ws,draft:res.product});
  for(const ref of [product,second])await confirm(await write({...save,kind:"portfolio",product:ref,role:ref===second?"GROWTH":"CORE",direction:ref===second?"INVEST":"MAINTAIN"}));
  for(const horizon of ["NOW","NEXT","LATER"]){
   const road=await write({...save,kind:"roadmap",product,horizon,strategy:version.id,...(horizon==="NOW"?{...source,need:undefined,task,improvement}:{})});

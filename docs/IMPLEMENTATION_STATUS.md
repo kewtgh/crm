@@ -1,4 +1,8 @@
-# Implementation status — v3.63.0 release candidate
+# Implementation status — v3.64.0 release candidate
+
+## v3.64.0 · [产品设计与服务定义](PRODUCT_DESIGN_AND_SPECIFICATION.md)
+
+迁移 172 增加服务定义、独立审核及发布、报价与合同和批次引用。
 
 ## v3.63.0 · Phase 10A
 

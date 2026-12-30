@@ -1,5 +1,9 @@
 # Cohort and Enrollment architecture contract
 
+## v3.64.0 · [产品设计与服务定义](PRODUCT_DESIGN_AND_SPECIFICATION.md)
+
+批次计划版本与报名合同的适用版本分别展示，计划不产生服务权益。
+
 Phases 1–4 implement **Product → Cohort → Enrollment**, attribution, commercial links
 and derived operational projections.
 Product defines the enduring offering;

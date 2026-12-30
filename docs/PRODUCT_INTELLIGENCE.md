@@ -1,5 +1,9 @@
 # Product Intelligence
 
+## v3.64.0 · [产品设计与服务定义](PRODUCT_DESIGN_AND_SPECIFICATION.md)
+
+产品详情按需进入服务设计，不在经营分析中重复读取历史定义。
+
 ## v3.63.0 · Phase 10A
 
 [产品战略与规划](PRODUCT_STRATEGY_AND_PLANNING.md)产品详情提供规划入口，规划按产品链接至经营分析，不复制经营事实。

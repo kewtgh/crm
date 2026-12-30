@@ -1,5 +1,9 @@
 # Contract Template Architecture — v3.24 Contract Operations
 
+## v3.64.0 · [产品设计与服务定义](PRODUCT_DESIGN_AND_SPECIFICATION.md)
+
+产品定义仅作服务参考，报价转合同保留来源版本，历史文档不重生成。
+
 Release version: **3.24.0**. Contract Operations = Template Governance + Deterministic Generation +
 Uploaded Evidence Extraction + Human Review. It does not replace the canonical Contract lifecycle.
 Phase 1 established the template contract; Phase 2 adds source-aware deterministic DOCX preview,
