@@ -97,7 +97,7 @@ const commission=`
 , clearance as materialized (
  select w.*,a.tz,a.can_channel and public.economic_channel_clear($1,w.lo,w.hi,$6) ok from scope a cross join windows w
 ), channel as materialized (
- select w.n,x.id,x.organization_id,x.product_id pid,x.cohort_id cid,x.entity_id,x.revision,x.root_id,x.enrollment_id,x.commission_amount amount,
+ select w.n,x.id,x.organization_id,x.product_id pid,x.cohort_id cid,case when (select mandated from public.economic_scope(x.entity_id)) then x.entity_id end entity_id,x.revision,x.root_id,x.enrollment_id,x.commission_amount amount,
  x.entry_type,x.source_type,x.proposed,x.actor,x.decision,x.basis,(x.accrued_at at time zone w.tz)::date as day
  from clearance w join public.economic_channel x on w.ok and x.currency=$6
  and x.accrued_at>=w.lo::timestamp at time zone w.tz and x.accrued_at<(w.hi+1)::timestamp at time zone w.tz
@@ -129,7 +129,7 @@ const admission=`
       when not mandated then 'POLICY'
       when not can_check then 'RESTRICTED'
       else 'REVIEW' end gate,
- encode(sha256(convert_to(jsonb_build_array('MANAGEMENT_1',ws,$1,d.pid,d.cid,lo,hi,$6,d.actor,d.tz,
+ encode(sha256(convert_to(jsonb_build_array('MANAGEMENT_1',ws,$1,d.pid,d.cid,lo,hi,$6,d.actor,d.tz,public.economic_policy_stamp($1),
   (select jsonb_agg(jsonb_build_array(a.id,a.revision) order by a.id) from public.revenue_authority_assignments a
     where a.user_id=d.actor and a.status='ACTIVE' and (a.effective_to is null or a.effective_to>now()) and a.effective_from<=now()),
   v.id,r.evidence,c.evidence,m.evidence,u.evidence)::text,'UTF8')),'hex') fingerprint

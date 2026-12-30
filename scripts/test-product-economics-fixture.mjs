@@ -2,8 +2,11 @@
 import {randomUUID as id} from 'node:crypto';
 import assert from 'node:assert/strict';
 
-export async function seedEconomics({db:client,ws,owner,reviewer,staff}){
- const channel=await seedChannel(client,ws);
+export async function seedEconomics({db:client,ws,owner,reviewer,staff,journey}){
+ const {today}= (await client.query("select (clock_timestamp() at time zone business_timezone)::date::text today from workspaces where id=$1",[ws])).rows[0];
+ const d=relativeBusinessDate(today);
+ console.log("Business day and synthetic periods",today,d("2025-12-29"),d("2026-07-01"),d("2026-12-31"));
+ const channel=await seedChannel(client,ws,d,journey);
  const uuid=id,maker=owner.authorization.userId,checker=reviewer.authorization.userId;
  const auditor=await staff('ADMIN'),observer=await staff('ADMIN');
  const [verifier,verifier2,poster,poster2]=[(await staff('ADMIN')).authorization.userId,(await staff('ADMIN')).authorization.userId,(await staff('ADMIN')).authorization.userId,(await staff('ADMIN')).authorization.userId];
@@ -21,8 +24,7 @@ export async function seedEconomics({db:client,ws,owner,reviewer,staff}){
   await context(maker, ws, "aal2", null);
   const tz = (await one("select business_timezone from public.workspaces where id=$1", [ws])).business_timezone;
   const profile = (await one("select public.provision_revenue_profile($1,$2,$3,$4,$5) x", [entity, maker, checker, { legal_name: "Example Entity "+label+"", accounting_framework: "Example Framework", business_timezone: tz, allowed_currencies: ["USD", "CNY", "JPY"], cutoff_reference: "EX-CUTOFF", correction_reference: "EX-CORRECTION", retention_reference: "EX-RETENTION", authority_reference: "EX-ONBOARDING" }, uuid()])).x;
-  // Only this isolated fixture authorizes management attribution.
-  await client.query("insert into economic_mandates(workspace_id,entity_id,reference) values($1,$2,'EX-ONLY')",[ws,entity]);
+
   await context();
   const activation=await foundation("PROFILE_SUBMIT",profile.id,{},1);
   await approve(activation);
@@ -31,15 +33,16 @@ export async function seedEconomics({db:client,ws,owner,reviewer,staff}){
     const a = await foundation("AUTHORITY_ASSIGN", uuid(), { user_id: user, authority: "EVIDENCE_VERIFIER", effective_from: "2020-01-01T00:00:00Z", reference: "EX-EVIDENCE-AUTHORITY" });
     await approve(a);
   }
-  await foundation("PERIOD_CREATE", uuid(), { period_key: "EX-2026-H1", start_on: "2026-01-01", end_on: "2026-06-30" });
-  await foundation("PERIOD_CREATE", uuid(), { period_key: "EX-2026-H2", start_on: "2026-07-01", end_on: "2026-12-31" });
-  const org = uuid(), product = channel.product;
-  await client.query("insert into public.organizations(id,workspace_id,name_zh,name_en,owner_id,created_by) values($1,$2,'示例机构'||$4,'Example Organization '||$4,$3,$3)", [org, ws, maker,label]);
-  const contract=(await client.query("select * from public.create_buyer_contract($1,$2,null,$3,'2026-01-01','2026-12-31','CNY',900000)",["EX-"+label,org,product])).rows[0];
+  await foundation("PERIOD_CREATE", uuid(), { period_key: "EX-2026-H1", start_on: d("2025-12-29"), end_on: d("2026-06-30") });
+  await foundation("PERIOD_CREATE", uuid(), { period_key: "EX-2026-H2", start_on: d("2026-07-01"), end_on: d("2026-12-31") });
+  const fromQuote=journey&&label==="A";
+  const org = fromQuote?journey.org:uuid(), product = channel.product;
+  if(!fromQuote)await client.query("insert into public.organizations(id,workspace_id,name_zh,name_en,owner_id,created_by) values($1,$2,'示例机构'||$4,'Example Organization '||$4,$3,$3)", [org, ws, maker,label]);
+  const contract=(await client.query(`select * from public.create_buyer_contract($1,$2,null,$3,'${d("2026-01-01")}','${d("2026-12-31")}','CNY',900000)`,["EX-"+label,org,product])).rows[0];
   await client.query('select * from public.link_contract_enrollment($1,$2,$3,$4)',[uuid(),contract.id,channel.en.id,uuid()]);
-  const cv = await one("select id,version from public.contract_versions where contract_id=$1 order by version desc limit 1", [contract.id]);
-  await foundation("CONTRACT_ACCEPT", cv.id, { reference: "EX-ACCEPTANCE" }, cv.version);
-  const activity = async (day = "2026-01-31", organization = org) => {
+  const cv = await one("select id,version,snapshot from public.contract_versions where contract_id=$1 order by version desc limit 1", [contract.id]);
+  await foundation("CONTRACT_ACCEPT", cv.id, { reference: "EX-ACCEPTANCE",quote_version_id:cv.snapshot.source_quote_version_id }, cv.version);
+  const activity = async (day = d("2026-01-31"), organization = org) => {
     return (await one("select (public.record_customer_activity($1,null,null,'MEETING',($2::date+time '12:00') at time zone $3,'示例交付','Example delivery','确认交付','Confirm delivery')).id", [organization, day, tz])).id;
   };
   const a = await activity(), a2 = await activity();
@@ -67,7 +70,7 @@ export async function seedEconomics({db:client,ws,owner,reviewer,staff}){
   const evaluate = (x,unit="DELIVERABLE",connection=client,key=uuid())=>candidate("EVALUATE",null,{specified_service_id:x.s.id,binding_id:x.b.id,recognition_unit_key:unit},null,key,connection);
   const submit = c=>candidate("SUBMIT",c.id,{},c.revision);
   const review = (c,connection=client,key=uuid())=>candidate("APPROVE",c.id,{reference:"EX-REVIEW"},c.revision,key,connection);
-  const evidence = async(x,{unit="DELIVERABLE",source=a,day="2026-01-31",units="1",from,to}={})=>{
+  const evidence = async(x,{unit="DELIVERABLE",source=a,day=d("2026-01-31"),units="1",from,to}={})=>{
     await context();
     const draft = await att("CREATE",uuid(),{specified_service_id:x.s.id,binding_id:x.b.id,recognition_unit_key:unit,evidence_type:from?"COVERAGE":"DELIVERABLE",source_domain:"CRM_ACTIVITY",source_id:source,business_date:day,verified_units:units,coverage_from:from,coverage_to:to});
     const submitted = await att("SUBMIT",draft.id,{},draft.revision);
@@ -87,16 +90,67 @@ export async function seedEconomics({db:client,ws,owner,reviewer,staff}){
     await context();
     return fact;
   }
-  await recognize("DIRECT","2026-11-01",label==="A"?"100000.00":"80000.00");
-  await recognize("PRIOR","2026-04-01","50000.00");
+  await recognize("DIRECT",d("2026-11-01"),label==="A"?"100000.00":"80000.00");
+  await recognize("PRIOR",d("2026-04-01"),"50000.00");
   await client.query("reset role");
-  return {entity,contract,recognize};
+  const configure=async(revision,action,override={})=>{
+   const params=[ws,entity,revision,action,"EX-ONLY-"+revision,"EX-APPROVAL-"+revision,maker,checker,d("2026-01-01"),d("2027-12-31"),uuid(),false];
+   Object.assign(params,override);
+   const invoke=()=>one("select public.configure_economic_mandate($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) result",params);
+   const count=async()=>(await one("select count(*) n from economic_authorizations")).n;
+   const n=await count();
+   assert.ok((await invoke()).result.dryRun);assert.equal(await count(),n);
+   await context();await assert.rejects(invoke(),/permission denied/);await client.query("reset role");
+   params[11]=true;
+   assert.equal((await invoke()).result.revision,revision+1);assert.ok((await invoke()).result.replayed);
+  };
+  for(const bad of [{0:uuid()},{1:uuid()},{4:""},{7:maker},{9:d("2025-12-29")}])
+   await assert.rejects(configure(0,"ACTIVATE",bad),/MANDATE_INVALID/);
+  assert.equal((await one("select count(*)::int n from economic_mandates where entity_id=$1",[entity])).n,0);
+  await configure(0,"ACTIVATE");
+  await assert.rejects(configure(1,"ACTIVATE"),/MANDATE_CONFLICT/);
+  async function revise(x,amount,day="2026-01-31") {
+    await context(verifier);await att("WITHDRAW",x.e.id,{reference:"EX-REVISED-BASIS"},x.e.revision);await context();
+    const source=await activity(day);
+    const b=await foundation("BINDING_CREATE",uuid(),{specified_service_id:x.s.id,policy_version_id:x.p.id,predecessor_id:x.b.id,principal_agent_role:"PRINCIPAL",presentation:"GROSS",assessment_basis_reference:"EX-REASSESSMENT",assessment_sources:["EX-V2"],amount,allocation_decision_reference:"EX-APPROVED-ALLOCATION",recognition_unit_schedule:[{key:"DELIVERABLE",units:"1"}]});
+    const v=(await one("select public.revenue_set_fulfillment_requirements($1,$2,1,$3,$4) x",[entity,b.id,{DELIVERABLE:{source_domain:"CRM_ACTIVITY",source_ids:[source],evidence_type:"DELIVERABLE",condition:"MEETING",date_basis:"OCCURRED_ON"}},uuid()])).x;
+    await approve(await foundation("BINDING_SUBMIT",b.id,{},v.revision));
+    x.b=b;x.e=await evidence(x,{source,day});x.c=await approved(await evaluate(x));return x.c;
+  }
+  async function signedPeriods(){
+   await context();
+   const day=d("2026-07-10"),src=await activity(day);
+   const x=await service("SIGNED",undefined,undefined,[src],true,undefined,{accepted:"200.00",amount:"100.00",currency:"CNY",
+    amountStrategy:"APPROVED_ALLOCATED_CONSIDERATION",allocation:"EX-ALLOCATION",priorPeriod:true});
+   x.e=await evidence(x,{source:src,day});
+   const original=await approved(await evaluate(x));
+   await context(poster);const fact=await post(original);
+   for(const [date,value] of [["2026-09-15","40.00"],["2026-10-15","20.00"]]){
+    await revise(x,value,d(date));
+    const correction=await approved((await one("select public.revenue_evaluate_correction($1,$2,$3) x",[entity,{
+     original_fact_id:fact.id,revised_candidate_id:x.c.id,candidate_kind:"REPLACEMENT",correction_intent_key:uuid(),reason_reference:"EX-REVISED"},uuid()])).x);
+    await context(poster);await post(correction);
+   }
+   await recognize("OFFSET",d("2026-09-15"),"60.00");
+   await client.query("reset role");
+  }
+  async function mixed(target){
+   await context();
+   const version=await one("select id,version,snapshot from contract_versions where contract_id=$1 order by version desc limit 1",[target.id]);
+   await foundation("CONTRACT_ACCEPT",version.id,{reference:"EX-CHECK",quote_version_id:version.snapshot.source_quote_version_id},version.version);
+   const day=d("2026-12-01"),src=await activity(day);
+   const x=await service("MIXED",undefined,undefined,[src],true,undefined,{accepted:"200.00",currency:"CNY",contract:target,cv:version,quoteLine:"LINE_1"});
+   await evidence(x,{source:src,day});
+   const ready=await approved(await evaluate(x));await context(poster);await post(ready);
+   await client.query("reset role");
+  }
+  return {entity,contract,recognize,configure,signedPeriods,mixed};
  }
  const entities=[await revenue("A"),await revenue("B")];
- return {...channel,entities,auditor,observer};
+ return {...channel,entities,auditor,observer,d};
 }
 
-async function seedChannel(client,ws){const randomUUID=id;
+async function seedChannel(client,ws,d,journey){const randomUUID=id;
   const otherWs=randomUUID(),admin=randomUUID(),sales=randomUUID(),stranger=randomUUID();
   await client.query("insert into app_auth.accounts(id,email,username) values($1,'enrollment-admin@example.test','enrollment-admin'),($2,'enrollment-sales@example.test','enrollment-sales'),($3,'enrollment-stranger@example.test','enrollment-stranger')",[admin,sales,stranger]);
   await client.query("insert into public.workspaces(id,slug,name) values($1,'enrollment-other','Other')",[otherWs]);
@@ -109,9 +163,9 @@ async function seedChannel(client,ws){const randomUUID=id;
   const student2=(await client.query("insert into public.students(workspace_id,person_id,owner_id,created_by) values($1,$2,$3,$3) returning id",[ws,person2,admin])).rows[0].id;
   await client.query("insert into public.students(workspace_id,person_id,owner_id,created_by,student_number) values($1,$2,$3,$3,'FOREIGN-NUMBER')",[otherWs,foreignPerson,stranger]);
   const product=async(workspace,code)=>(await client.query("insert into public.products(workspace_id,code,name_zh,name_en,billing_unit,duration_zh,duration_en) values($1,$2::text,$2::text,$2::text,'PROJECT','一年','Year') returning id",[workspace,code])).rows[0].id;
-  const p=await product(ws,"ENROLLMENT-PRODUCT"),foreignProduct=await product(otherWs,"FOREIGN-PRODUCT");
+  const p=journey?.product??await product(ws,"ENROLLMENT-PRODUCT"),foreignProduct=await product(otherWs,"FOREIGN-PRODUCT");
   const cohort=async(workspace,prod,code,status="RECRUITING")=>(await client.query("insert into public.product_cohorts(workspace_id,product_id,code,name_zh,name_en,status,capacity,target_enrollment) values($1,$2,$3::text,$3::text,$3::text,$4,0,0) returning id",[workspace,prod,code,status])).rows[0].id;
-  const co=await cohort(ws,p,"FALL-2027"),co2=await cohort(ws,p,"FALL-2028");await cohort(otherWs,foreignProduct,"FOREIGN-COHORT");
+  const co=journey?.cohort??await cohort(ws,p,"FALL-2027"),co2=await cohort(ws,p,"FALL-2028");await cohort(otherWs,foreignProduct,"FOREIGN-COHORT");
   const org=async(workspace,owner,name)=>(await client.query("insert into public.organizations(workspace_id,name_zh,name_en,owner_id,created_by) values($1,$3,$3,$2,$2) returning id",[workspace,owner,name])).rows[0].id;
   const school=await org(ws,admin,"school");
  await context();
@@ -124,27 +178,27 @@ async function seedChannel(client,ws){const randomUUID=id;
  // Same student, different participation. An entry milestone and a completion
  // are independently confirmed and have no per-student financial allocation.
  const extra=await save({...data,cohort_id:co2});
- const active=await save({...data,cohort_id:co2,status:"ACTIVE",enrolled_at:"2026-02-02T00:00:00Z"},extra.id,1);
+ const active=await save({...data,cohort_id:co2,status:"ACTIVE",enrolled_at:d("2026-02-02")+"T00:00:00Z"},extra.id,1);
  const parent={enrollment_id:extra.id,owner_id:admin},application=id();
  await client.query("select public.save_student_application($1,null,$2,$3,'')",[application,{...parent,target_organization_id:school,external_application_id:null,
-  deadline_on:"2027-01-20",status:"DRAFT",decision:null,submitted_at:null,decision_at:null,withdrawn_at:null},id()]);
+  deadline_on:d("2027-01-20"),status:"DRAFT",decision:null,submitted_at:null,decision_at:null,withdrawn_at:null},id()]);
  await client.query("select public.save_student_progress($1,null,$2,$3,true,false)",[id(),id(),{...parent,application_id:application,kind:"MATRICULATION",
-  status:"CONFIRMED",actual_on:"2026-03-01",confirmation_reference:"Fictional register"}]);
- await save({...data,cohort_id:co2,status:"COMPLETED",enrolled_at:"2026-02-02T00:00:00Z",completed_at:"2026-05-01T00:00:00Z"},extra.id,active.revision);
- assert.deepEqual(await scalar("select count(*)::int entries,count(distinct student_id)::int students,count(*) filter(where status='COMPLETED')::int finished from student_enrollments where workspace_id=$1",[ws]),{entries:3,students:2,finished:1});
+  status:"CONFIRMED",actual_on:d("2026-03-01"),confirmation_reference:"Fictional register"}]);
+ await save({...data,cohort_id:co2,status:"COMPLETED",enrolled_at:d("2026-02-02")+"T00:00:00Z",completed_at:d("2026-05-01")+"T00:00:00Z"},extra.id,active.revision);
+ assert.deepEqual(await scalar("select count(*)::int entries,count(distinct student_id)::int students,count(*) filter(where status='COMPLETED')::int finished from student_enrollments where workspace_id=$1 and cohort_id in ($2,$3)",[ws,co,co2]),{entries:3,students:2,finished:1});
  assert.equal((await scalar("select count(*)::int total from student_progress_records where enrollment_id=$1 and kind='MATRICULATION' and status='CONFIRMED'",[extra.id])).total,1);
  const fixed={scope_type:'PRODUCT',product_id:p,cohort_id:null,attribution_type:'PRIMARY',basis_type:'FIXED_PER_ENROLLMENT',fixed_amount:'5000.00',fixed_currency:'CNY',rate_bps:null,earning_event:'ENROLLMENT_ACTIVE'};
  const percent={...fixed,basis_type:'PERCENT_OF_NET_COLLECTED',fixed_amount:null,fixed_currency:null,rate_bps:1000,earning_event:null};
- const aid=randomUUID(),vid=randomUUID(),terms={organization_id:school,agreement_code:'CHANNEL-1',name_zh:'渠道协议',name_en:'Channel agreement',effective_from:'2026-01-01',effective_to:'2027-12-31',signed_on:null,reference_number:null,notes:'Human terms',rules:[fixed,percent]};
+ const aid=randomUUID(),vid=randomUUID(),terms={organization_id:school,agreement_code:'CHANNEL-1',name_zh:'渠道协议',name_en:'Channel agreement',effective_from:d("2026-01-01"),effective_to:d("2027-12-31"),signed_on:null,reference_number:null,notes:'Human terms',rules:[fixed,percent]};
  const agreement=async(a=aid,v=vid,rev=null,body=terms,key=randomUUID())=>(await client.query('select public.save_channel_agreement($1,$2,$3,$4,$5) item',[a,v,rev,body,key])).rows[0].item;
  const version=await agreement();assert.equal(version.version,1);
  const change=async(v,rev,status='ACTIVE',key=randomUUID())=>(await client.query('select public.change_channel_agreement_status($1,$2,$3,\'Confirmed terms\',$4) item',[v,rev,status,key])).rows[0].item;
  const activateKey=randomUUID();await change(vid,1,'ACTIVE',activateKey);await change(vid,1,'ACTIVE',activateKey);
  const rules=(await client.query('select * from public.channel_commission_rules where agreement_version_id=$1',[vid])).rows,fr=rules.find(r=>r.basis_type==='FIXED_PER_ENROLLMENT'),pr=rules.find(r=>r.basis_type==='PERCENT_OF_NET_COLLECTED');
- await save({...data,status:'ACTIVE',enrolled_at:'2026-10-01T00:00:00Z'},en.id,1);assert.equal((await scalar("select count(*)::int n from public.commission_accruals where rule_id=$1 and enrollment_id=$2",[fr.id,en.id])).n,1);
- const contract=async(currency='CNY')=>(await client.query("select * from public.create_buyer_contract($1,null,$2,$3,'2026-01-01','2028-01-01',$4,100000)",['COMM-'+randomUUID(),household,p,currency])).rows[0];
+ await save({...data,status:'ACTIVE',enrolled_at:d("2026-10-01")+"T00:00:00Z"},en.id,1);assert.equal((await scalar("select count(*)::int n from public.commission_accruals where rule_id=$1 and enrollment_id=$2",[fr.id,en.id])).n,1);
+ const contract=async(currency='CNY')=>(await client.query(`select * from public.create_buyer_contract($1,null,$2,$3,'${d("2026-01-01")}','${d("2028-01-01")}',$4,100000)`,['COMM-'+randomUUID(),household,p,currency])).rows[0];
  const link=async(c,e)=>(await client.query('select * from public.link_contract_enrollment($1,$2,$3,$4)',[randomUUID(),c,e,randomUUID()])).rows[0];
- const receipt=async(c,amount=100000,currency='CNY')=>{const schedule=(await client.query('select * from public.save_receivable_schedule($1,$2)',[c,JSON.stringify([{dueDate:'2026-01-01',amount:100000}])])).rows[0];return(await client.query('select * from public.record_payment($1,$2,$3,$4,$5,now())',[c,schedule.id,amount,currency,'COMM-RECEIPT-'+randomUUID()])).rows[0];};
+ const receipt=async(c,amount=100000,currency='CNY')=>{const schedule=(await client.query('select * from public.save_receivable_schedule($1,$2)',[c,JSON.stringify([{dueDate:d("2026-01-01"),amount:100000}])])).rows[0];return(await client.query('select * from public.record_payment($1,$2,$3,$4,$5,now())',[c,schedule.id,amount,currency,'COMM-RECEIPT-'+randomUUID()])).rows[0];};
  const exclusive=await contract();await link(exclusive.id,en.id);const payment=await receipt(exclusive.id);
  const earned=(await scalar("select * from public.commission_accruals where rule_id=$1 and source_type='PAYMENT' and source_id=$2",[pr.id,payment.id]));assert.equal(earned.basis_amount,'100000.00');assert.equal(earned.commission_amount,'10000.00');
  const checkCostProjection=true;
@@ -168,27 +222,34 @@ return reversal;}};
 
 export async function costFixture({owner,seed}){
  const {writeCost}=await import('../lib/product-cost-repository.ts');
- const {product,cohort,entities,auditor}=seed;
+ const {product,cohort,entities,auditor,d}=seed;
  async function provision(entity,label){
   const act=(actor,c)=>writeCost(actor,{entity,reason:"Example evidence",requestKey:id(),...c});
   const category=(await act(owner,{op:"category",title:"Delivery"})).id;
   const confirm=r=>act(auditor,{op:"confirm",...r});
   const post=async c=>confirm(await act(owner,{op:"submit",...await act(owner,c)}));
-  const dates={starts:'2026-11-01',ends:'2026-11-30'};
-  const scope={...dates,occurred:'2026-11-20',basis:'Delivery voucher',origin:'External',line:'1',product,cohort,op:"create"};
+  const dates={starts:d("2026-11-01"),ends:d("2026-11-30")};
+  const scope={...dates,occurred:d("2026-11-20"),basis:'Delivery voucher',origin:'External',line:'1',product,cohort,op:"create"};
   const cost={...scope,title:"Materials",category,kind:"COST",currency:"CNY",document:"Materials-"+label};
   if(label==="A"){
-   const hours=await post({...scope,kind:"USAGE",title:"Tutorials",resource:"Tutor",document:"Session",quantity:"8",unit:"HOUR"});
-   await post({...cost,title:"Instruction",usage:hours.id,document:"Instruction",rate:"120.50",rateFrom:dates.starts,rateTo:dates.ends,rateBasis:"Verified rate"});
+   const hours=seed.hours??await post({...scope,kind:"USAGE",title:"Tutorials",resource:"Tutor",document:"Session",quantity:"8",unit:"HOUR"});
+   await post({...cost,...(seed.hours?{plan:seed.plan,starts:scope.occurred,ends:scope.occurred}:{}),title:"Instruction",usage:hours.id,document:"Instruction",rate:"120.50",rateFrom:dates.starts,rateTo:dates.ends,rateBasis:"Verified rate"});
   }
   const current=await post({...cost,amount:label==="A"?"59036":"50000",cohort:undefined});
-  const prior=await post({...cost,starts:"2026-04-01",ends:"2026-04-30",occurred:"2026-04-01",document:"Prior-"+label,amount:label==="A"?"50000":"51000"});
+  const prior=await post({...cost,starts:d("2026-04-01"),ends:d("2026-04-30"),occurred:d("2026-04-01"),document:"Prior-"+label,amount:label==="A"?"50000":"51000"});
   await post({...cost,document:"Other-"+label,amount:"625",currency:"USD",cohort:undefined});
-  const check=(input={})=>act(auditor,{op:"review",title:"Verified occurrence",basis:"All non-commission sources",starts:"2026-07-01",ends:"2026-12-31",
+  const check=(input={})=>act(auditor,{op:"review",title:"Verified occurrence",basis:"All non-commission sources",starts:d("2026-07-01"),ends:d("2026-12-31"),
     currency:"CNY",product,expected:"All vouchers",checked:"Delivery register",limitations:"Commission separate",conclusion:"SCOPED",...input});
-  await check();await check({starts:"2025-12-29",ends:"2026-06-30"});
+  await check();await check({starts:d("2025-12-29"),ends:d("2026-06-30")});
   return {act,check,prior,current,confirm,post,cost,scope};
  }
  const a=await provision(entities[0].entity,"A"),b=await provision(entities[1].entity,"B");
  return {a,b};
+}
+
+// A fixed scenario expressed as day offsets from the actual workspace business date.
+// Both windows are 184 days, including leap years. Never alter production clocks.
+export function relativeBusinessDate(today){
+ const offset=Date.parse(today)-Date.parse("2026-12-31");
+ return label=>new Date(Date.parse(label)+offset).toISOString().slice(0,10);
 }

@@ -10,26 +10,7 @@ export async function exerciseSpecs({owner,reviewer,reader,outside,db,ws,draft})
  const create=async(code)=>one("select * from create_product_with_price($1,$1,$1,'PROJECT','一年','Year','','','ACTIVE','CNY',500)",[code]);
  const p=(await create("EX-01")).id,other=(await create("EX-02")).id;
  assert.equal((await one("select count(*)::int n from product_prices where product_id=$1",[p])).n,1);
- const post=(data,actor=owner)=>writeSpec(actor,{requestKey:id(),...data});
- const part=(kind,title,parent)=>({id:id(),kind,title,parent,properties:{criteria:"Verify",quantity:1,unit:"session"}});
- const stage=part("stage","Preparation"),m=part("module","Advisory",stage.id);
- const design={op:"save",title:"Support",confirmed:true,brief:{change:"Initial",format:"STAGED",audience:"Students",scope:"Advice",goal:"Prepare",exclusions:"No placement guarantee"},
-  sections:[stage,m,part("module","Support"),part("deliverable","Report",m.id),part("deliverable","Meeting"),part("standard","Review")]};
- const approve=async(product,previous)=>{
-  const save={...design,product,previous,requestKey:id()};
-  const record=await post(save);
-  assert.equal((await post(save)).replayed,true);
-  assert.equal((await readSpec(reader,{product})).working,undefined);
-  const action=(op,item)=>({op,product,id:item.id,revision:item.revision,reason:"Checked"});
-  const sub=await post(action("submit",record));
-  await assert.rejects(post(action("approve",sub)),{code:"SPEC_LOCKED"});
-  const yes=await post(action("approve",sub),reviewer);
-  await assert.rejects(post(action("publish",yes),reader),{code:"SPEC_DENIED"});
-  const publish=action("publish",yes);
-  await assert.rejects(post({...save,...yes,requestKey:id()}),{code:"SPEC_LOCKED"});
-  return publish;
- };
- const publish=async product=>post(await approve(product));
+ const {post,design,approve,publish,m}=designer(owner,reader,reviewer);
  const v1=await publish(p),second=await publish(other);
  await assert.rejects(readSpec(outside,{product:p}),{code:"SPEC_DENIED"});
  await assert.rejects(post({...design,product:p,...v1}),{code:"SPEC_LOCKED"});
@@ -92,4 +73,28 @@ export async function exerciseSpecs({owner,reviewer,reader,outside,db,ws,draft})
  assert.deepEqual(new Set(lines.map(x=>x.assigned.id)),new Set([v1.id,second.id]));
  await bind("quote",fresh,race.find(x=>x.status==="fulfilled").value);
  console.log("PASS disabled legacy revision, two-line bundle, accepted V1 converted after V2, direct draft and cohort, immutable history, concurrent publication");
+}
+
+export function designer(owner,reader,reviewer){
+ const post=(data,actor=owner)=>writeSpec(actor,{requestKey:id(),...data});
+ const part=(kind,title,parent)=>({id:id(),kind,title,parent,properties:{criteria:"Verify",quantity:1,unit:"session"}});
+ const stage=part("stage","Preparation"),m=part("module","Advisory",stage.id);
+ const design={op:"save",title:"Support",confirmed:true,brief:{change:"Initial",format:"STAGED",audience:"Students",scope:"Advice",goal:"Prepare",exclusions:"No placement guarantee"},
+  sections:[stage,m,part("module","Support"),part("deliverable","Report",m.id),part("deliverable","Meeting"),part("standard","Review")]};
+ const approve=async(product,previous)=>{
+  const save={...design,product,previous,requestKey:id()};
+  const record=await post(save);
+  assert.equal((await post(save)).replayed,true);
+  assert.equal((await readSpec(reader,{product})).working,undefined);
+  const action=(op,item)=>({op,product,id:item.id,revision:item.revision,reason:"Checked"});
+  const sub=await post(action("submit",record));
+  await assert.rejects(post(action("approve",sub)),{code:"SPEC_LOCKED"});
+  const yes=await post(action("approve",sub),reviewer);
+  await assert.rejects(post(action("publish",yes),reader),{code:"SPEC_DENIED"});
+  const publish=action("publish",yes);
+  await assert.rejects(post({...save,...yes,requestKey:id()}),{code:"SPEC_LOCKED"});
+  return publish;
+ };
+ const publish=async product=>post(await approve(product));
+ return {post,design,approve,publish,m};
 }

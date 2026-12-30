@@ -134,6 +134,7 @@ function Editor({op,p,item,resource,data,back}:{op:string;p?:Plan;item?:Item;res
  <button type="button" className="secondary-button" onClick={back} disabled={busy}>{tr("返回","Back")}</button></div></form>;
 }
 function Workspace({query}:{query:string}){
+ const scoped=!useCapability("catalog.manage");
  const canCost=useCapability("revenue.configuration.view");const params=new URLSearchParams(query),focus=params.get("focus"),page=Number(params.get("page")||1);
  const {tr,l}=useText(),{t}=useI18n();
  const [data,set]=useState<Operations>(),[error,fail]=useState(""),[op,act]=useState(""),[item,choose]=useState<Item>();
@@ -166,12 +167,12 @@ function Workspace({query}:{query:string}){
  <a href={href(x.id,"resources")}>{tr("已知缺口项","Known shortfalls")} · {x.gaps}</a></div></>;
  const actions=p?[
   ...p.status==="DRAFT"&&p.mine?["edit","submit"]:[],
-  ...p.status==="IN_REVIEW"&&!p.mine?["approve","return"]:[],
+  ...!scoped&&p.status==="IN_REVIEW"&&!p.mine?["approve","return"]:[],
   ...p.status==="PREPARING"?["start"]:[],
   ...p.status==="IN_OPERATION"?["review"]:[],
   ...p.status==="UNDER_REVIEW"?["close"]:[],
-  ...p.mine&&["DRAFT","PREPARING","IN_OPERATION"].includes(p.status)?["revise"]:[],
-  ...!["CLOSED","CANCELLED"].includes(p.status)?["link","cancel"]:[]
+  ...!scoped&&p.mine&&["DRAFT","PREPARING","IN_OPERATION"].includes(p.status)?["revise"]:[],
+  ...!scoped&&!["CLOSED","CANCELLED"].includes(p.status)?["link","cancel"]:[]
  ]:[];
  const entries=data.entries?.filter(x=>Boolean(x.unit)===resource);
  const tasks=(x?:Item)=>data.tasks.filter(k=>(k.item_id??undefined)===x?.id).map(k=><a key={k.id} href={"/tasks?focus="+k.id}>{k.title} · {l(k.status)}</a>);
@@ -199,7 +200,7 @@ function Workspace({query}:{query:string}){
  <section className={panel}>{summary(p)}
  <div className={css.row}>{canCost&&<a href={"/product-costs?plan="+p.id+"&product="+p.product_id+(p.cohort_id?"&cohort="+p.cohort_id:"")}>{t("ia.productCosts")}</a>}<a href={"/products?focus="+p.product_id}>{tr("产品与批次","Product & cohorts")}</a>
  {p.spec_id&&<a href={"/products?view=design&focus="+p.product_id+"&spec="+p.spec_id}>{l("spec")} V{p.version}</a>}
- <a href={"/product-strategy?product="+p.product_id}>{t("ia.strategy")}</a>
+ {!scoped&&<a href={"/product-strategy?product="+p.product_id}>{t("ia.strategy")}</a>}
  {p.previous_id&&<a href={href(p.previous_id)}>{tr("修订前","Predecessor")}</a>}{p.successor&&<a href={href(p.successor)}>{tr("修订后","Successor")}</a>}</div>
  {view==="plans"&&<><div className={css.grid}>{(["goal","recruitment","requirements","risks"] as const).map(k=><div key={k}><b>{l(k)}</b><p>{p[k]||"—"}</p></div>)}</div>
  {tasks()}<div className={css.row}>{actions.map(k=>button(k))}</div></>}</section>

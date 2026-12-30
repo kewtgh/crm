@@ -38,7 +38,7 @@ try{
  Object.assign(process.env,{DATABASE_SSL:"false",DATABASE_URL:env.DATABASE_URL,SYSTEM_DATABASE_URL:env.SYSTEM_DATABASE_URL,WORKER_DATABASE_URL:env.WORKER_DATABASE_URL});
  run(process.execPath,["scripts/db-bootstrap.mjs"]);
  const files=readdirSync("db/migrations").filter(x=>x.endsWith(".sql")).sort();
- const old=files.filter(f=>f<"202612310175");assert.equal(old.length,179);
+ const old=files.filter(f=>f<"202612310176");assert.equal(old.length,180);
  mkdirSync(path.join(temp,"db/migrations"),{recursive:true});mkdirSync(path.join(temp,"scripts"));
  for(const f of old)copyFileSync("db/migrations/"+f,path.join(temp,"db/migrations",f));
  const migrator=path.join(temp,"scripts/db-migrate.mjs");copyFileSync("scripts/db-migrate.mjs",migrator);
@@ -76,14 +76,19 @@ try{
  const {withAiActor}=await import('../lib/ai/repository.ts');
  const {readEconomics,writeEconomics}=await import('../lib/product-economics-repository.ts');
  const {economicsQuery}=await import('../lib/product-economics-query.ts');
- const {product,cohort,otherCohort,auditor,earned,fixed,entities:[A,B]}=seed;
- const q={entity:A.entity,products:product,from:"2026-07-01",to:"2026-12-31",currency:"CNY",source:"channels"};
+ const {d,product,cohort,otherCohort,auditor,earned,fixed,entities:[A,B]}=seed;
+ const q={entity:A.entity,products:product,from:d("2026-07-01"),to:d("2026-12-31"),currency:"CNY",source:"channels"};
  const report=async(actor=auditor,scope={})=>(await readEconomics(actor,{...q,...scope})).report;
  const metric=async(actor,scope)=>(await report(actor,scope)).rows[0];
  const explain=async(prefix="")=>withAiActor(auditor,async c=>(await c.query(prefix+economicsQuery("channels"),[A.entity,[product],[],q.from,q.to,q.currency,0])).rows);
  const choices=await withAiActor(auditor,async c=>(await c.query("select public.revenue_workspace_read() w")).rows[0].w);
  assert.equal(choices.state,"SELECT_ENTITY");assert.equal(choices.entities.length,2);
  assert.ok(!choices.facts);
+ const restricted=await withAiActor(seed.observer,async c=>(await c.query("select public.revenue_workspace_read() w")).rows[0].w);
+ assert.equal(restricted.state,"SELECT_ENTITY");assert.deepEqual(restricted.entities.map(e=>e.id),[A.entity]);
+ await assert.rejects(withAiActor(seed.observer,c=>c.query("select public.revenue_workspace_read($1)",[B.entity])));
+ assert.equal((await withAiActor(owner,async c=>(await c.query("select cost_default_allowed($1) ok",[A.entity])).rows[0])).ok,false);
+ console.log("PASS one authorized entity in multi-entity workspace still requires explicit selection");
  await explain();
  const {costFixture}=await import('./test-product-economics-fixture.mjs');
  const {a}=await costFixture({owner,seed});
@@ -107,9 +112,9 @@ try{
   assert.equal(settled.filter(x=>x.status==="fulfilled").length,1,JSON.stringify(settled));
   return input;
  }
- await db.query("update economic_mandates set enabled=false where entity_id=$1",[A.entity]);
+ await A.configure(1,"WITHDRAW",{4:"EX-ONLY-0"});
  await assert.rejects(cmd(owner,{entity:A.entity,accrual:earned,revision:0,op:"PROPOSE"}));
- await db.query("update economic_mandates set enabled=true where entity_id=$1",[A.entity]);
+ await A.configure(2,"ACTIVATE");
  const initial=await assign(A.entity,earned);
  assert.equal((await metric()).gate,"COMMISSION");
  await assign(B.entity,fixed);
@@ -128,7 +133,19 @@ try{
  assert.equal((await withAiActor(owner,c=>c.query('select id from economic_reviews'))).rowCount,0);
  await assert.rejects(withAiActor(owner,c=>c.query('delete from economic_designations')));
  await assert.rejects(cmd(owner,{...initial,requestKey:id()}));
- const past={from:"2025-12-29",to:"2026-06-30"};
+ if(process.env.PHASE10_CASE==="privacy"){
+  await (await import("./phase10-privacy.mjs")).privacyCase({db,env,ws,seed,owner,reviewer:await staff("SUPER_ADMIN"),run,other});
+  assert.equal((await metric()).contribution,null);
+  console.log("PASS Worker erase retains finance and blocks previous contribution");
+ }else{
+ await A.configure(3,"WITHDRAW",{4:"EX-ONLY-2"});
+ assert.equal((await metric()).contribution,null);await assert.rejects(cmd(owner,initial));
+ await A.configure(4,"ACTIVATE");
+ assert.equal((await metric(auditor,{entity:B.entity})).contribution,null);await approve(B.entity);
+ assert.equal((await metric()).contribution,null);await approve(A.entity);
+ assert.equal((await metric()).contribution,"30000.00");
+ console.log("PASS controlled policy, dry run, receipt, withdrawal and manual re-review");
+ const past={from:d("2025-12-29"),to:d("2026-06-30")};
  for(const ent of [A,B])assert.equal((await approve(ent.entity,past)).commission,"0");
  const trend=async(entity,metric)=>(await report(auditor,{entity})).changes.find(r=>r.metric===metric);
  const positive=await trend(A.entity,"revenue");
@@ -163,7 +180,7 @@ try{
  await assert.rejects(report(seed.observer,{entity:B.entity}));
  assert.equal((await metric(reviewer)).revenue,null);
  for(const actor of [outside,reader,await staff("ADMIN"),{...owner,authorization:{...owner.authorization,aal:"aal1"}}])await assert.rejects(report(actor));
- for(const bad of [{currency:"EUR"},{products:product+","+product},{cohorts:id()},{to:"2028-01-01"},{entity:id()}])await assert.rejects(report(owner,bad));
+ for(const bad of [{currency:"EUR"},{products:product+","+product},{cohorts:id()},{to:d("2028-01-01")},{entity:id()}])await assert.rejects(report(owner,bad));
  await assert.rejects(cmd(owner,{entity:A.entity,op:"PROPOSE",revision:0,accrual:id()}));
  await db.query("revoke select on cost_splits from crm_app");
  try{
@@ -193,12 +210,27 @@ try{
  assert.equal((await metric()).unallocated,"1000.00");
  assert.equal((await metric()).gate,"BALANCE");
  assert.equal((await metric(auditor,{cohorts:cohort})).cost,"964.00");
- await a.confirm(await a.act(owner,{...split,op:"reverse",adjustment:"2026-12-01"}));
+ await a.confirm(await a.act(owner,{...split,op:"reverse",adjustment:d("2026-12-01")}));
  assert.equal((await metric()).cost,"60000.00");
- const reversal=await a.confirm(await a.act(owner,{...a.prior,op:"reverse",adjustment:"2026-12-01"}));
- await a.post({...a.cost,starts:"2026-04-01",ends:"2026-04-30",occurred:"2026-04-01",document:"Prior-A",amount:"52000",replaces:reversal.id});
+ const reversal=await a.confirm(await a.act(owner,{...a.prior,op:"reverse",adjustment:d("2026-12-01")}));
+ await a.post({...a.cost,starts:d("2026-04-01"),ends:d("2026-04-30"),occurred:d("2026-04-01"),document:"Prior-A",amount:"52000",replaces:reversal.id});
  assert.equal((await metric(auditor,past)).cost,"52000.00");
- await a.post({...a.cost,starts:"2026-06-01",ends:"2026-08-01",occurred:"2026-07-01",document:"Cross",amount:"1000"});
+ await A.signedPeriods();
+ for(const [at,expected,net] of [["2026-09-15","0.00","-10.00"],["2026-10-15","-20.00","-30.00"]]){
+  const day=d(at),period={from:day,to:day};
+  assert.equal((await metric(auditor,period)).cost,null);
+  const range={starts:day,ends:day},voucher={...a.cost,...range,occurred:day,document:"Period-"+day,amount:"10.00"};
+  const r=await a.post(voucher);
+  await a.check(range);
+  const row=await approve(A.entity,period);
+  assert.deepEqual([row.revenue,row.cost,row.contribution,row.rate,row.coverage],[expected,"10.00",net,null,"NONE_APPLICABLE"]);
+  await a.confirm(await a.act(owner,{...r,op:"reverse",adjustment:q.to}));
+  const cleared=await metric(auditor,period);
+  assert.equal(Number(cleared.cost),0);assert.notEqual(cleared.cost,null);assert.equal(cleared.contribution,null);
+  await assert.rejects(a.check(range));
+ }
+ console.log("PASS posted corrections, signed zero and negative revenue, null rates, confirmed no commissions, zero net vs no cost");
+ await a.post({...a.cost,starts:d("2026-06-01"),ends:d("2026-08-01"),occurred:d("2026-07-01"),document:"Cross",amount:"1000"});
  assert.equal((await metric()).gate,"CROSSING");
  assert.equal((await metric()).cost,"60000.00");
  await a.post({...a.scope,kind:"USAGE",title:"Unpriced",resource:"Tutor",document:"Unpriced",quantity:"1",unit:"HOUR"});
@@ -208,10 +240,11 @@ try{
  await withAiActor(owner,c=>c.query("select * from public.link_contract_enrollment($1,$2,$3,$4)",[id(),A.contract.id,seed.en2.id,id()]));
  const sharedBatch=await metric(auditor,{cohorts:cohort});
  assert.equal(sharedBatch.ambiguous,true);assert.equal(sharedBatch.revenue,null);
- assert.equal((await metric()).revenue,"100000.00");
+ assert.equal((await metric()).revenue,"100080.00");
  await db.query("update workspace_memberships set role='SALES_SPECIALIST' where user_id=any($1::uuid[])",[[owner.authorization.userId,auditor.authorization.userId]]);
  await assert.rejects(report(auditor));await assert.rejects(cmd(owner,initial));
  console.log("PASS hidden shared enrollment, no duplicated revenue, revoked session and receipt denied");
+ }
 }finally{
  await (await import('../lib/db/pools.ts')).closeDatabasePools();
  rmSync(temp,{recursive:true,force:true});if(db)await db.end();

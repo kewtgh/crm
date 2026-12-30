@@ -28,6 +28,7 @@ export async function exerciseImages(step,inputs){
    const shared={BACKUP_LOCAL_ROOT:"/tmp/sets",BACKUP_ENCRYPTION_KEY:secret(),DATABASE_SSL:"false"};
    exec(["node","-e","const f=require('node:fs');f.mkdirSync('/tmp/files');f.writeFileSync('/tmp/files/proof','example object');"]);
    console.log(entry("backup",{...shared,BACKUP_DATABASE_URL:connect(url("crm_backup",env.CRM_BACKUP_DB_PASSWORD)),BACKUP_MODE:"local",BACKUP_LOCAL_OBJECTS:"true",BACKUP_OBJECTS_ROOT:"/tmp/files"}));
+   if(inputs.beforeRestore)await inputs.beforeRestore(JSON.parse(exec(["node","scripts/db-verify-migrations.mjs"])).migrations);
    const restore={...shared,RESTORE_DATABASE_ADMIN_URL:connect(root),RESTORE_REQUIRE_LOCAL_OBJECTS:"true"};
    assert.throws(()=>entry("restore-test",{...restore,BACKUP_ENCRYPTION_KEY:secret()}),/authenticat|decrypt/i);
    const receipt=entry("restore-test",restore);
@@ -53,9 +54,13 @@ export async function exerciseImages(step,inputs){
     assert.equal(readFileSync("/tmp/copy/proof","utf8"),"example object");
     execFileSync("pg_restore",["--exit-on-error","--no-owner","--no-acl","--dbname",dest.href,"/tmp/old.dump"]);
     const copy=new pg.Client({connectionString:dest.href});await copy.connect();
-    for(const table of ["app_meta.schema_migrations","contracts","student_enrollments","payments","report_grants","report_feedback","commission_accruals","recognized_revenue_facts","crm_tasks"]){
+    for(const table of ["app_meta.schema_migrations","products","contacts","students","contracts","student_enrollments","payments","report_grants","report_feedback","commission_accruals","recognized_revenue_facts","crm_tasks"]){
      const sql="select to_jsonb(t) as data from "+table+" t order by 1";
-     assert.deepEqual((await db.query(sql)).rows,(await copy.query(sql)).rows,table);
+     if(table==="app_meta.schema_migrations" && ${!!inputs.beforeRestore}){
+       const entries=(await copy.query("select name,checksum from app_meta.schema_migrations order by name")).rows;
+       assert.equal(entries.length,172);
+       assert.deepEqual(entries,(await db.query("select name,checksum from app_meta.schema_migrations order by name limit 172")).rows);
+     }else assert.deepEqual((await db.query(sql)).rows,(await copy.query(sql)).rows,table);
     }
     await db.end();await copy.end();
    `;

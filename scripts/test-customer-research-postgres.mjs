@@ -165,8 +165,11 @@ try{
    await verifyResearchBrowser({finance:await staff("FINANCE_SPECIALIST"),owner,reviewer,reader,outside,env,ws,container,run,db,project,root});
  }
  const {exerciseImprovement}=await import("./test-product-improvement.mjs");
+ const integrated=process.env.PHASE10_CASE==="journey";
+ const journey=integrated?(await import("./phase10-journey.mjs")).journey({db,ws,staff,owner,reader,reviewer,app,other,project,outside}):null;
  const downstream=await exerciseImprovement({owner,reviewer,viewer,reader,outside,db,app,ws,project,send,review,staff,
-   finding,segment,v1,v2,edu,note,s});
+   finding,segment,v1,v2,edu,note,s,journey});
+ if(integrated){await send({op:"withdraw",id:p});await downstream();}else{
  await db.query("update report_feedback set body='Corrected fictional response' where id=$1",[src.id]);
  await downstream.changed();
  assert.equal((await read("attention")).total,2);
@@ -268,6 +271,7 @@ try{
  assert.equal((await db.query("select id from student_success_cases where id=$1",[s.caseId])).rowCount,1);
  assert.equal((await db.query("select id from contracts where contract_number='PRESERVE' and contract_value=500")).rowCount,1);
  console.log("PASS real generated jobs Worker, minimized XLSX, expired participation, formal erasure, preserved service and contract");
+ }
 }finally{
  await closeDatabasePools();await app?.end();await db?.end();
  if(cid&&/^[a-f0-9]{64}$/.test(cid))run("docker",["stop","--time","3",cid]);

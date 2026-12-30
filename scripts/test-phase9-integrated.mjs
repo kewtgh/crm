@@ -11,7 +11,9 @@ import {changeReport,loadReports,readFamily} from "../lib/student-report-reposit
 import {closeDatabasePools} from "../lib/db/pools.ts";
 
 const password=()=>randomBytes(32).toString("hex"),container="lumina-integrated-"+id().slice(0,10);
-const out=path.resolve("work/p9d");
+const phase10=process.env.PHASE9_STAGE==="phase10";
+const out=path.resolve(phase10?"..":"work/p9d");
+if(phase10)assert.equal(path.resolve(""),path.join(out,"snapshot"));
 mkdirSync(out,{recursive:true});
 const temp=mkdtempSync(path.join(out,"run-"));
 const env={...process.env,NODE_ENV:"test",DATABASE_SSL:"false",OBJECT_STORAGE_PROVIDER:"local",OBJECT_STORAGE_LOCAL_ROOT:path.join(temp,"objects")};
@@ -53,7 +55,7 @@ try{
    console.log(name,n,hash(JSON.stringify(entries)));
  };
  const stage=process.env.PHASE9_STAGE;
- assert.ok([undefined,"","domain","restore","ui","fresh","fault"].includes(stage));
+ assert.ok([undefined,"","domain","restore","ui","fresh","fault","phase10"].includes(stage));
  const fresh=stage==="fresh", source=fresh?snapshot:legacy;
  migrate(source,"db-bootstrap");
  migrate(source);
@@ -154,11 +156,12 @@ try{
  await postRevenue({q,one,actor,staff,user,reviewer,contract,p,enrollment,ws,authorize});
  console.log("PASS distinct financial authorities, evidence and posting");
 
- const filter={products:p,cohorts:c,group:"cohort",currency:"CNY",from:"2026-01-01",to:"2026-12-31"};
+ const yearEnd=(await one("select greatest(date '2026-12-31',(now() at time zone business_timezone)::date)::text d from workspaces where id=$1",[ws])).d;
+ const filter={products:p,cohorts:c,group:"cohort",currency:"CNY",from:"2026-01-01",to:yearEnd};
  const expected={revenue:500,commission:30,feedback:1,receipts:300};
  const history=async()=>{
    const result={};
-   for(const table of ["contacts","students","households","student_enrollments","opportunities","contracts","payments",
+   for(const table of ["products","contacts","students","households","student_enrollments","opportunities","contracts","payments",
     "receivable_schedules","contract_enrollment_links","recognized_revenue_facts","commission_accruals","student_success_cases","student_reports","report_grants","report_feedback","crm_tasks"]){
      const rows=(await q("select to_jsonb(t) j from public."+table+" t where workspace_id=$1 order by id",[ws])).rows;
      assert.ok(rows.length>0,table);
@@ -191,8 +194,32 @@ try{
  try{
    run("docker",["network","connect","--alias","postgres",net,container]);
    const inputs={run,env,container,net,ws,root,out,q,one,url,owner,reviewer,staff,authorize,db,filter,p,p2,c,recipient,student,serviceCase,enrollment,expected};
+   if(phase10){
+    const {readDatabaseSchema,applicationRollbackDecision,schemaEvidence}=await import("./lib/deployment-schema.mjs");
+    const previousImageSchema=await readDatabaseSchema(db);
+    const beforeRestore=async(imageRows)=>{
+     const legacyImage=schemaEvidence(imageRows);
+     assert.deepEqual(legacyImage,previousImageSchema);
+     console.log("Legacy image and pre-upgrade ledger",legacyImage);
+     migrate(snapshot);
+     await ledger("snapshot",183);
+     assert.deepEqual(await history(),before);
+     await verifySource();
+     const database=await readDatabaseSchema(db);
+     assert.equal(applicationRollbackDecision({migrationState:"COMPLETED",database,previousImageSchema}).status,"UNSAFE");
+     const decision=applicationRollbackDecision({migrationState:"COMPLETED",database,previousImageSchema:legacyImage});
+     assert.deepEqual(decision,{status:"UNSAFE",reason:"APPLICATION_ROLLBACK_UNSAFE"});
+     console.log("Old image refused",decision,database);
+     await ledger("snapshot",183);
+     for(const table of ["economic_mandates","product_duties","economic_authorizations"])
+      assert.equal((await q("select 1 from "+table)).rowCount,0);
+     run(process.execPath,["scripts/process-generated-jobs.mjs"],env);
+     console.log("PASS populated upgrade, application read, worker, default deny and incompatible rollback refusal");
+    };
+    await exerciseImages("restore",{...inputs,beforeRestore});
+   }
    if(!stage||stage==="restore")await exerciseImages("restore",inputs);
-   if(stage==="restore")console.log("Backup rehearsal only");
+   if(stage==="restore"||phase10)console.log(phase10?"PASS synthetic historical upgrade and recovery":"Backup rehearsal only");
    else {
      if(stage==="fault"){
        // Disposable namespace collision, never touch a migration receipt.
@@ -250,7 +277,7 @@ async function postRevenue({q,one,actor,staff,user,reviewer,contract,p,enrollmen
     const assigned = await foundation("AUTHORITY_ASSIGN",id(),{user_id:user,authority,effective_from:"2020-01-01T00:00:00Z",reference:"EX-RECOGNITION-AUTHORITY"});
    await approve(assigned);
  }
- await foundation("PERIOD_CREATE",id(),{period_key:"CALENDAR",start_on:"2026-01-01",end_on:"2026-12-31"});
+ await foundation("PERIOD_CREATE",id(),{period_key:"CALENDAR",start_on:"2026-01-01",end_on:(await one("select greatest(date '2026-12-31',(now() at time zone $1)::date)::text d",[tz])).d});
   const cv = await one("select id,version,snapshot->>'source_quote_version_id' as quote from public.contract_versions where contract_id=$1 order by version desc limit 1", [contract.id]);
   await foundation("CONTRACT_ACCEPT", cv.id, { reference: "EX-ACCEPTANCE",quote_version_id:cv.quote }, cv.version);
 

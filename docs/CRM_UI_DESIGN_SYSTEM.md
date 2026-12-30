@@ -1,5 +1,9 @@
 # CRM UI 设计规范
 
+## v3.67.1 · [综合验收与启用条件](PHASE_10_INTEGRATED_ACCEPTANCE.md)
+
+实际消耗登记复用产品运营页面、PageHeader、日期输入和中英文反馈。界面仅显示已指派计划、主体、本人实际数量、单位、日期及核验状态，金额信息由原财务页面独立授权。
+
 ## v3.67.0 · [产品经济性](PRODUCT_ECONOMICS.md)
 
 经济性使用 PageHeader、SearchableSelect、DateInput 和 MetricStrip。选择范围和已分析范围分别呈现。比较表右对齐，窄屏仅表内横向滚动。受限、未知与零值应有不同文案。

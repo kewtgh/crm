@@ -56,9 +56,10 @@ export async function readCosts(a:AiActor,input:unknown){
     public.revenue_has_authority(reporting_entity_id,'POLICY_OWNER') maker,public.revenue_has_authority(reporting_entity_id,'POLICY_APPROVER') checker
     from public.revenue_reporting_profiles where public.cost_access(reporting_entity_id) and status='ACTIVE' order by legal_name,id limit 51`)).rows);
   const selected=q.entity??(q.focus?(await db.query("select entity_id from public.cost_records where id=$1",[q.focus])).rows[0]?.entity_id:undefined);
-  const info=profiles.find(p=>p.entity===selected)??(!selected&&profiles.length===1?profiles[0]:undefined);
+  const info=profiles.find(p=>p.entity===selected)??(!q.focus&&!selected&&profiles.length===1&&
+    (await db.query("select public.cost_default_allowed($1) ok",[profiles[0].entity])).rows[0].ok?profiles[0]:undefined);
   if(!info){
-   if(!q.entity&&!q.focus&&!q.picker&&profiles.length>1)return {profiles};
+   if(!q.entity&&!q.focus&&!q.picker&&profiles.length>0)return {profiles};
    throw new ApiError("COST_DENIED",403);
   }
   // Validated UUID from the authorized profile, never interpolated from input.

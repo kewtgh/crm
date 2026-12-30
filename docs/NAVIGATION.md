@@ -1,4 +1,8 @@
-# Navigation · v3.67.0
+# Navigation · v3.67.1
+
+## v3.67.1 · [综合验收与启用条件](PHASE_10_INTEGRATED_ACCEPTANCE.md)
+
+九组及产品管理七入口保持不变。服务端核实有效指派后才向对应运营岗位显示 /product-operations。执行人员进入本人消耗登记，不获得成本及经济性入口。
 
 ## v3.67.0 · [产品经济性](PRODUCT_ECONOMICS.md)
 

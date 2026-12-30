@@ -1,5 +1,9 @@
 # v3.25 — Import Operations Architecture
 
+## v3.67.1 · [综合验收与启用条件](PHASE_10_INTEGRATED_ACCEPTANCE.md)
+
+个人 EXPORT 的佣金部分通过有效 job 和 lease 读取，仅返回本人明确关联的 enrollment_id 与 entry_type。ACCESS、未完成独立复核、身份失效或共享合同缺少独占依据均不能经此路径读取。不得向历史文件追写，补发须另行审核。
+
 ## Released contract and historical inspection
 
 The v3.25 contract is the activated Phase 2 and Phase 3 runtime below: typed fields, categorized

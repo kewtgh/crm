@@ -47,7 +47,7 @@ type GlobalSearchResult = { title: string; detail: string; href: string; source:
 const SIDEBAR_SCROLL_STORAGE_KEY = "lumina.sidebar.scroll-top";
 type NavItem = { labelKey:string; href:string; icon:React.ElementType; documentChildNavigation?:boolean };
 
-export function AppShell({ user, relationshipHealth, relationshipHealthUnavailable = false, preferencesUnavailable = false, preferences, preferredLocale, avatarSource = null, children }: { user: AppUser; relationshipHealth: RelationshipHealth; relationshipHealthUnavailable?: boolean; preferencesUnavailable?:boolean; preferences:Pick<UserSettings,"timezone"|"dateFormat">; preferredLocale:UserSettings["locale"]; avatarSource?:string|null; children: React.ReactNode }) {
+export function AppShell({ assignedWork=false,user, relationshipHealth, relationshipHealthUnavailable = false, preferencesUnavailable = false, preferences, preferredLocale, avatarSource = null, children }: { assignedWork?:boolean;user: AppUser; relationshipHealth: RelationshipHealth; relationshipHealthUnavailable?: boolean; preferencesUnavailable?:boolean; preferences:Pick<UserSettings,"timezone"|"dateFormat">; preferredLocale:UserSettings["locale"]; avatarSource?:string|null; children: React.ReactNode }) {
   const [avatarOverride,setAvatarOverride]=useState<string|null>(null);
   useEffect(()=>{const update=(event:Event)=>{const url=(event as CustomEvent<{url:string}>).detail?.url;if(url?.startsWith("/api/settings/avatar"))setAvatarOverride(url);};window.addEventListener("lumina:avatar-updated",update);return()=>window.removeEventListener("lumina:avatar-updated",update);},[]);
   const { locale, setLocale, t } = useI18n();
@@ -107,7 +107,7 @@ export function AppShell({ user, relationshipHealth, relationshipHealthUnavailab
       window.removeEventListener("pagehide", persistScrollPosition);
     };
   }, []);
-  const destinations=useMemo(()=>visibleDestinations(user.role),[user.role]);
+  const destinations=useMemo(()=>visibleDestinations(user.role,assignedWork),[user.role,assignedWork]);
   const entries=useMemo(()=>sidebarEntries(destinations),[destinations]);
   const visibleNavigation=useMemo(()=>sidebarSpaces.map(space=>({
     titleKey:"ux.space."+space,

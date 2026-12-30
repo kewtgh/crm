@@ -5,7 +5,7 @@ import {randomUUID as id} from "node:crypto";
 import {changeImprovement,readImprovement} from "../lib/product-improvement-repository.ts";
 
 export async function exerciseImprovement({owner,reviewer,viewer,reader,outside,db,app,ws,project,send,review,staff,
- finding,segment,v1,v2,edu,note,s}){
+ finding,segment,v1,v2,edu,note,s,journey}){
  const write=(cmd,actor=owner)=>changeImprovement(actor,{requestKey:id(),...cmd});
  const run=(payload,actor)=>write({project,...payload},actor);
  const load=(q={},actor=owner)=>readImprovement(actor,{project,...q});
@@ -31,7 +31,8 @@ export async function exerciseImprovement({owner,reviewer,viewer,reader,outside,
  await assert.rejects(run({...need,...version,profiles:[]}),{code:"IMPROVEMENT_BASIS"});
  const approved=await run({op:"approveNeed",...version,checked:true},reviewer);
  await assert.rejects(run({...need,project:id()}),denied);
- const product=s.program.product;
+ const program=journey?await journey.prepare(approved.id,second):s.program;
+ const product=program.product;
  const assessment={op:"coverage",level:"PARTIAL",basis:"Advisory plan",gap:"Timing",limits:"Pilot",product};
  const raced=await Promise.allSettled([run({...assessment,...approved}),run({...assessment,...approved})]);
  assert.equal(raced.filter(x=>x.status==="fulfilled").length,1);
@@ -44,7 +45,7 @@ export async function exerciseImprovement({owner,reviewer,viewer,reader,outside,
  const {today}=matrix;
  const scope=(await load({picker:"scope",product})).items.map(x=>x.id);
  assert.equal(scope.length,1);
- const proposal={op:"propose",scope,product,cohort:s.program.entryCohort,title:"Pilot seminar",problem:"Timing",
+ const proposal={op:"propose",scope,product,cohort:program.entryCohort,title:"Pilot seminar",problem:"Timing",
   proposal:"Monthly session",customerValue:"Support",businessValue:"Repeatable",difficulty:"LOW",limits:"Fictional",
   baseline:"Current sessions",comparison:"Count new enrollments",starts:today,ends:today,independent:true,criteria:"Check attendance",reason:"Trial"};
  await assert.rejects(run({...proposal,product:second,cohort:undefined}),{code:"IMPROVEMENT_BASIS"});
@@ -65,8 +66,8 @@ export async function exerciseImprovement({owner,reviewer,viewer,reader,outside,
  const allocated=await run(taskCmd,reviewer);
  assert.equal((await run(taskCmd,reviewer)).task,allocated.task);
  const tid=allocated.task;
- const afterCompletion=await checkTask({owner,reader,product,task:tid,reviewer,db});
- const checkPlanning=await exercisePlanning({owner,reviewer,reader,outside,viewer,product,second,project,need:approved.id,task:tid,improvement:active.id,db,ws});
+ const afterCompletion=journey?await journey.plan(tid):await checkTask({owner,reader,product,task:tid,reviewer,db});
+ const checkPlanning=journey?null:await exercisePlanning({owner,reviewer,reader,outside,viewer,product,second,project,need:approved.id,task:tid,improvement:active.id,db,ws});
  const task=(await db.query("select * from crm_tasks where workspace_id=$1 and owner_id=$2",[ws,assignee])).rows;
  assert.equal(task.length,1);assert.equal(task[0].related_type,"PRODUCT");assert.equal(task[0].related_id,product);
  assert.doesNotMatch(JSON.stringify(task),/Timing|Private|Revised seminar|Planning cadence/);
@@ -84,18 +85,19 @@ export async function exerciseImprovement({owner,reviewer,viewer,reader,outside,
  const after=await readPlan();
  assert.equal(after.tasks[0].status,"DONE");assert.equal(after.status,"IMPLEMENTING");
  const verify=await run(move("VERIFY",{id:relinked.id,revision:relinked.revision}),reviewer);
- const check=await readPlan();assert.equal(check.status,"VERIFY");assert.equal(check.live,1);
+ const check=await readPlan();assert.equal(check.status,"VERIFY");assert.equal(check.live,journey?2:1);
  assert.equal(check.readings[0].quantity,0);assert.equal((await readPlan(owner)).readings[0].quantity,null);
  const follow=await send({...note,observed:today,summary:"Additional pilot interview"});
  const source=await send({...edu,title:"After pilot",support:[follow],counter:[]});
  await review(source);
- const effect={op:"review",...verify,actual:"One new enrollment",limits:"Day incomplete",verdict:"MISSED",reason:"Feedback still unclear",purpose:"USE-1",checked:true};
+ const effect={op:"review",...verify,actual:journey?"Two participation records":"One new enrollment",limits:"Day incomplete",verdict:"MISSED",reason:"Feedback still unclear",purpose:"USE-1",checked:true};
  await assert.rejects(run({...effect,finding},reviewer),{code:"IMPROVEMENT_BASIS"});
  const closed=await run({...effect,finding:source},reviewer);
  const history=await readPlan();
  assert.equal(history.status,"COMPLETED");assert.equal(history.verdict,"MISSED");assert.equal(history.readings[1].quantity,check.live);
  assert.equal(history.events.filter(e=>e.action==="APPROVE").length,1);
  assert.equal(history.previous_id,initial.id);
+ if(journey)return journey.finish(active.id,tid);
  const nonmember=await staff("SUPER_ADMIN");
  for(const actor of [recipient,nonmember,viewer,outside]){
   await assert.rejects(readPlan(actor),denied);

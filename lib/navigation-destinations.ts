@@ -78,8 +78,8 @@ export const navigationDestinations: readonly NavigationDestination[] = [
   { ...entry("settings", "account", "nav.settings", "/settings/profile"), matches: [{ pathname: "/settings", descendants: true }] },
 ];
 
-export function visibleDestinations(role: AppRole) {
-  return navigationDestinations.filter(d => (!d.roles || d.roles.includes(role)) && (!d.capability || hasCapability(role, d.capability)) && (!d.anyCapabilities || d.anyCapabilities.some(capability => hasCapability(role, capability))))
+export function visibleDestinations(role: AppRole, assignedWork=false) {
+  return navigationDestinations.filter(d => (assignedWork && d.id==="product-operations" && (role==="OPERATIONS_MANAGER" || role==="OPERATIONS_SPECIALIST")) || (!d.roles || d.roles.includes(role)) && (!d.capability || hasCapability(role, d.capability)) && (!d.anyCapabilities || d.anyCapabilities.some(capability => hasCapability(role, capability))))
     .map(d => d.id === "assistance" && !hasCapability(role, "ai.review") ? {...d, href:"/automation"} : d);
 }
 export function destinationMatches(destination: NavigationDestination, pathname: string, query: Pick<URLSearchParams, "get">) {

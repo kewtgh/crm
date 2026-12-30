@@ -6,7 +6,7 @@ import {command,query} from "./product-operations";
 import {listPlans} from "./product-strategy-repository";
 
 function authorize(a:AiActor){
- if(!hasCapability(a.authorization.role,"catalog.manage")||a.authorization.aal!=="aal2")throw new ApiError("OPS_DENIED",403);
+ if((a.authorization.role!=="OPERATIONS_MANAGER"&&!hasCapability(a.authorization.role,"catalog.manage"))||a.authorization.aal!=="aal2")throw new ApiError("OPS_DENIED",403);
 }
 function failure(e:unknown):never{
  if(e instanceof ApiError)throw e;
@@ -21,12 +21,12 @@ export async function writeOperation(a:AiActor,input:unknown){
  const parsed=command.safeParse(input);
  if(!parsed.success)throw new ApiError("OPS_INVALID",400);
  const cmd=parsed.data;
- if((["approve","return","start","close"].includes(cmd.op)&&!hasCapability(a.authorization.role,"approvals.decide"))||
+ if(((["approve","return"].includes(cmd.op)||(["start","close"].includes(cmd.op)&&a.authorization.role!=="OPERATIONS_MANAGER"))&&!hasCapability(a.authorization.role,"approvals.decide"))||
  (cmd.op==="link"&&!hasCapability(a.authorization.role,"tasks.manage")))throw new ApiError("OPS_DENIED",403);
  return withAiActor(a,async db=>{
   const {rows:[r]}=await db.query("select public.operating_commit($1::jsonb,$2) result",[cmd,a.id]);
   return z.strictObject({id:z.uuid(),revision:z.int(),item:z.uuid().optional(),replayed:z.boolean().optional()}).parse(r.result);
- },{capability:"catalog.manage"}).catch(failure);
+ },{capability:a.authorization.role==="OPERATIONS_MANAGER"?"education.view":"catalog.manage"}).catch(failure);
 }
 
 const cohortVersion=`left join lateral (select s.version from public.spec_references r join public.product_specs s on s.id=r.spec_id
@@ -37,14 +37,24 @@ export async function readOperations(a:AiActor,input:unknown){
  const parsed=query.safeParse(input);
  if(!parsed.success)throw new ApiError("OPS_INVALID",400);
  const q=parsed.data,offset=(q.page-1)*12;
- if(q.picker==="product"||q.picker==="task")return listPlans(a,{picker:q.picker,product:q.product,page:q.page,q:q.q});
+ const scoped=a.authorization.role==="OPERATIONS_MANAGER";
+ if(!scoped&&(q.picker==="product"||q.picker==="task"))return listPlans(a,{picker:q.picker,product:q.product,page:q.page,q:q.q});
  return withAiActor(a,async db=>{
   const read=async(sql:string,args:unknown[])=>(await db.query(sql,args)).rows;
+  if(scoped){
+   const allowed=await read("select 1 from public.assigned_product_work() where kind='PLAN' and ($1::uuid is null or product=$1) limit 1",[q.product]);
+   if(!allowed.length||q.picker==="task")throw new ApiError("OPS_DENIED",403);
+   if(q.picker==="product"){
+    const items=await read(`select p.id,p.name_zh zh,p.name_en en from public.products p
+     where p.id in (select product from assigned_product_work()) and strpos(lower(concat_ws(' ',p.name_zh,p.name_en,p.code)),lower($1))>0 order by zh,id limit 13 offset $2`,[q.q,offset]);
+    return {items:items.slice(0,12),more:items.length>12};
+   }
+  }
   if(q.picker){
    const options=q.picker==="spec"?
     "select id,'V'||version||' · '||title zh,'V'||version||' · '||title en from public.product_specs where product_id=$1 and status='PUBLISHED'":
     `select h.id,h.code||' · '||h.name_zh zh,h.code||' · '||h.name_en en,h.status,h.application_deadline::text deadline,
-     h.capacity,h.target_enrollment target,cv.version assigned from public.product_cohorts h ${cohortVersion} where h.product_id=$1 and h.archived_at is null`;
+     h.capacity,h.target_enrollment target,cv.version assigned from public.product_cohorts h ${cohortVersion} where h.product_id=$1 and h.archived_at is null ${scoped?"and h.id in (select cohort from public.assigned_product_work())":""}`;
    const items=await read("select * from ("+options+") x where strpos(lower(concat_ws(' ',zh,en)),lower($2))>0 order by zh,id limit 13 offset $3",[q.product,q.q,offset]);
    return {items:items.slice(0,12),more:items.length>12};
   }
@@ -86,7 +96,7 @@ export async function readOperations(a:AiActor,input:unknown){
   const tasks=await read(`select t.id,t.status,concat_ws(' · ',t.title_zh,t.title_en) title,k.item_id from public.operating_tasks k
     join public.crm_tasks t on t.id=k.task_id and t.archived_at is null where k.plan_id=$1 order by k.revision limit 80`,[p.id]);
   return {items,entries,sections,tasks,events:events.slice(0,12),more:events.length>12};
- },{capability:"catalog.manage"}).catch(failure);
+ },{capability:a.authorization.role==="OPERATIONS_MANAGER"?"education.view":"catalog.manage"}).catch(failure);
 }
 
 // Separate request so a restricted or unavailable observation cannot block plan work.
@@ -106,5 +116,5 @@ export async function observeOperations(a:AiActor,id:string){
    from p left join public.product_cohorts h on h.id=p.cohort_id`,[id]);
   if(!r)throw new ApiError("OPS_DENIED",403);
   return r;
- },{capability:"catalog.manage"}).catch(failure);
+ },{capability:a.authorization.role==="OPERATIONS_MANAGER"?"education.view":"catalog.manage"}).catch(failure);
 }
