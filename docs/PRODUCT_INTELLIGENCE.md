@@ -1,5 +1,9 @@
 # Product Intelligence
 
+## v3.66.0 · [产品成本管理](PRODUCT_COST_MANAGEMENT.md)
+
+成本按主体、币种和经营期间独立核实，不与原有经营指标自动合并。
+
 ## v3.65.0 · [产品运营](PRODUCT_OPERATIONS.md)
 
 运营计划按相同口径查看报名及确认入学，不合并重叠期间。

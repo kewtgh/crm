@@ -1,4 +1,5 @@
 "use client";
+import {useCapability} from "./app-user-context";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {useSearchParams} from "next/navigation";
 import {apiFetch,ApiClientError} from "@/lib/api-client";
@@ -133,7 +134,7 @@ function Editor({op,p,item,resource,data,back}:{op:string;p?:Plan;item?:Item;res
  <button type="button" className="secondary-button" onClick={back} disabled={busy}>{tr("返回","Back")}</button></div></form>;
 }
 function Workspace({query}:{query:string}){
- const params=new URLSearchParams(query),focus=params.get("focus"),page=Number(params.get("page")||1);
+ const canCost=useCapability("revenue.configuration.view");const params=new URLSearchParams(query),focus=params.get("focus"),page=Number(params.get("page")||1);
  const {tr,l}=useText(),{t}=useI18n();
  const [data,set]=useState<Operations>(),[error,fail]=useState(""),[op,act]=useState(""),[item,choose]=useState<Item>();
  const [product,pick]=useState<Option>(),[cohort,select]=useState<Option>();
@@ -196,7 +197,7 @@ function Workspace({query}:{query:string}){
  <div className={css.grid}>{data.items.map(x=><section className={panel} key={x.id}><h2><a href={href(x.id)}>{x.title}</a></h2>{summary(x)}</section>)}</div>
  {!data.items.length&&<div className={"surface "+css.empty}>{tr("当前范围内没有可见计划。可调整筛选或新建计划。","No visible plans. Adjust filters or start a new plan.")}</div>}{pages}</>:<>
  <section className={panel}>{summary(p)}
- <div className={css.row}><a href={"/products?focus="+p.product_id}>{tr("产品与批次","Product & cohorts")}</a>
+ <div className={css.row}>{canCost&&<a href={"/product-costs?plan="+p.id+"&product="+p.product_id+(p.cohort_id?"&cohort="+p.cohort_id:"")}>{t("ia.productCosts")}</a>}<a href={"/products?focus="+p.product_id}>{tr("产品与批次","Product & cohorts")}</a>
  {p.spec_id&&<a href={"/products?view=design&focus="+p.product_id+"&spec="+p.spec_id}>{l("spec")} V{p.version}</a>}
  <a href={"/product-strategy?product="+p.product_id}>{t("ia.strategy")}</a>
  {p.previous_id&&<a href={href(p.previous_id)}>{tr("修订前","Predecessor")}</a>}{p.successor&&<a href={href(p.successor)}>{tr("修订后","Successor")}</a>}</div>

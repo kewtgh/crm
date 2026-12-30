@@ -1,5 +1,9 @@
 # 产品设计与服务定义 · Phase 10B
 
+## v3.66.0 · [产品成本管理](PRODUCT_COST_MANAGEMENT.md)
+
+设计资源不自动产生实际消耗或费用。
+
 ## v3.65.0 · [产品运营](PRODUCT_OPERATIONS.md)
 
 运营计划显式固定当前发布版，后继发布不改写已批准计划。

@@ -77,13 +77,18 @@ try{
  await client.query('reset role');const otherProduct=await product(ws,'OTHER-COMM');await context();const wrongProduct=await agreement(randomUUID(),randomUUID(),null,{...terms,agreement_code:'OTHER-PRODUCT',rules:[{...fixed,product_id:otherProduct}]});await change(wrongProduct.id,1);const wrongProductRule=await scalar('select id from public.channel_commission_rules where agreement_version_id=$1',[wrongProduct.id]);await assert.rejects(generate(wrongProductRule.id),/commission_source_ineligible/);
  const exclusive=await contract();await link(exclusive.id,en.id);const payment=await receipt(exclusive.id);
  const earned=(await scalar("select * from public.commission_accruals where rule_id=$1 and source_type='PAYMENT' and source_id=$2",[pr.id,payment.id]));assert.equal(earned.basis_amount,'100000.00');assert.equal(earned.commission_amount,'10000.00');
+ const checkCostProjection=true;
+ const projected=async ids=>(await scalar("select sum(commission_amount)::text net from public.cost_commissions where id=any($1::uuid[]) and cohort_id=(select cohort_id from student_enrollments where id=$2)",[ids,en.id])).net;
+ if(checkCostProjection)assert.equal(await projected([earned.id]),'10000.00');
  const settlementData={organization_id:school,currency:'CNY',period_start:null,period_end:null,reference_number:'SET-1',notes:'',accrual_ids:[earned.id]};
  const settle=async(id=randomUUID(),rev=null,body=settlementData,key=randomUUID(),connection=client)=>(await connection.query('select public.save_commission_settlement($1,$2,$3,$4) item',[id,rev,body,key])).rows[0].item;
  const settlement=await settle();
  const transition=async(id,rev,status,reference='External receipt',reason='Manual confirmation',key=randomUUID())=>(await client.query('select public.change_commission_settlement_status($1,$2,$3,$4,$5,$6) item',[id,rev,status,reference,reason,key])).rows[0].item;
  await transition(settlement.id,1,'APPROVED');await assert.rejects(settle(settlement.id,2,{...settlementData,accrual_ids:[]}),/commission_settlement_immutable/);await transition(settlement.id,2,'PAID');
+ if(checkCostProjection)assert.equal(await projected([earned.id]),'10000.00');
  const refund=(await client.query("select * from public.request_refund($1,20000,'Real refund')",[payment.id])).rows[0];await client.query('reset role');await client.query("update public.refunds set status='APPROVED' where id=$1",[refund.id]);await context();await client.query("select * from public.complete_refund($1,'Refund receipt')",[refund.id]);
  const reversal=await scalar("select * from public.commission_accruals where source_type='REFUND' and source_id=$1",[refund.id]);assert.equal(reversal.commission_amount,'-2000.00');assert.equal(reversal.reverses_accrual_id,earned.id);
+ if(checkCostProjection)assert.equal(await projected([earned.id,reversal.id]),'8000.00');
  assert.equal((await scalar('select commission_amount from public.commission_accruals where id=$1',[earned.id])).commission_amount,'10000.00');assert.equal((await scalar('select status,revision from public.commission_settlements where id=$1',[settlement.id])).status,'PAID');
  assert.ok((await eligibility()).items.some(r=>r.sourceId===payment.id&&r.eligibleBasis==='80000.00'&&r.commissionPreview==='8000.00'));
  const shared=await contract();await link(shared.id,en.id);await link(shared.id,en2.id);const sharedPayment=await receipt(shared.id);

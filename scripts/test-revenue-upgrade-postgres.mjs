@@ -35,6 +35,8 @@ const qualityScan=/^ const runQualityScan=.*$/m;
 assert.match(original,qualityScan);
 const effective=original.replace(qualityScan," const runQualityScan=()=>client.query('select public.run_data_quality_rules()');").replace('Date.now()+50_000','Date.now()+90000')
  .replace('["scripts/db-migrate.mjs"],env)',`["${dir}/migrate-114.mjs"],env)`)
+ // The seed database stops at 114. Only the current-schema suite has the 174 projection.
+ .replace("const checkCostProjection=true;", "const checkCostProjection=false;")
  .replace(anchor,checks+anchor);
 writeFileSync(`${dir}/upgrade.mjs`,effective);
 const result=spawnSync(process.execPath,[`${dir}/upgrade.mjs`],{stdio:'inherit',windowsHide:true,env:{...process.env,COMMISSION_TEST_POSTGRES_IMAGE:process.env.REVENUE_TEST_POSTGRES_IMAGE||'postgres:18.7-trixie'}});

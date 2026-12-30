@@ -1,5 +1,9 @@
 # Management Intelligence — v3.23
 
+## v3.66.0 · [产品成本管理](PRODUCT_COST_MANAGEMENT.md)
+
+指定范围成本复核不表示机构整体成本完整，不推导利润。
+
 ## Metric Contract
 
 Management Intelligence is a **permission-filtered read model**. It owns no business facts.

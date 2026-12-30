@@ -1,4 +1,8 @@
-# Implementation status — v3.65.0 release candidate
+# Implementation status — v3.66.0 release candidate
+
+## v3.66.0 · [产品成本管理](PRODUCT_COST_MANAGEMENT.md)
+
+迁移 174 增加实际消耗、来源成本、独立确认、分配、冲销与有限范围复核。
 
 ## v3.65.0 · [产品运营](PRODUCT_OPERATIONS.md)
 

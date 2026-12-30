@@ -1,5 +1,9 @@
 # Channel commercial architecture — v3.21.0
 
+## v3.66.0 · [产品成本管理](PRODUCT_COST_MANAGEMENT.md)
+
+应计及冲回只读投影，结算和付款不重复计费，无明确主体时独立展示。
+
 The complete channel model retains existing master identities and canonical domain facts:
 
 ```text

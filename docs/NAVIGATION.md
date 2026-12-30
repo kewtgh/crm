@@ -1,4 +1,8 @@
-# Navigation · v3.65.0
+# Navigation · v3.66.0
+
+## v3.66.0 · [产品成本管理](PRODUCT_COST_MANAGEMENT.md)
+
+产品成本管理使用 /product-costs，归入产品管理。入口沿用 revenue.configuration.view，实际操作另查主体授权及 AAL2。
 
 ## v3.64.0 · [产品设计与服务定义](PRODUCT_DESIGN_AND_SPECIFICATION.md)
 
@@ -23,7 +27,7 @@ The nine groups follow the order below. The route registry keeps each page’s o
 | Student Services | Education Services | Students, Enrollments | /students (also /households except families) · /enrollments |
 | Operations & Governance, Student Services | Education Services | Academic Affairs & Admissions · Admissions Workspace, Applications, Workflow Templates, Academic Years & Progression | /education-business · /applications · /workflow-templates · /progression |
 | Student Services | Education Services | Student Success | /student-success |
-| Commercial | Product Management | Product Strategy & Planning, Products & Services, Pricing & Bundles, Product Operations, Product Intelligence | /product-strategy · /products · /products?view=pricing · /product-operations · /products?view=performance |
+| Commercial | Product Management | Product Strategy & Planning, Products & Services, Pricing & Bundles, Product Operations, Product Cost Management, Product Intelligence | /product-strategy · /products · /products?view=pricing · /product-operations · /product-costs · /products?view=performance |
 | Commercial | Contracts & Finance | Contracts & Renewals, Quotes & Payments, Revenue Recognition, Commission & Settlement | /contracts · /finance · /finance/revenue · /commissions |
 | Management | Business Intelligence | Management Intelligence, Channel Analytics, Sales Performance, Reports, Spending Analytics | /reports/executive · /reports/channels · /sales/performance (also /sales/allocation) · /reports · /analytics/consumption |
 | Operations & Governance, Management | Data Governance | Data Management · Import, Export | /imports · /reports/exports |
