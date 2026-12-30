@@ -1,6 +1,6 @@
 # ewaya CRM
 
-Current release candidate: **v3.62.4**
+Current release candidate: **v3.63.0**
 
 [Phase 9 integrated acceptance](docs/PHASE_9_INTEGRATED_ACCEPTANCE.md) covers cross-role operations, evidence, migration and recovery for this candidate.
 

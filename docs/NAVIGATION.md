@@ -1,4 +1,8 @@
-# Navigation · v3.62.4
+# Navigation · v3.63.0
+
+## v3.63.0 · Phase 10A
+
+[产品战略与规划](PRODUCT_STRATEGY_AND_PLANNING.md)位于产品管理首项，仅对 catalog.manage 开放。
 
 The nine groups follow the order below. The route registry keeps each page’s original role and capability checks. The shell groups only visible destinations and opens the first available tab in the listed order. Restricted children never fall through to a more general parent. Bookmarks retain their own URL and filters. Settings remain searchable and accessible from the account menu.
 
@@ -15,7 +19,7 @@ The nine groups follow the order below. The route registry keeps each page’s o
 | Student Services | Education Services | Students, Enrollments | /students (also /households except families) · /enrollments |
 | Operations & Governance, Student Services | Education Services | Academic Affairs & Admissions · Admissions Workspace, Applications, Workflow Templates, Academic Years & Progression | /education-business · /applications · /workflow-templates · /progression |
 | Student Services | Education Services | Student Success | /student-success |
-| Commercial | Product Management | Products & Services, Pricing & Bundles, Product Intelligence | /products · /products?view=pricing · /products?view=performance |
+| Commercial | Product Management | Product Strategy & Planning, Products & Services, Pricing & Bundles, Product Intelligence | /product-strategy · /products · /products?view=pricing · /products?view=performance |
 | Commercial | Contracts & Finance | Contracts & Renewals, Quotes & Payments, Revenue Recognition, Commission & Settlement | /contracts · /finance · /finance/revenue · /commissions |
 | Management | Business Intelligence | Management Intelligence, Channel Analytics, Sales Performance, Reports, Spending Analytics | /reports/executive · /reports/channels · /sales/performance (also /sales/allocation) · /reports · /analytics/consumption |
 | Operations & Governance, Management | Data Governance | Data Management · Import, Export | /imports · /reports/exports |
@@ -28,4 +32,4 @@ The nine groups follow the order below. The route registry keeps each page’s o
 
 The overview retains today’s task queue and its contextual link. The Action Center keeps its own suggestions. Only Tasks owns task execution. Channel Management opens the existing organization agreement editor under the same finance.view check. The original finance view keeps its agreement disclosure and ledger. Pricing brings bundles and exchange rates first and reuses the product list to choose a price history. Catalog changes still require their original permissions. Customer Needs remains within Customer Intelligence.
 
-Product Strategy & Planning, Product Operations and Product Economics are planning options only.
+Product Operations and Product Economics are planning options only.

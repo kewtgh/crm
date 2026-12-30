@@ -1,5 +1,9 @@
 # Product Intelligence
 
+## v3.63.0 · Phase 10A
+
+[产品战略与规划](PRODUCT_STRATEGY_AND_PLANNING.md)产品详情提供规划入口，规划按产品链接至经营分析，不复制经营事实。
+
 ## Product improvement in v3.62.0
 
 Open **Improvements** from Products, or **Need coverage** and **Improvements** inside a product detail.

@@ -1,3 +1,4 @@
+import {exercisePlanning} from "./test-product-planning.mjs";
 import assert from "node:assert/strict";
 import {randomUUID as id} from "node:crypto";
 import {changeImprovement,readImprovement} from "../lib/product-improvement-repository.ts";
@@ -63,6 +64,7 @@ export async function exerciseImprovement({owner,reviewer,viewer,reader,outside,
  const allocated=await run(taskCmd,reviewer);
  assert.equal((await run(taskCmd,reviewer)).task,allocated.task);
  const tid=allocated.task;
+ const checkPlanning=await exercisePlanning({owner,reviewer,reader,outside,viewer,product,second,project,need:approved.id,task:tid,improvement:active.id,db,ws});
  const task=(await db.query("select * from crm_tasks where workspace_id=$1 and owner_id=$2",[ws,assignee])).rows;
  assert.equal(task.length,1);assert.equal(task[0].related_type,"PRODUCT");assert.equal(task[0].related_id,product);
  assert.doesNotMatch(JSON.stringify(task),/Timing|Private|Revised seminar|Planning cadence/);
@@ -156,12 +158,14 @@ export async function exerciseImprovement({owner,reviewer,viewer,reader,outside,
    console.log("PASS replaced finding, expiry, cancelled study, terminal reference without mutation, withdrawal");
   },
   async changed(){
+   await checkPlanning(true);
    assert.equal((await load({view:"board"})).total,0);
    assert.ok((await load({view:"attention"})).attention.some(x=>x.id===closed.id));
    await assert.rejects(run(decision,reviewer),denied);
    await send({op:"retire",id:source});
   },
   async erased(){
+   await checkPlanning();
    const one=async(sql,key)=>(await db.query(sql,[key])).rows[0];
    assert.equal((await one("select title from customer_needs where id=$1",expired.id)).title,"");
    assert.equal((await one("select status from crm_tasks where id=$1",tid)).status,"DONE");

@@ -145,6 +145,9 @@ try{
  assert.equal(metrics.reviewed,3);
  for(const bucket of ["reviewed","pending"])assert.equal((await read("history",{bucket})).total,metrics[bucket]);
  console.log("PASS live participant, separate respondent, purpose and guardian gates, masked samples, independent reviewer, counterexample, versioned persona");
+ for(const f of files.filter(name=>/0169_|0170_/.test(name)))copyFileSync("db/migrations/"+f,path.join(temp,"db/migrations",f));
+ run(process.execPath,[migrator]);
+ assert.equal((await db.query("select count(*)::int n from app_meta.schema_migrations")).rows[0].n,175);
  run(process.execPath,["scripts/db-migrate.mjs"]);
  const upgraded=(await db.query("select name,checksum from app_meta.schema_migrations order by name")).rows;
  assert.deepEqual(upgraded,files.map(name=>({name,checksum:hash(readFileSync("db/migrations/"+name))})));

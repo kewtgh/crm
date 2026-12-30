@@ -1,4 +1,8 @@
-# Implementation status — v3.62.4 release candidate
+# Implementation status — v3.63.0 release candidate
+
+## v3.63.0 · Phase 10A
+
+[产品战略与规划](PRODUCT_STRATEGY_AND_PLANNING.md)新增战略、概念、组合和路线图，迁移 171。目录正式创建与规划草稿共享创建步骤。
 
 ## v3.62.4 — Navigation and workspaces
 
