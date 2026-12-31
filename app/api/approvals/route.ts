@@ -18,7 +18,7 @@ async function post(request:Request){
   if(!parsed.success)return NextResponse.json({code:"INVALID_INPUT",field:String(parsed.error.issues[0]?.path[0]??"form")},{status:400});
   try{
     const created=await createApproval(parsed.data);
-    if(!["SUPER_ADMIN","ADMIN"].includes(user.role))return NextResponse.json({item:created,direct:false},{status:201});
+    if(["CRM_EXPORT","CONTRACT_EXPORT","PERFORMANCE_SUMMARY"].includes(parsed.data.type)||!["SUPER_ADMIN","ADMIN"].includes(user.role))return NextResponse.json({item:created,direct:false},{status:201});
     const id=approvalRecordId(created);if(!id)return NextResponse.json({code:"APPROVAL_ID_MISSING"},{status:500});
     return NextResponse.json({item:await executeSuperAdminApproval(id),direct:true});
   }catch(error){return fail(error);}

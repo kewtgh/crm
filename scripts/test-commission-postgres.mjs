@@ -41,16 +41,17 @@ try{
  const en=await save(),en2=await save({...data,student_id:student2});
  const attribution=async(e,type='PRIMARY',organization=school)=>(await client.query('select public.save_enrollment_attribution($1,$2,$3) item',[randomUUID(),{enrollment_id:e,attribution_type:type,source_organization_id:organization,source_contact_id:null,source_event_id:null,source_campaign_id:null,source_referral_id:null,note:''},randomUUID()])).rows[0].item;
  await attribution(en.id);await attribution(en2.id);
- const fixed={scope_type:'PRODUCT',product_id:p,cohort_id:null,attribution_type:'PRIMARY',basis_type:'FIXED_PER_ENROLLMENT',fixed_amount:'1000.00',fixed_currency:'CNY',rate_bps:null,earning_event:'ENROLLMENT_ACTIVE'};
+ const year=Number((await scalar("select extract(year from current_date) y")).y);
+ const fixed={scope_type:'PRODUCT',product_id:p,cohort_id:null,attribution_type:'PRIMARY',basis_type:'FIXED_PER_ENROLLMENT',fixed_amount:'1500.00',fixed_currency:'CNY',rate_bps:null,earning_event:'ENROLLMENT_ACTIVE'};
  const percent={...fixed,basis_type:'PERCENT_OF_NET_COLLECTED',fixed_amount:null,fixed_currency:null,rate_bps:1000,earning_event:null};
- const aid=randomUUID(),vid=randomUUID(),terms={organization_id:school,agreement_code:'CHANNEL-1',name_zh:'渠道协议',name_en:'Channel agreement',effective_from:'2026-01-01',effective_to:'2027-12-31',signed_on:null,reference_number:null,notes:'Human terms',rules:[fixed,percent]};
+ const aid=randomUUID(),vid=randomUUID(),terms={organization_id:school,agreement_code:'CHANNEL-1',name_zh:'渠道协议',name_en:'Channel agreement',effective_from:(year-1)+'-01-01',effective_to:(year+1)+'-12-31',signed_on:null,reference_number:null,notes:'Human terms',rules:[fixed,percent]};
  const agreement=async(a=aid,v=vid,rev=null,body=terms,key=randomUUID())=>(await client.query('select public.save_channel_agreement($1,$2,$3,$4,$5) item',[a,v,rev,body,key])).rows[0].item;
  const version=await agreement();assert.equal(version.version,1);
  const change=async(v,rev,status='ACTIVE',key=randomUUID())=>(await client.query('select public.change_channel_agreement_status($1,$2,$3,\'Confirmed terms\',$4) item',[v,rev,status,key])).rows[0].item;
  const activateKey=randomUUID();await change(vid,1,'ACTIVE',activateKey);await change(vid,1,'ACTIVE',activateKey);
  const rules=(await client.query('select * from public.channel_commission_rules where agreement_version_id=$1',[vid])).rows,fr=rules.find(r=>r.basis_type==='FIXED_PER_ENROLLMENT'),pr=rules.find(r=>r.basis_type==='PERCENT_OF_NET_COLLECTED');
  await assert.rejects(agreement(aid,vid,2,{...terms,rules:[{...percent,rate_bps:1200}]}),/agreement_version_immutable/);
- const secondVersion=await agreement(aid,randomUUID(),null,{...terms,effective_from:'2028-01-01',effective_to:null});assert.equal(secondVersion.version,2);assert.equal((await scalar('select version from public.channel_agreement_versions where id=$1',[vid])).version,1);
+ const secondVersion=await agreement(aid,randomUUID(),null,{...terms,effective_from:(year+2)+'-01-01',effective_to:null});assert.equal(secondVersion.version,2);assert.equal((await scalar('select version from public.channel_agreement_versions where id=$1',[vid])).version,1);
  await assert.rejects(agreement(aid,vid,1),/commission_version_conflict/);
  await assert.rejects(agreement(randomUUID(),randomUUID(),null,{...terms,agreement_code:'OVERLAP',rules:[percent,percent]}),/commission_rule_overlap/);
  await assert.rejects(agreement(randomUUID(),randomUUID(),null,{...terms,agreement_code:'INVALID-FIXED',rules:[{...fixed,fixed_amount:null}]}),/check constraint/);
@@ -61,13 +62,13 @@ try{
  const disabledRule=(await client.query("insert into public.automation_rules(workspace_id,name_zh,name_en,trigger_key,action_type,active,created_by) values($1,'关闭','Disabled','COMMISSION_ACCRUAL_CREATED','NOTIFICATION',false,$2) returning id",[ws,admin])).rows[0].id;
  await client.query("insert into public.automation_rules(workspace_id,name_zh,name_en,trigger_key,action_type,created_by) values($1,'结算通知','Settlement notification','COMMISSION_SETTLEMENT_PAID','NOTIFICATION',$2)",[ws,admin]);
  await client.query('reset role');await client.query("create function public.reject_commission_test() returns trigger language plpgsql as $commission_test$begin if new.action='COMMISSION_ACCRUAL_CREATED' then raise exception 'commission_test_rollback';end if;return new;end $commission_test$;create trigger reject_commission_test before insert on public.audit_events for each row execute function public.reject_commission_test();");await context();
- await assert.rejects(save({...data,status:'ACTIVE',enrolled_at:'2026-10-01T00:00:00Z'},en.id,1),/commission_test_rollback/);
+ await assert.rejects(save({...data,status:'ACTIVE',enrolled_at:(year-1)+'-10-01T00:00:00Z'},en.id,1),/commission_test_rollback/);
  assert.equal((await scalar('select status from public.student_enrollments where id=$1',[en.id])).status,'INTERESTED');assert.equal((await scalar('select count(*)::int n from public.commission_accruals')).n,0);assert.equal((await scalar('select count(*)::int n from public.student_enrollment_status_history where enrollment_id=$1',[en.id])).n,1);
  await client.query('reset role');await client.query('drop trigger reject_commission_test on public.audit_events;drop function public.reject_commission_test()');await context();
- await save({...data,status:'ACTIVE',enrolled_at:'2026-10-01T00:00:00Z'},en.id,1);assert.equal((await scalar("select count(*)::int n from public.commission_accruals where rule_id=$1 and enrollment_id=$2",[fr.id,en.id])).n,1);
+ await save({...data,status:'ACTIVE',enrolled_at:(year-1)+'-10-01T00:00:00Z'},en.id,1);assert.equal((await scalar("select count(*)::int n from public.commission_accruals where rule_id=$1 and enrollment_id=$2",[fr.id,en.id])).n,1);
  assert.equal((await scalar("select count(*)::int n from public.automation_runs r join public.automation_rules a on a.id=r.rule_id where a.trigger_key='COMMISSION_ACCRUAL_CREATED' and r.status='SUCCEEDED'")).n,1);assert.equal((await scalar('select count(*)::int n from public.automation_runs where rule_id=$1',[disabledRule])).n,0);
  const generate=async(rule=fr.id,e=en.id,pay=null,key=randomUUID(),connection=client)=>(await connection.query('select public.generate_commission_accrual($1,$2,$3,$4) item',[rule,e,pay,key])).rows[0].item;
- const retry=randomUUID(),earnedFixed=await generate(fr.id,en.id,null,retry);assert.equal((await generate(fr.id,en.id,null,retry)).id,earnedFixed.id);assert.equal(earnedFixed.commission_amount,1000);
+ const retry=randomUUID(),earnedFixed=await generate(fr.id,en.id,null,retry);assert.equal((await generate(fr.id,en.id,null,retry)).id,earnedFixed.id);assert.equal(earnedFixed.commission_amount,1500);
  const contract=async(currency='CNY')=>(await client.query("select * from public.create_buyer_contract($1,null,$2,$3,'2026-01-01','2028-01-01',$4,100000)",['COMM-'+randomUUID(),household,p,currency])).rows[0];
  const link=async(c,e)=>(await client.query('select * from public.link_contract_enrollment($1,$2,$3,$4)',[randomUUID(),c,e,randomUUID()])).rows[0];
  const receipt=async(c,amount=100000,currency='CNY')=>{const schedule=(await client.query('select * from public.save_receivable_schedule($1,$2)',[c,JSON.stringify([{dueDate:'2026-01-01',amount:100000}])])).rows[0];return(await client.query('select * from public.record_payment($1,$2,$3,$4,$5,now())',[c,schedule.id,amount,currency,'COMM-RECEIPT-'+randomUUID()])).rows[0];};
@@ -95,7 +96,7 @@ try{
  assert.ok((await eligibility()).items.some(r=>r.sourceId===sharedPayment.id&&r.eligibilityStatus==='SHARED_CONTRACT_UNALLOCATED'));
  await runQualityScan();assert.equal((await scalar("select count(*)::int n from public.data_quality_issues where rule_key='COMMISSION_SHARED_CONTRACT_UNALLOCATED' and entity_id=$1 and status='OPEN'",[school])).n,1);
  await assert.rejects(generate(pr.id,en.id,sharedPayment.id),/commission_source_ineligible/);assert.equal((await scalar("select count(*)::int n from public.commission_accruals where source_id=$1",[sharedPayment.id])).n,0);
- await save({...data,student_id:student2,status:'ACTIVE',enrolled_at:'2026-10-01T00:00:00Z'},en2.id,1);assert.equal((await scalar('select count(*)::int n from public.commission_accruals where enrollment_id=$1 and rule_id=$2',[en2.id,fr.id])).n,1);
+ await save({...data,student_id:student2,status:'ACTIVE',enrolled_at:(year-1)+'-10-01T00:00:00Z'},en2.id,1);assert.equal((await scalar('select count(*)::int n from public.commission_accruals where enrollment_id=$1 and rule_id=$2',[en2.id,fr.id])).n,1);
  const usd=await contract('USD');await link(usd.id,en.id);const usdPayment=await receipt(usd.id,50000,'USD'),usdEarned=await scalar("select id from public.commission_accruals where source_id=$1 and source_type='PAYMENT'",[usdPayment.id]);await assert.rejects(settle(randomUUID(),null,{...settlementData,accrual_ids:[usdEarned.id]}),/commission_line_invalid/);
  const openFixed=await scalar('select id from public.commission_accruals where enrollment_id=$1 and rule_id=$2',[en2.id,fr.id]);otherClient=new pg.Client({connectionString,statement_timeout:5000});await otherClient.connect();await context(admin,ws,otherClient);
  const race=await Promise.allSettled([settle(randomUUID(),null,{...settlementData,accrual_ids:[openFixed.id]},randomUUID(),client),settle(randomUUID(),null,{...settlementData,accrual_ids:[openFixed.id]},randomUUID(),otherClient)]);assert.equal(race.filter(r=>r.status==='fulfilled').length,1);assert.match(race.find(r=>r.status==='rejected').reason.message,/commission_line_reserved_uidx/);
@@ -110,6 +111,29 @@ try{
  await client.query('select public.save_student_success_checkin($1,null,$2,$3,$4)',[randomUUID(),{case_id:successId,checkin_type:'ROUTINE',occurred_at:new Date().toISOString(),conducted_by:admin,summary:'Personal support narrative',next_steps:null},randomUUID(),{assess_health:true,health_status:'ATTENTION',expected_case_revision:1}]);
  const successRiskId=randomUUID();await client.query('select public.save_student_success_risk($1,null,$2,$3)',[successRiskId,{case_id:successId,source_checkin_id:null,risk_type:'ACADEMIC',severity:'HIGH',status:'OPEN',observed_at:new Date().toISOString(),owner_id:admin,summary:'Personal risk narrative',resolution_note:null,resolved_at:null},randomUUID()]);await client.query('select public.save_student_success_intervention($1,null,$2,$3)',[randomUUID(),{case_id:successId,risk_signal_id:successRiskId,intervention_type:'ACADEMIC_SUPPORT',status:'ACTIVE',owner_id:admin,started_on:null,target_end_on:null,completed_at:null,summary:'Personal support plan',outcome_note:null},randomUUID()]);
  await client.query('select public.save_student_success_outcome($1,null,$2,$3)',[randomUUID(),{case_id:successId,goal_id:null,outcome_type:'TRANSITION',result:'OBSERVED',occurred_on:'2026-10-01',title:'Personal transition result',summary:'Personal outcome narrative',owner_id:admin},randomUUID()]);
+ // Additional independent agreements. Fixed enrollment accrues once regardless of installments.
+ const rates=[];
+ for(const bps of [1500,2000]){
+  const v=await agreement(randomUUID(),randomUUID(),null,{...terms,agreement_code:"EX-"+bps,rules:[{...percent,rate_bps:bps}]});
+  await change(v.id,1);
+  rates.push((await scalar('select id from channel_commission_rules where agreement_version_id=$1',[v.id])).id);
+ }
+ const split=await contract();await link(split.id,en.id);
+ const scheduled=await client.query("select * from public.save_receivable_schedule($1,$2)",[split.id,JSON.stringify([{dueDate:year+"-01-01",amount:10000},{dueDate:year+"-02-01",amount:"90000.00"}])]);
+ const installment=async(row,amt)=>(await client.query("select * from public.record_payment($1,$2,$3,'CNY',$4,now())",[split.id,row.id,amt,randomUUID()])).rows[0];
+ const first=await installment(scheduled.rows[0],"10000.00"),later=await installment(scheduled.rows[1],"100.10");
+ for(const [index,rate] of rates.entries()){
+  const a=await generate(rate,en.id,first.id);
+  assert.equal(a.commission_amount,[1500,2000][index]);
+  assert.equal((await generate(rate,en.id,first.id)).id,a.id);
+  assert.equal((await generate(rate,en.id,later.id)).commission_amount,[15.02,20.02][index]);
+ }
+ const full=(await client.query("select * from public.request_refund($1,10000,'Full installment refund')",[first.id])).rows[0];
+ await client.query("reset role");await client.query("update public.refunds set status='APPROVED' where id=$1",[full.id]);await context();
+ await client.query("select * from public.complete_refund($1,'Full refund receipt')",[full.id]);
+ for(const rate of rates)assert.equal((await scalar("select sum(commission_amount) amount from commission_accruals where rule_id=$1 and source_id in ($2,$3)",[rate,first.id,full.id])).amount,"0.00");
+ assert.deepEqual(await scalar("select count(*)::int n,sum(commission_amount) amount from commission_accruals where enrollment_id=$1 and rule_id=$2",[en.id,fr.id]),{n:1,amount:"1500.00"});
+ console.log("PASS 10000 at 20% and 15%, rounding, repeated generation, installments, full refund, 1500 once");
  const ledgerBefore=(await scalar('select count(*)::int n from public.commission_accruals')).n;await client.query('reset role');await client.query("update public.contacts set do_not_contact_reason='PRIVACY_DELETION:commission-test' where id=$1",[person]);await context();assert.equal((await scalar('select count(*)::int n from public.student_success_cases where id=$1',[successId])).n,0);assert.equal((await scalar('select count(*)::int n from public.student_success_case_status_history where case_id=$1',[successId])).n,0);for(const table of ['student_success_outcomes','student_success_checkins','student_success_health_assessments','student_success_risk_signals','student_success_risk_status_history','student_success_interventions','student_success_intervention_status_history'])assert.equal((await scalar(`select count(*)::int n from public.${table} where case_id=$1`,[successId])).n,0);assert.equal((await scalar('select count(*)::int n from public.commission_accruals')).n,ledgerBefore);assert.equal((await scalar('select enrollment_id,attribution_id from public.commission_accruals where id=$1',[earned.id])).enrollment_id,null);assert.equal((await scalar('select status from public.commission_settlements where id=$1',[settlement.id])).status,'PAID');assert.equal((await scalar('select count(*)::int n from public.channel_commission_rules where agreement_version_id=$1',[vid])).n,2);
  assert.equal((await scalar("select count(*)::int n from public.audit_events where entity_type='COMMISSION_ACCRUAL' and after_data::text ~ '(student_name|student_email|passport|guardian)' ")).n,0);
  console.log('PASS commission PostgreSQL: agreement versions/terms, fixed events, canonical payment, shared no-double-count, refund after PAID settlement, multi-currency, real settlement race, sensitive permissions/RLS, immutable ledger, privacy retention.');

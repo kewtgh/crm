@@ -6,7 +6,7 @@ import {readFileSync} from "node:fs";
 import path from "node:path";
 
 // Requires the isolated two-accrual economics fixture. Mutations of invalid job states roll back.
-export async function privacyCase({db,env,ws,seed,owner,reviewer,run,other}){
+export async function privacyCase({reversed=false,db,env,ws,seed,owner,reviewer,run,other}){
  const app=new pg.Client({connectionString:env.DATABASE_URL});
  const worker=new pg.Client({connectionString:env.WORKER_DATABASE_URL});
  await app.connect();await worker.connect();
@@ -47,7 +47,7 @@ export async function privacyCase({db,env,ws,seed,owner,reviewer,run,other}){
   const leased=(await db.query("select * from claim_generated_jobs_leased(10,'phase10',900)")).rows.find(j=>j.id===job);
   const input=[job,leased.lease_token];
   const rows=(await db.query(query,input)).rows[0].refs;
-  assert.deepEqual(rows,Array.from({length:2},()=>({enrollment_id:seed.en.id,entry_type:"EARNED"})));
+  assert.deepEqual(rows,["EARNED","EARNED",...reversed?["REVERSAL"]:[]].map(entry_type=>({enrollment_id:seed.en.id,entry_type})));
   for(const [sql,params,expected] of [
    ["update generated_jobs set lease_expires_at=now()-interval '1 minute' where id=$1",[job]],
    ["update generated_jobs set parameters=jsonb_set(parameters,'{contactId}',to_jsonb($2::text)) where id=$1",[job,id()]],
@@ -74,14 +74,31 @@ export async function privacyCase({db,env,ws,seed,owner,reviewer,run,other}){
   const artifact=await ready();assert.equal(artifact.status,"READY",artifact.error_message);
   const bytes=readFileSync(path.join(env.OBJECT_STORAGE_LOCAL_ROOT,"exports",artifact.artifact_path));
   const sheet=await readSheet(bytes);
-  assert.deepEqual(sheet.filter(row=>row[0]==="commission_accrual"),rows.map(r=>["commission_accrual",r.enrollment_id,"entry_type","EARNED"]));
+  assert.deepEqual(sheet.filter(row=>row[0]==="commission_accrual"),rows.map(r=>["commission_accrual",r.enrollment_id,"entry_type",r.entry_type]));
   assert.ok(sheet.some(r=>r[0]==="student_enrollment"&&r[1]===seed.en.id));
   assert.doesNotMatch(JSON.stringify(sheet),/Fictional coverage evidence|Verified scope only|Verified rate|economic_reviews|economic_designations/);
   await assert.rejects(worker.query(query,input),/privacy_scope_invalid/);
   run(process.execPath,["scripts/process-generated-jobs.mjs"]);
   assert.deepEqual(await ready(),artifact);
   assert.equal((await db.query("select from audit_events where entity_id=$1 and action='PRIVACY_COMMISSION_REFERENCES'",[job])).rowCount,1);
-  console.log("PASS leased XLSX, two minimized entries, enrollment, rejection probes, audit, replay",ms,"ms",bytes.length,"bytes");
+  console.log("PASS leased XLSX, minimized entries, enrollment, rejection probes, audit, replay",rows.map(r=>r.entry_type),ms,"ms",bytes.length,"bytes");
+  await as(owner);
+  const approval=(await app.query("select id from public.create_crm_export_approval('people','unlikely-fixture-match','all','primary','asc','Internal synthetic check','CSV')")).rows[0].id;
+  const decide=()=>app.query("select * from public.decide_approval($1,'APPROVED','Checked scope')",[approval]);
+  await assert.rejects(decide());
+  const exported=()=>app.query("select id,status,artifact_path,error_message from generated_jobs where approval_request_id=$1",[approval]);
+  assert.equal((await exported()).rowCount,0);
+  await as(reviewer);await decide();assert.equal((await exported()).rowCount,0);
+  run(process.execPath,["scripts/process-generated-jobs.mjs"]);
+  await as(owner);const output=(await exported()).rows[0];
+  assert.equal(output?.status,"READY",output?.error_message);
+  const csv=readFileSync(path.join(env.OBJECT_STORAGE_LOCAL_ROOT,"exports",output.artifact_path),"utf8");
+  assert.ok(csv.trim()&&!csv.trim().includes("\n"));
+  try{
+   await db.query("update workspace_memberships set role='SALES_SPECIALIST' where workspace_id=$1 and user_id=$2",[ws,owner.authorization.userId]);
+   assert.equal((await exported()).rowCount,0);
+  }finally{await db.query("update workspace_memberships set role='SUPER_ADMIN' where workspace_id=$1 and user_id=$2",[ws,owner.authorization.userId]);}
+  console.log("PASS independent staff export, actual Worker, scoped CSV, requester role change");
   if(!env.QA_PHASE10_BROWSER){await request("DELETION");assert.deepEqual(await summary(),before)}
   return {job,bytes};
  }finally{await worker.end();await app.end()}

@@ -11,10 +11,14 @@ export const directorySql=`with
       from public.product_prices pp join p on p.id=pp.product_id
       where pp.workspace_id=$1 and effective_from<=current_date and (effective_to is null or effective_to>=current_date)
       group by pp.product_id
+    ), visible_contracts as materialized (
+      -- Evaluate contract RLS once for the workspace, shared by receipts and buyer counts.
+      select id,workspace_id,product_id,organization_id,household_id,buyer_contact_id
+      from public.contracts where workspace_id=$1
     ), pay as materialized (
       select x.product_id,x.currency,sum(greatest(x.amount-coalesce(x.refunded_amount,0),0)) revenue,
         count(distinct (c.organization_id,c.household_id,c.buyer_contact_id)) customers
-      from public.payments x join public.contracts c on c.id=x.contract_id and c.workspace_id=x.workspace_id
+      from public.payments x join visible_contracts c on c.id=x.contract_id and c.workspace_id=x.workspace_id
       join p on p.id=x.product_id where x.workspace_id=$1 and x.status='CONFIRMED' group by 1,2
     ), units as (
       select distinct currency from pay join p on p.id=pay.product_id where p.matches
@@ -32,11 +36,14 @@ export const directorySql=`with
         case when not $5 then $7::int when status='ACTIVE' then $8::int when status='DRAFT' then $9::int else $10::int end - 1
       union all select id,pos,2 from leaders where $5 and (pos-1)/24=$11::int-1
       union all select id,1,3 from p where id=$12
+    ), buyer_keys as materialized (
+      select distinct c.product_id,coalesce(c.organization_id,c.household_id,c.buyer_contact_id) buyer_id,
+        case when c.buyer_contact_id is not null then 'CONTACT' when c.household_id is null then 'ORGANIZATION' else 'HOUSEHOLD' end buyer_type
+      from visible_contracts c where c.product_id in (select id from windowed)
     ), buyers as (
-      select c.product_id,count(distinct (n.buyer_type,n.id)) n from public.contracts c
-      join public.financial_customer_names n on n.workspace_id=c.workspace_id and n.id=coalesce(c.organization_id,c.household_id,c.buyer_contact_id)
-        and n.buyer_type=case when c.buyer_contact_id is not null then 'CONTACT' when c.household_id is null then 'ORGANIZATION' else 'HOUSEHOLD' end
-      where c.workspace_id=$1 and c.product_id in (select id from windowed) group by c.product_id
+      select c.product_id,count(distinct (n.buyer_type,n.id)) n from buyer_keys c
+      join public.financial_customer_names n on n.workspace_id=$1 and n.id=c.buyer_id and n.buyer_type=c.buyer_type
+      group by c.product_id
     ), items as (
       select w.section,w.pos,pr.id,pr.code,pr.name_zh "nameZh",pr.name_en "nameEn",pr.billing_unit billing,
         pr.duration_zh "durationZh",pr.duration_en "durationEn",pr.description_zh_markdown "descriptionZhMarkdown",

@@ -599,3 +599,7 @@ Enrollment / Revenue ≠ their canonical domain facts. Extraction ≠ AI; AI inf
 
 No OCR/image extraction, LLM/AI, semantic entity matching, automatic parent/payment/refund/commission creation,
 automatic SIGNED/ACTIVE, e-signature, Revenue, Data Import Upgrade, Targets/Forecast or Management AI.
+
+## v3.68.0
+
+新单品报价按已确认商业内容形成 LINE_1，转合同保留报价版本及服务定义。历史文档、价格和既有无明细报价不重写。直接合同已有文档或商业确认时不开放新增定义关联。

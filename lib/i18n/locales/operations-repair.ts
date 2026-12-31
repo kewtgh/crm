@@ -1,7 +1,7 @@
 import type { Messages } from "../types";
 const entries: Record<string, [string, string]> = {
   "pool.archive": ["Delete lead", "删除线索"],
-  "repair.recoverable": ["This record will move to the recycle bin. Related records are retained.", "此记录将移入回收站，关联记录不会一并删除。"],
+  "repair.recoverable": ["Moves this record to the recycle bin and keeps related records. For erasure, verify identity and open an internal privacy request.", "记录将移入回收站，关联记录保留。若客户要求擦除个人资料，请核实身份后在隐私请求中另行办理。"],
   "repair.communications": ["Self-service communications", "自助通信"],
   "repair.correctStudent": ["Find a student and correct academic placement", "选择学生，修正年级与学年"],
   "repair.studentSearch": ["Search by student or family member", "搜索学生或家庭成员"],

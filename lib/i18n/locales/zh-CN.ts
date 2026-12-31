@@ -142,7 +142,7 @@ export const zhCN: Messages = {
   "reports.exports": "已审批导出",
   "reports.exportsHelp": "查看已审批的合同与业绩文件，并进行安全下载。",
   "exports.eyebrow": "安全交付", "exports.title": "已审批导出", "exports.description": "文件仅在审批通过后生成，使用私有存储并自动过期。", "exports.search": "搜索导出类型…", "exports.loadFailed": "无法加载导出任务，请稍后重试。",
-  "exports.status.queued": "排队中", "exports.status.processing": "生成中", "exports.status.ready": "可下载", "exports.status.failed": "生成失败", "exports.status.expired": "已过期", "exports.type.contract_export": "合同导出", "exports.type.performance_summary": "业绩汇总", "exports.requestedAt": "申请于 {date}", "exports.expiresAt": "过期于 {date}", "exports.failedHelp": "文件生成失败，请管理员查看已记录的任务错误。", "exports.download": "下载 CSV", "exports.notReady": "暂不可用", "exports.empty": "当前筛选条件下没有已审批导出任务。", "exports.securityNote": "下载链接按申请鉴权且仅短时有效，存储文件会在 24 小时后过期。",
+  "exports.status.queued": "排队中", "exports.status.processing": "生成中", "exports.status.ready": "可下载", "exports.status.failed": "生成失败", "exports.status.expired": "已过期", "exports.type.contract_export": "合同导出", "exports.type.performance_summary": "业绩汇总", "exports.requestedAt": "申请于 {date}", "exports.expiresAt": "过期于 {date}", "exports.failedHelp": "文件生成失败，请管理员查看已记录的任务错误。", "exports.type.privacy_export":"个人隐私导出", "exports.download": "下载文件", "exports.notReady": "暂不可用", "exports.empty": "当前筛选条件下没有已审批导出任务。", "exports.securityNote": "下载链接按申请鉴权且仅短时有效，存储文件会在 24 小时后过期。",
   "notification.export.title": "已审批导出文件可下载", "notification.export.body": "您的已审批 CSV 文件已经生成，可进行安全下载。",
   "meta.description": "面向国际教育业务团队的现代化双语关系 CRM，统一客户、销售、合同与运营协作。",
   "meta.ogAlt": "ewaya 教育 CRM 关系管理工作区",

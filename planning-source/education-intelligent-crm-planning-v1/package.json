@@ -30,7 +30,11 @@
   "packageManager": "npm@12.2.3",
   "overrides": {
     "@mapbox/node-pre-gyp": {
-      "tar": "8.2.0"
-    }
+      "tar": "8.2.3"
+    },
+    "@vercel/nft": {
+      "glob": "15.0.20"
+    },
+    "minimatch": "11.0.31"
   }
 }

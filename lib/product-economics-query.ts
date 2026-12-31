@@ -5,7 +5,8 @@ with scope as materialized (
  select a.*,app_auth.current_user_id() actor,public.current_workspace_id() ws
  from public.economic_scope($1) a where $6=any(a.currencies)
 ), dimensions as materialized (
- select p.id pid,h.id cid,concat_ws(' · ',p.code,p.name_zh,p.name_en,h.code,h.name_zh,h.name_en) label
+ select p.id pid,h.id cid,concat_ws(' · ',p.code,nullif(p.name_zh,p.code),case when p.name_en is distinct from p.name_zh then nullif(p.name_en,p.code) end,
+   h.code,nullif(h.name_zh,h.code),case when h.name_en is distinct from h.name_zh then nullif(h.name_en,h.code) end) label
  from public.products p left join public.product_cohorts h on h.product_id=p.id and h.id=any($3::uuid[]) and h.archived_at is null
  where p.id=any($2::uuid[]) and p.archived_at is null and (cardinality($3::uuid[])=0 or h.id is not null)
 ), windows(n,lo,hi) as (values(0,$4::date,$5::date),(1,$4::date-($5::date-$4::date+1),$4::date-1)),

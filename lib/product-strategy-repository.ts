@@ -29,6 +29,7 @@ export async function changePlan(actor:AiActor,input:unknown){
 }
 
 const options={
+ responsible:"select user_id id,display_name_zh zh,display_name_en en from public.user_profiles where public.can_assign_crm_task(user_id)",
  product:"select id,name_zh zh,name_en en from public.products where archived_at is null",
  concept:"select id,title zh,title en from public.product_plans where kind='concept' and status='APPROVED'",
  strategy:"select id,title zh,title en from public.product_plans where kind='strategy' and status='APPROVED' and product_id=$3",
@@ -57,12 +58,18 @@ export async function listPlans(actor:AiActor,input:unknown){
   for(const [condition,value] of [["p.id=",q.focus],["p.product_id=",q.product],["p.status=",q.status],["p.ends>=",q.from],["p.starts<=",q.to]]){
    if(value)where.push(condition+"$"+args.push(value));
   }
-  const detail=q.focus?`,p.previous_id,p.strategy_id,p.converted_id,p.vision,p.jobs,p.positioning,p.hypothesis,p.observations,p.feasibility,p.risks,p.goal,p.criteria,p.dependencies,p.audience,p.buyer,
+  const detail=q.focus?`,(select coalesce(jsonb_agg((o.value-'responsible')||case
+      when u.user_id is not null then jsonb_build_object('delegate',jsonb_build_object('id',u.user_id,'zh',u.display_name_zh,'en',u.display_name_en))
+      when o.value ? 'responsible' then jsonb_build_object('unavailable',true) else '{}'::jsonb end order by o.i),'[]'::jsonb)
+      from jsonb_array_elements(p.objectives) with ordinality o(value,i)
+      left join public.user_profiles u on u.user_id=(o.value->>'responsible')::uuid and public.can_assign_crm_task(u.user_id)) objectives,p.related_id,p.relation_kind,p.relation_note,p.previous_id,p.strategy_id,p.converted_id,p.vision,p.jobs,p.positioning,p.hypothesis,p.observations,p.feasibility,p.risks,p.goal,p.criteria,p.dependencies,p.audience,p.buyer,
     (select id from public.product_plans where previous_id=p.id order by created_at desc limit 1) successor,
     t.id linked_task,t.status task_status,
     (select json_build_object('project',e.project_id,'need',e.need_id,'improvement',e.improvement_id,'basis',e.basis,'judgment',e.judgment,'expires',e.expires)
-     from public.plan_evidence e where e.plan_id=p.id) source,
-    (select json_agg(h) from (select revision,action,reason,conditions,recorded,review_on,${owner("a")} actor
+     from public.plan_evidence e where e.plan_id=p.id and e.position=0) source,
+    (select json_agg(json_build_object('project',e.project_id,'need',e.need_id,'basis',e.basis,'judgment',e.judgment,'expires',e.expires) order by e.position)
+     from public.plan_evidence e where e.plan_id=p.id and e.position>0) sources,
+    (select json_agg(h) from (select goal_index,revision,action,reason,conditions,recorded,review_on,${owner("a")} actor
       from public.plan_events ev left join public.user_profiles a on a.user_id=ev.actor where ev.plan_id=p.id and ev.workspace_id=p.workspace_id order by revision desc limit 30) h) history`:"";
   const {rows}=await db.query(`select p.id,p.kind,p.title,p.version,p.revision,p.status,p.product_id,p.concept_id,p.problem,p.proposition,
     p.horizon,p.priority,p.direction,p.portfolio_role,p.starts::text,p.ends::text,p.review_on::text,p.owner_id=app_auth.current_user_id() mine,

@@ -410,6 +410,9 @@ try{
       if(job.job_type==="CONTRACT_DOCUMENT_GENERATION") {
         await processContractDocument(job,request,workerObjectStore());ready+=1;continue;
       }
+      if(job.job_type!=="PRIVACY_EXPORT"&&!(await request("/db/rpc/staff_export_available",{
+        method:"POST",workspaceId:job.workspace_id,body:JSON.stringify({job:job.id,token:job.lease_token})
+      })))throw new Error("Export approval or requester scope is no longer valid");
       const rows=job.job_type==="CONTRACT_EXPORT"?await contractExport(job)
         :job.job_type==="MARKETING_CONTACT_EXPORT"?await marketingContactsExport(job)
         :job.job_type==="CRM_EXPORT"?await crmExport(job)

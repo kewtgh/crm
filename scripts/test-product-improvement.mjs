@@ -31,7 +31,7 @@ export async function exerciseImprovement({owner,reviewer,viewer,reader,outside,
  await assert.rejects(run({...need,...version,profiles:[]}),{code:"IMPROVEMENT_BASIS"});
  const approved=await run({op:"approveNeed",...version,checked:true},reviewer);
  await assert.rejects(run({...need,project:id()}),denied);
- const program=journey?await journey.prepare(approved.id,second):s.program;
+ const program=journey?await journey.prepare(approved.id,second,(await run({op:"approveNeed",...await run({...need,title:"Mentoring intervals",problem:"Check-in timing"}),checked:true},reviewer)).id):s.program;
  const product=program.product;
  const assessment={op:"coverage",level:"PARTIAL",basis:"Advisory plan",gap:"Timing",limits:"Pilot",product};
  const raced=await Promise.allSettled([run({...assessment,...approved}),run({...assessment,...approved})]);
@@ -40,8 +40,8 @@ export async function exerciseImprovement({owner,reviewer,viewer,reader,outside,
  const last=raced.find(x=>x.status==="fulfilled").value;
  const current=await run({...assessment,...last,product:second,level:"FULL"});
  const matrix=await load({view:"matrix",products:product+","+second});
- assert.equal(matrix.total,1);assert.equal(matrix.needs[0].coverage.length,2);
- assert.equal((await load({product:second})).needs[0].linked,1);
+ assert.equal(matrix.total,journey?2:1);assert.equal(matrix.needs.find(n=>n.id===approved.id).coverage.length,2);
+ assert.equal((await load({product:second})).needs.find(n=>n.id===approved.id).linked,1);
  const {today}=matrix;
  const scope=(await load({picker:"scope",product})).items.map(x=>x.id);
  assert.equal(scope.length,1);
@@ -66,7 +66,7 @@ export async function exerciseImprovement({owner,reviewer,viewer,reader,outside,
  const allocated=await run(taskCmd,reviewer);
  assert.equal((await run(taskCmd,reviewer)).task,allocated.task);
  const tid=allocated.task;
- const afterCompletion=journey?await journey.plan(tid):await checkTask({owner,reader,product,task:tid,reviewer,db});
+ const afterCompletion=journey?await journey.plan(tid,active.id):await checkTask({owner,reader,product,task:tid,reviewer,db});
  const checkPlanning=journey?null:await exercisePlanning({owner,reviewer,reader,outside,viewer,product,second,project,need:approved.id,task:tid,improvement:active.id,db,ws});
  const task=(await db.query("select * from crm_tasks where workspace_id=$1 and owner_id=$2",[ws,assignee])).rows;
  assert.equal(task.length,1);assert.equal(task[0].related_type,"PRODUCT");assert.equal(task[0].related_id,product);

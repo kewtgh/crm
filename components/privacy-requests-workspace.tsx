@@ -33,7 +33,7 @@ export function PrivacyRequestsWorkspace({initial,initialView}:{initial:PrivacyP
  const error=state.error?presentApiError(state.error,t,'privacyRequests.failed').message:'';
  return <div className="page-stack privacy-workspace">
   <PageHeader eyebrow={t('privacyRequests.eyebrow')} title={t('privacyRequests.title')} description={t('privacyFlow.scope')} actions={<button type="button" className="secondary-button" disabled={state.locked||state.loading} onClick={()=>void state.refresh()}><RefreshCw size={16}/>{t('common.refresh')}</button>}/>
-  <InlineMessage type="info">{t('privacyRequests.identityHelp')}</InlineMessage>
+  <InlineMessage type="info">{t('privacyRequests.identityHelp')} {locale==="en"?"Staff must verify the subject and any guardian authority. Deletion runs through the erasure worker. Check the execution result and retained financial history.":"经办人须核实本人及必要的监护授权。删除申请通过后由擦除任务执行，请核对执行结果及须保留的财务历史。"} </InlineMessage>
   {state.accepted&&<InlineMessage type="success">{t(state.accepted.status==='EXECUTING'?'privacyFlow.queued':'privacyFlow.accepted')}</InlineMessage>}
   {state.failed&&!state.uncertain&&<InlineMessage type="warning">{t(state.accepted?'privacyFlow.savedRefreshFailed':'privacyFlow.readFailed')}</InlineMessage>}
   {state.uncertain&&<InlineMessage type="warning">{t('privacyFlow.uncertain')}</InlineMessage>}

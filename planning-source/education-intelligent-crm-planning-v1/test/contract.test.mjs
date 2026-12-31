@@ -48,7 +48,7 @@ test("the CLI tracer resolves patched tar and round trips a synthetic archive", 
   const tracer = createRequire(require.resolve("@vercel/nft"));
   const loader = createRequire(tracer.resolve("@mapbox/node-pre-gyp"));
   const tar = loader("tar");
-  assert.equal(packages["node_modules/tar"].version, "8.2.0");
+  assert.equal(packages["node_modules/tar"].version, "8.2.3");
   const temp = mkdtempSync(join(tmpdir(), "planning-archive-"));
   try {
     const file = join(temp, "test.tar.gz");

@@ -71,14 +71,14 @@ export async function readEconomics(a:AiActor,input:unknown){
   if(!entities.length||q.entity&&!current)throw new ApiError("ECON_DENIED",403);
   if(q.picker){
    const src=q.picker==="product"?"public.products":"public.product_cohorts";
-   const options=z.array(option).parse((await db.query(`select * from (select id,concat_ws(' · ',code,name_zh,name_en) label
+   const options=z.array(option).parse((await db.query(`select * from (select id,concat_ws(' · ',code,nullif(name_zh,code),case when name_en is distinct from name_zh then nullif(name_en,code) end) label
     from `+src+` where archived_at is null`+(q.picker==="product"?"":" and product_id=$3")+`) p
     where strpos(lower(label),lower($1))>0 order by label,id limit 21 offset $2`,
     [q.q??"",(q.page-1)*20,...q.picker==="product"?[]:[q.products?.[0]]])).rows);
    return {options:options.slice(0,20),more:options.length===21};
   }
   const names=async(table:"products"|"product_cohorts",keys?:string[])=>keys?z.array(option).parse((await db.query(
-   `select id,concat_ws(' · ',code,name_zh,name_en) label from public.`+table+` where archived_at is null and id=any($1::uuid[])`+
+   `select id,concat_ws(' · ',code,nullif(name_zh,code),case when name_en is distinct from name_zh then nullif(name_en,code) end) label from public.`+table+` where archived_at is null and id=any($1::uuid[])`+
    (table==="products"?"":" and product_id=$2"),table==="products"?[keys]:[keys,q.products?.[0]])).rows):[];
   const products=await names("products",q.products),cohorts=await names("product_cohorts",q.cohorts);
   if(products.length!==(q.products?.length??0)||cohorts.length!==(q.cohorts?.length??0))throw new ApiError("ECON_DENIED",403);

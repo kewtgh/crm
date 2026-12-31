@@ -22,7 +22,7 @@ const subjectSql={
     and (v.bundle_id is not null or not exists(select from public.quote_versions where quote_id=q.id and bundle_id is not null)) editable
     from public.quotes q join public.quote_versions v on v.quote_id=q.id and v.version=q.current_version where q.id=$1`,
  contract:`select updated_at::text stamp,product_id,source_quote_version_id quote_version_id,
-    status='DRAFT' and quote_id is null and signed_at is null and public.can_access_owned_record(workspace_id,'CONTRACT',id,owner_id,true)
+    public.direct_spec_open(id) and status='DRAFT' and quote_id is null and signed_at is null and public.can_access_owned_record(workspace_id,'CONTRACT',id,owner_id,true)
     and (buyer_contact_id is null or public.contact_record_access(buyer_contact_id,true)) editable from public.contracts where id=$1`,
  cohort:`select revision::text stamp,product_id,status in ('DRAFT','RECRUITING') and public.improvement_manager() editable from public.product_cohorts where id=$1 and archived_at is null`
 };
@@ -73,7 +73,7 @@ export async function readSpec(actor:AiActor,input:unknown){
   const latest=top.find(r=>r.published_at),working=top.find(r=>!r.published_at),current=top.find(r=>r.status==="PUBLISHED");
   const focus=q.focus??current?.id??working?.id??latest?.id;
   const {rows:details}=await db.query(`select ${summary},s.brief,coalesce(u.display_name_zh,u.display_name_en) author,
-   coalesce((select json_agg(json_strip_nulls(json_build_object('kind',kind,'id',id,'title',title,'parent',parent_id,'properties',properties)) order by position)
+   coalesce((select json_agg(json_strip_nulls(json_build_object('kind',kind,'id',id,'title',title,'parent',parent_id,'stages',nullif(stage_links,'[]'),'properties',properties)) order by position)
     from public.spec_sections where spec_id=s.id),'[]') sections,
    coalesce((select json_agg(h) from (select action,reason,recorded,coalesce(a.display_name_zh,a.display_name_en) actor
     from public.spec_events e left join public.user_profiles a on a.user_id=e.actor where e.spec_id=s.id order by revision desc limit 30) h),'[]') events

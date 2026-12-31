@@ -12,7 +12,7 @@ const brief=z.strictObject({format:z.enum(formats).optional(),...Object.fromEntr
 const properties=z.strictObject({...Object.fromEntries(attributes.map(f=>[f,text.optional()])),
  quantity:z.int().min(1).max(100000).optional(),duration:z.int().min(1).max(100000).optional(),
  durationUnit:z.enum(units).optional(),optional:z.boolean().optional(),manual:z.boolean().optional(),measure:z.enum(measures).optional()});
-const section=z.strictObject({id,kind:z.enum(kinds),title:text.max(120),parent:id.optional(),properties});
+const section=z.strictObject({id,kind:z.enum(kinds),title:text.max(120),parent:id.optional(),stages:z.array(z.strictObject({stage:id,condition:text.optional()})).max(79).optional(),properties});
 const base={product:id,requestKey:id},target={...base,id,revision:z.int().positive()},reason=text.max(300);
 export const specCommand=z.union([
  z.strictObject({...base,op:z.literal("save"),confirmed:z.literal(true),title:text.max(120),previous:id.optional(),id:id.optional(),revision:target.revision.optional(),brief,sections:z.array(section).max(80)})
@@ -23,7 +23,7 @@ export const specCommand=z.union([
 ]);
 export const querySchema=z.union([z.strictObject({product:id,focus:id.optional(),compare:id.optional(),page:z.coerce.number().int().min(1).max(10000).default(1)}),
  z.strictObject({kind:z.enum(targets),subject:id})]);
-export type Part={id:string;kind:typeof kinds[number];title:string;parent?:string;properties:Record<string,string|number|boolean>};
+export type Part={id:string;kind:typeof kinds[number];title:string;parent?:string;stages?:{stage:string;condition?:string}[];properties:Record<string,string|number|boolean>};
 export type Design={title:string;brief:Record<string,string>;sections:Part[]};
 export type Summary={id:string;title:string;version:number;revision:number;status:string;previous_id:string|null;published_at?:string;mine:boolean};
 export type Definition=Summary&Design&{author:string;events:{action:string;actor:string;reason:string;recorded:string}[]};

@@ -1,4 +1,4 @@
-# Navigation · v3.67.1
+# Navigation · v3.68.0
 
 ## v3.67.1 · [综合验收与启用条件](PHASE_10_INTEGRATED_ACCEPTANCE.md)
 
@@ -48,4 +48,4 @@ The nine groups follow the order below. The route registry keeps each page’s o
 
 The overview retains today’s task queue and its contextual link. The Action Center keeps its own suggestions. Only Tasks owns task execution. Channel Management opens the existing organization agreement editor under the same finance.view check. The original finance view keeps its agreement disclosure and ledger. Pricing brings bundles and exchange rates first and reuses the product list to choose a price history. Catalog changes still require their original permissions. Customer Needs remains within Customer Intelligence.
 
-[Product Operations](PRODUCT_OPERATIONS.md) uses catalog.manage and AAL2. Product Economics remains outside the current scope.
+[Product Operations](PRODUCT_OPERATIONS.md) accepts catalog managers or explicitly scoped operators with AAL2. [Product Economics](PRODUCT_ECONOMICS.md) is the seventh product destination. Entity selection and analysis gates apply independently. The commission attribution policy is under Revenue, within an authorized entity.

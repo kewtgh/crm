@@ -91,7 +91,11 @@ try{
   await client.query("reset role");
   await client.query("update public.workspace_memberships set role='SUPER_ADMIN' where user_id=$1",[user]);
   await client.query("set role crm_app");
-  await client.query("select public.restore_recycle_record_command('workspace','PRODUCT',$1,(select archived_at from public.products where id=$1),gen_random_uuid()::text)",[product.id]);
+  // The catalog RLS hides archived products. Use the full-precision recovery token from the recycle list.
+  const recycled=(await client.query("select public.query_recycle_records('workspace','','PRODUCT','all',1,20) as page")).rows[0].page;
+  const deletedAt=recycled.items.find(row=>row.id===product.id)?.deletedAt;
+  assert.ok(deletedAt);
+  await client.query("select public.restore_recycle_record_command('workspace','PRODUCT',$1,$2,gen_random_uuid()::text)",[product.id,deletedAt]);
   const restored=(await catalog()).find(item=>item.id===product.id);
   assert.equal(restored.active,true);
   assert.equal(restored.isDefault,false);
@@ -107,7 +111,7 @@ try{
   assert.equal((await client.query("select public.purge_expired_crm_recycle_bin() as removed")).rows[0].removed,1);
   assert.equal((await client.query("select count(*)::int as count from public.products where id=$1",[product.id])).rows[0].count,1);
   assert.equal((await client.query("select count(*)::int as count from public.products where id=$1",[unused.id])).rows[0].count,0);
-  console.log("PASS PostgreSQL 18.6: update/version conflicts, admin/AAL2/workspace guards, referenced delete, retry, hidden catalog, stale writes, deleted-product and bundle quotes, restore, and unused-product cleanup");
+  console.log("PASS PostgreSQL 18.7: update/version conflicts, admin/AAL2/workspace guards, referenced delete, retry, hidden catalog, stale writes, deleted-product and bundle quotes, restore, and unused-product cleanup");
 }finally{
   await client?.end().catch(()=>{});
   assert.match(container,/^lumina-crm-products-it-[a-f0-9]{10}$/);

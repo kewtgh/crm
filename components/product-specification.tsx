@@ -39,10 +39,15 @@ function Editor({product,base,close}:{product:string;base?:Definition;close:()=>
  {visible.map((p,index)=>{
   const props=p.properties,patch=(k:string,v:string|number|boolean)=>update(p.id,{properties:{...props,[k]:v}});
   const parents=draft.sections.filter(x=>tab==="module"?x.kind==="stage":tab==="deliverable"?["module","stage"].includes(x.kind):tab==="standard"&&["deliverable","module"].includes(x.kind));
-  const used=draft.sections.some(x=>x.parent===p.id);
+  const used=draft.sections.some(x=>x.parent===p.id||x.stages?.some(s=>s.stage===p.id));
   return <fieldset className={panel} key={p.id}><legend>{l(tab)} {index+1}</legend>
    <div className={css.grid}><label className="field"><span>{tr("名称","Name")}</span><input name="part" value={p.title} maxLength={120} onChange={e=>update(p.id,{title:e.target.value})}/></label>
-   {parents.length>0&&<label className="field"><span>{l("parent")}</span><select name="parent" value={p.parent??""} onChange={e=>update(p.id,{parent:e.target.value||undefined})}><option value="">—</option>{parents.map(x=><option key={x.id} value={x.id}>{l(x.kind)} · {x.title}</option>)}</select></label>}
+   {parents.length>0&&<label className="field"><span>{l("parent")}</span><select name="parent" value={p.parent??""} onChange={e=>update(p.id,{parent:e.target.value||undefined,stages:p.stages?.filter(x=>x.stage!==e.target.value)})}><option value="">—</option>{parents.map(x=><option key={x.id} value={x.id}>{l(x.kind)} · {x.title}</option>)}</select></label>}
+   {tab==="module"&&parents.filter(x=>x.id!==p.parent).map(x=>{
+    const links=p.stages??[], selected=links.find(a=>a.stage===x.id);
+    return <div key={x.id}><label><input type="checkbox" checked={!!selected} onChange={()=>update(p.id,{stages:selected?links.filter(a=>a!==selected):[...links,{stage:x.id}]})}/> {tr("同时适用于","Also applies to")} {x.title}</label>
+     {selected&&input("applicability",selected.condition??"",condition=>update(p.id,{stages:links.map(a=>a===selected?{...a,condition:condition||undefined}:a)}))}</div>;
+   })}
    {attributes.filter(k=>tab==="module"||!["skills","resources","frequency"].includes(k)&&!(tab==="stage"&&k==="unit")).map(k=>input(k,String(props[k]??""),v=>patch(k,v)))}
    {tab!=="stage"&&input("quantity",String(props.quantity??""),v=>patch("quantity",v?Number(v):""),true)}
    {tab==="module"&&<>{input("duration",String(props.duration??""),v=>patch("duration",v?Number(v):""),true)}{options("durationUnit",units,String(props.durationUnit??""),v=>patch("durationUnit",v))}</>}
@@ -69,7 +74,7 @@ function Comparison({a,b}:{a:Definition;b:Definition}){
   for(const k of [...fields,"format"])values.set(k,[l(k),k==="format"?l(v.brief[k]||""):v.brief[k]]);
   v.sections.forEach((s,index)=>{
    const text=Object.keys(s.properties).sort().map(k=>l(k)+" "+l(String(s.properties[k]))).join(" · ");
-   values.set(s.id,[l(s.kind),[index+1,s.title,v.sections.find(x=>x.id===s.parent)?.title,text].filter(Boolean).join(" · ")]);
+   values.set(s.id,[l(s.kind),[index+1,s.title,v.sections.find(x=>x.id===s.parent)?.title,...(s.stages??[]).map(a=>[v.sections.find(x=>x.id===a.stage)?.title,a.condition].join(' ')),text].filter(Boolean).join(" · ")]);
   });
   return values;
  };
@@ -92,6 +97,7 @@ function Details({v}:{v:Definition}){
   return <section key={k} className={panel}><h2>{l(k)} · {rows.length}</h2><div className={css.grid}>
    {rows.map((s,i)=><article className={css.lane} key={s.id}><h3>{i+1}. {s.title}</h3>
     {s.parent&&<small>↳ {v.sections.find(x=>x.id===s.parent)?.title}</small>}
+    {s.stages?.map(a=><small key={a.stage}>↳ {v.sections.find(x=>x.id===a.stage)?.title} {a.condition}</small>)}
     {Object.entries(s.properties).map(([key,x])=><div key={key}><small>{l(key)}</small><p>{["durationUnit","measure"].includes(key)?l(val(x)):val(x)}</p></div>)}
    </article>)}</div></section>;
  })}

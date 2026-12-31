@@ -102,3 +102,7 @@ The optional no-store context read uses the authorized thread identity and conta
 ### Sidebar and workspace navigation · v3.62.4
 
 Use [the destination map](NAVIGATION.md) for current placement. Keep one scrollable rail. The current group stays open. Other groups can be expanded independently. Workspace route links use aria-current and retain document navigation for protected administration pages. Only the current child provides an H1. Dashboard relationship health uses the existing workspace metric. Account preferences and security remain in the profile menu.
+
+## v3.68.0
+
+财务页将购买方及服务筛选收进可展开区域，保留已应用提示。报价版本在详情抽屉分页，合计与服务包数量分别标示。收入页按当前主体延迟加载政策和责任。跨语言代码与名称去重，已审批下载按实际格式标示。

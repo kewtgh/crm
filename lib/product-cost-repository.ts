@@ -42,7 +42,7 @@ const picker=z.object({id,label:z.string()});
 const row=z.object({id}).catchall(z.union([z.string(),z.number(),z.boolean(),z.null()]));
 const context=`left join public.products p on p.id=r.product_id and p.archived_at is null
  left join public.product_cohorts h on h.id=r.cohort_id and h.archived_at is null`;
-const names=`concat_ws(' · ',p.code,p.name_zh,p.name_en) product,concat_ws(' · ',h.code,h.name_zh,h.name_en) cohort`;
+const names=`concat_ws(' · ',p.code,nullif(p.name_zh,p.code),case when p.name_en is distinct from p.name_zh then nullif(p.name_en,p.code) end) product,concat_ws(' · ',h.code,nullif(h.name_zh,h.code),case when h.name_en is distinct from h.name_zh then nullif(h.name_en,h.code) end) cohort`;
 const labels=`case when r.status='SCOPED' then public.cost_review_current(r.id) end valid,
  r.maker=app_auth.current_user_id() mine,${names},k.title category`;
 export async function readCosts(a:AiActor,input:unknown){
@@ -66,8 +66,8 @@ export async function readCosts(a:AiActor,input:unknown){
   const entity="'"+info.entity+"'::uuid";
   if(q.picker){
    const sql={
-    product:"select id,concat_ws(' · ',code,name_zh,name_en) label from public.products where archived_at is null",
-    cohort:"select id,concat_ws(' · ',code,name_zh,name_en) label from public.product_cohorts where archived_at is null and product_id=$3",
+    product:"select id,concat_ws(' · ',code,nullif(name_zh,code),case when name_en is distinct from name_zh then nullif(name_en,code) end) label from public.products where archived_at is null",
+    cohort:"select id,concat_ws(' · ',code,nullif(name_zh,code),case when name_en is distinct from name_zh then nullif(name_en,code) end) label from public.product_cohorts where archived_at is null and product_id=$3",
     plan:"select id,title label from public.operating_plans where product_id=$3 and cohort_id is not distinct from $4::uuid and status not in ('DRAFT','IN_REVIEW')",
     item:"select id,title||' · '||unit label from public.operating_items where plan_id=$3 and unit is not null",
     category:"select c.id,concat_ws(' / ',p.title,c.title) label from public.cost_categories c left join public.cost_categories p on p.id=c.parent_id where c.enabled and coalesce(p.enabled,true) and c.entity_id="+entity,
@@ -114,7 +114,7 @@ export async function readCosts(a:AiActor,input:unknown){
     case when $1::uuid is null then sum(remaining)::text end remaining
     from public.cost_balances r where kind='COST' and posted_at is not null and ${filter} group by currency order by currency`,[...args,info.entity]);
   }
-  const scopeLabel=q.product?z.string().optional().parse((await db.query(`select concat_ws(' · ',p.code,p.name_zh,p.name_en,h.code,o.title) label from public.products p
+  const scopeLabel=q.product?z.string().optional().parse((await db.query(`select concat_ws(' · ',p.code,nullif(p.name_zh,p.code),case when p.name_en is distinct from p.name_zh then nullif(p.name_en,p.code) end,h.code,o.title) label from public.products p
    left join public.product_cohorts h on h.product_id=p.id and h.id=$2 and h.archived_at is null
    left join public.operating_plans o on o.product_id=p.id and o.id=$3 where p.id=$1 and p.archived_at is null`,[q.product,q.cohort,q.plan])).rows[0]?.label):undefined;
   return {profiles,info,scopeLabel,rows:rows.slice(0,20),events:events.slice(0,20),splits,summary,more:Math.max(rows.length,events.length)>20};

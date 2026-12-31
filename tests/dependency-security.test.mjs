@@ -57,7 +57,7 @@ test("patched brace expansion preserves the legacy CommonJS minimatch API", () =
 test("Excel export's glob dependency resolves the same patched expansion in production", () => {
   const { packages } = require("../package-lock.json");
   const bridge = packages["node_modules/brace-expansion"];
-  assert.equal(packages["node_modules/minimatch"].version, "11.0.22");
+  assert.equal(packages["node_modules/minimatch"].version, "11.0.31");
   assert.equal(bridge.resolved, "file:vendor/brace-expansion-compat");
   assert.equal(bridge.version, "5.1.6");
   assert.equal(bridge.dependencies["brace-expansion-secure"], "npm:brace-expansion@5.1.6");

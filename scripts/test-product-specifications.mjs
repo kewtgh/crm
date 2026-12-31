@@ -60,6 +60,8 @@ export async function exerciseSpecs({owner,reviewer,reader,outside,db,ws,draft})
  assert.equal(race.filter(x=>x.status==="fulfilled").length,1);
  await afterPublication();
  const compared=await readSpec(owner,{product:p,compare:v1.id});
+ assert.deepEqual(compared.selected.sections[1].stages,compared.comparison.sections[1].stages);
+ assert.equal(compared.selected.sections[1].stages[0].condition,"By request");
  assert.equal(compared.selected.sections[1].properties.quantity,3);
  assert.equal(compared.comparison.sections[1].properties.quantity,1);
  const convert=key=>one("select * from convert_quote_to_contract($1,$2,current_date,current_date+365)",[key,"C-"+id()]);
@@ -79,8 +81,9 @@ export function designer(owner,reader,reviewer){
  const post=(data,actor=owner)=>writeSpec(actor,{requestKey:id(),...data});
  const part=(kind,title,parent)=>({id:id(),kind,title,parent,properties:{criteria:"Verify",quantity:1,unit:"session"}});
  const stage=part("stage","Preparation"),m=part("module","Advisory",stage.id);
+ const follow=part("stage","Follow-up");m.stages=[{stage:follow.id,condition:"By request"}];
  const design={op:"save",title:"Support",confirmed:true,brief:{change:"Initial",format:"STAGED",audience:"Students",scope:"Advice",goal:"Prepare",exclusions:"No placement guarantee"},
-  sections:[stage,m,part("module","Support"),part("deliverable","Report",m.id),part("deliverable","Meeting"),part("standard","Review")]};
+  sections:[stage,m,part("module","Support"),part("deliverable","Report",m.id),part("deliverable","Meeting"),part("standard","Review"),follow]};
  const approve=async(product,previous)=>{
   const save={...design,product,previous,requestKey:id()};
   const record=await post(save);

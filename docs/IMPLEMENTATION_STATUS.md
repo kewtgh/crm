@@ -1,4 +1,8 @@
-# Implementation status — v3.67.1 release candidate
+# Implementation status — v3.68.0 release candidate
+
+## v3.68.0 · [发布前集中修复](V368_RELEASE_CONSOLIDATION.md)
+
+新增迁移 179–183。单产品报价保留正式商业明细，受控修订后重新核实服务定义。新增多目标、独立研究引用、产品关系、跨阶段模块、运营后继计划与复盘观察。主体政策通过受控双人申请办理，员工批量导出独立审批。实际人员、政策及生产发布仍须另行授权。
 
 ## v3.67.1 · [Phase 10 综合验收](PHASE_10_INTEGRATED_ACCEPTANCE.md)
 

@@ -14,7 +14,7 @@ const endpoint="/api/product-operations",root="/product-operations";
 const labels:Record<string,string>={
  overview:"运营概览|Overview",plans:"运营计划|Operating Plans",capacity:"招生与容量|Recruitment & Capacity",checks:"交付准备|Delivery Readiness",resources:"资源协调|Resource Coordination",history:"复盘与历史|Review & History",
  product:"产品|Product",cohort:"项目批次|Cohort",spec:"服务定义|Specification",task:"正式任务|CRM Task",title:"名称|Name",starts:"计划开始|Start",ends:"计划结束|End",reviewDate:"复核日期|Review date",goal:"运营目标|Objective",recruitment:"招生安排|Recruitment",requirements:"准备要求|Readiness requirements",risks:"风险与限制|Risks & limits",
- create:"新建计划|New plan",edit:"编辑草稿|Edit draft",revise:"终止旧版并修订|End & revise",replace:"已修订|Replaced",submit:"提交审核|Submit",approve:"批准计划|Approve",return:"退回|Return",cancel:"取消计划|Cancel plan",start:"启动运营|Start operations",review:"提交复盘|Record review",close:"运营结案|Close plan",verify:"核验|Verify",link:"关联任务|Link task",add:"新增条目|Add item",
+ create:"新建计划|New plan",edit:"编辑草稿|Edit draft",revise:"创建修订草稿|Draft revision",switch:"替代旧版|Replace predecessor",responsible:"条目责任人|Item owner",workflow:"引用流程|Link workflow",template:"已启用模板|Active template",instance:"已有流程实例|Existing workflow",improvement:"改进方案版本|Improvement version",replace:"已修订|Replaced",submit:"提交审核|Submit",approve:"批准计划|Approve",return:"退回|Return",cancel:"取消计划|Cancel plan",start:"启动运营|Start operations",review:"提交复盘|Record review",close:"运营结案|Close plan",verify:"核验|Verify",link:"关联任务|Link task",add:"新增条目|Add item",
  DRAFT:"草稿|Draft",IN_REVIEW:"待审核|In review",PREPARING:"已批准 · 准备中|Approved · Preparing",IN_OPERATION:"运营中|In operation",UNDER_REVIEW:"已复盘 · 待结案|Reviewed · Awaiting closure",CLOSED:"已结案|Closed",CANCELLED:"已取消|Cancelled",PUBLISHED:"正式版|Published",SUPERSEDED:"历史版|Superseded",RETIRED:"已退役|Retired",
  COMMERCIAL:"招生与商业|Recruitment",SERVICE:"服务交付|Delivery",PARTNER:"外部合作|Partner",QUALITY:"质量与合规|Quality & compliance",STAFFING:"人员准备|Staff readiness",
  PEOPLE:"人员角色|Personnel",EXPERTISE:"专业能力|Expertise",LABOR:"人工服务时长|Labor time",EXTERNAL:"外部服务|External service",ROOM:"场所|Venue",EQUIPMENT:"设备与工具|Equipment",OTHER:"其他|Other",
@@ -34,7 +34,7 @@ function useText(){
  const tr=(cn:string,en:string)=>zh?cn:en;
  return {zh,tr,l:(key?:string)=>key?labels[key]?.split("|")[zh?0:1]??key:"—"};
 }
-function Picker({name,product,onPick,required=false}:{name:string;product?:string;onPick:(v?:Option)=>void;required?:boolean}){
+function Picker({name,product,cohort,onPick,required=false}:{name:string;product?:string;cohort?:string;onPick:(v?:Option)=>void;required?:boolean}){
  const {l,zh,tr}=useText();
  const [value,set]=useState<Option>(),[q,search]=useState(""),[page,turn]=useState(1);
  const [loaded,mark]=useState("");
@@ -42,11 +42,11 @@ function Picker({name,product,onPick,required=false}:{name:string;product?:strin
  useEffect(()=>{
   const controller=new AbortController();
   const timer=setTimeout(()=>{
-   apiFetch<{items:Option[];more:boolean}>(endpoint+"?"+new URLSearchParams({picker:name,q,page:String(page),...product?{product}:{}}),{signal:controller.signal})
+   apiFetch<{items:Option[];more:boolean}>(endpoint+"?"+new URLSearchParams({picker:name,...cohort?{cohort}:{},q,page:String(page),...product?{product}:{}}),{signal:controller.signal})
     .then(r=>{mark(q+":"+page);load(r.items);next(r.more);fail(false);}).catch(()=>{if(!controller.signal.aborted)fail(true);});
   },200);
   return ()=>{clearTimeout(timer);controller.abort();};
- },[q,page,product,name]);
+ },[q,page,product,name,cohort]);
  const text=(o:Option)=>zh?o.zh:o.en;
  return <div><SearchableSelect label={l(name)} required={required} loading={!error&&loaded!==q+":"+page} options={(loaded===q+":"+page&&!error?rows:[]).map(o=>({label:text(o),value:o.id}))}
  value={value?.id} valueLabel={value&&text(value)} onSearch={v=>{search(v);turn(1);}}
@@ -84,6 +84,8 @@ function Metrics({plan}:{plan:Plan}){
 function Editor({op,p,item,resource,data,back}:{op:string;p?:Plan;item?:Item;resource:boolean;data:Operations;back:()=>void}){
  const {tr,l}=useText(),[product,pick]=useState<Option>(),[cohort,choose]=useState<Option>(),[spec,select]=useState<Option>(),[task,link]=useState<Option>();
  const [busy,wait]=useState(false),[error,fail]=useState(""),last=useRef({body:"",key:"",sending:false});
+ const manager=useCapability("catalog.manage");
+ const [ref,setRef]=useState<Option>(),[flow,setFlow]=useState("template");
  const prod=p?.product_id||product?.id;
  function field(key:string,value?:string,required=false,date=false){
   return <label className="field" key={key}><span>{l(key==="review"?"reviewDate":key)}{required?" *":""}</span>
@@ -95,7 +97,9 @@ function Editor({op,p,item,resource,data,back}:{op:string;p?:Plan;item?:Item;res
   const form=new FormData(e.currentTarget);
   const body=JSON.stringify({op,...p?{id:p.id,revision:p.revision}:{},...op==="create"?{product:prod}:{},
    ...["create","revise"].includes(op)?{cohort:p?.cohort_id??cohort?.id,spec:spec?.id}:{},
-   ...op==="add"?{required:form.has("mandatory")}:{},item:item?.id,task:task?.id,
+   ...op==="switch"?{priorRevision:p?.prior_revision}:{},
+   ...op==="workflow"?{[flow]:ref?.id}:{},...op==="review"?{improvement:ref?.id}:{},
+   ...op==="add"?{responsible:ref?.id,required:form.has("mandatory")}:{},item:item?.id,task:task?.id,
    ...Object.fromEntries([...form.entries()].filter(([k,v])=>k!=="mandatory"&&String(v).trim()))});
   if(last.current.body!==body)last.current={body,key:crypto.randomUUID(),sending:false};
   last.current.sending=true;wait(true);fail("");
@@ -111,7 +115,7 @@ function Editor({op,p,item,resource,data,back}:{op:string;p?:Plan;item?:Item;res
   }
  }
  return <form className={panel} onSubmit={save}><h2>{l(op)} {item?.title}</h2>
- {op==="revise"&&<p role="alert">{tr("旧计划将立即终止。重新选择版本，重新编制条目并审批。","Ends the prior plan immediately. Select a release, rebuild checks and obtain approval again.")}</p>}
+ {op==="revise"&&<p role="alert">{tr("正式旧版保持有效，草稿将被替换。请重选定义，重编条目并独立审批。","Live plans remain in effect. Drafts are replaced. Reselect a release, rebuild checks and obtain approval.")}</p>}
  <div className={css.grid}>
  {op==="create"&&<Picker name="product" required onPick={x=>{pick(x);choose(undefined);select(undefined);}}/>}
  {op==="create"&&prod&&<Picker key={"cohort"+prod} name="cohort" product={prod} onPick={choose}/>}
@@ -120,13 +124,17 @@ function Editor({op,p,item,resource,data,back}:{op:string;p?:Plan;item?:Item;res
  {field("title",p?.title,true)}{field("starts",p?.starts,false,true)}{field("ends",p?.ends,false,true)}{field("review",p?.review_on,false,true)}
  {field("goal",p?.goal)}{field("recruitment",p?.recruitment)}{field("requirements",p?.requirements)}{field("risks",p?.risks)}</>}
  {op==="link"&&<Picker name="task" product={prod} required onPick={link}/>}
+ {op==="workflow"&&<><label className="field"><span>{l("workflow")}</span><select value={flow} onChange={e=>{setFlow(e.target.value);setRef(undefined);}}>{["template","instance"].map(k=><option value={k} key={k}>{l(k)}</option>)}</select></label>
+ <Picker key={flow} name={flow} product={prod} cohort={p?.cohort_id} required onPick={setRef}/></>}
+ {op==="switch"&&<p>{tr("终止旧版并启用新版准备阶段。既有执行、核验和成本保留在旧版。","End the predecessor and begin preparation. Execution, checks and costs remain on the previous plan.")}</p>}
  {op==="add"&&<>
+ {manager&&<Picker name="responsible" product={prod} onPick={setRef}/>}
  {field("title","",true)}{options("category",resource?resources:checks)}
  <label className="field"><span>{l("section")}</span><select name="section"><option value="">—</option>{data.sections.map(s=><option key={s.id} value={s.id}>{s.title} {s.resources}</option>)}</select></label>
  {field("requirement","",true)}{field("due","",false,true)}
  {resource?<>{field("quantity")}{field("unit","",true)}</>:<label><input name="mandatory" type="checkbox"/> {l("required")}</label>}</>}
  {op==="verify"&&(resource?field("confirmed","",true):options("state",states))}
- {op==="review"&&<>{options("state",results)}{["actual","basis","variance","issues","followUp"].map(k=>field(k,"",true))}{field("nextReview","",false,true)}</>}
+ {op==="review"&&<>{manager&&<Picker name="improvement" product={prod} onPick={setRef}/>}{options("state",results)}{["actual","basis","variance","issues","followUp"].map(k=>field(k,"",true))}{field("nextReview","",false,true)}</>}
  {field("reason","",true)}</div>
  {op==="create"&&<small>{tr("不选批次即产品级。未选定义仅能起草。","Leave cohort blank for product scope. Without a release only drafting is possible.")} {cohort?.assigned&&" · "+l("cohort")+" V"+cohort.assigned}</small>}
  <small>{tr("仅记录独立非个人业务内容，不含研究材料、个人资料或受限指标。","Use independent non-personal facts only. Exclude research, personal data and restricted metrics.")}</small>
@@ -138,6 +146,7 @@ function Workspace({query}:{query:string}){
  const canCost=useCapability("revenue.configuration.view");const params=new URLSearchParams(query),focus=params.get("focus"),page=Number(params.get("page")||1);
  const {tr,l}=useText(),{t}=useI18n();
  const [data,set]=useState<Operations>(),[error,fail]=useState(""),[op,act]=useState(""),[item,choose]=useState<Item>();
+ const [attempt,retry]=useState(0);
  const [product,pick]=useState<Option>(),[cohort,select]=useState<Option>();
  const request=new URLSearchParams(params);request.delete("view");
  const view=params.get("view")||(focus?"plans":"overview");
@@ -147,8 +156,8 @@ function Workspace({query}:{query:string}){
   const c=new AbortController();
   apiFetch<Operations>(endpoint+"?"+url,{signal:c.signal,cache:"no-store"}).then(set).catch(e=>{if(!c.signal.aborted)fail(e.status===403?"denied":"error");});
   return ()=>c.abort();
- },[url]);
- if(!data)return <section className={panel} role="status">{!error?tr("加载中…","Loading…"):error==="denied"?l("OPS_DENIED"):tr("读取失败","Load failed")} {error&&<a href={root}>{tr("返回概览","Overview")}</a>}</section>;
+ },[url,attempt]);
+ if(!data)return <section className={panel} role="status">{!error?tr("加载中…","Loading…"):error==="denied"?l("OPS_DENIED"):tr("读取失败","Load failed")} {error==="error"&&<button type="button" className="secondary-button" onClick={()=>{fail("");retry(n=>n+1)}}>{tr("重新加载","Retry")}</button>} {error&&<a href={root}>{tr("返回概览","Overview")}</a>}</section>;
  const p=focus?data.items[0]:undefined;
  const href=(id:string,k="plans")=>root+"?focus="+id+"&view="+k;
  const button=(key:string,x?:Item)=><button key={key} className={["create","submit","approve","start","review","add","close"].includes(key)?"primary-button":"secondary-button"} onClick={()=>{choose(x);act(key);window.scrollTo(0,0);}}>{l(key)}</button>;
@@ -168,10 +177,11 @@ function Workspace({query}:{query:string}){
  const actions=p?[
   ...p.status==="DRAFT"&&p.mine?["edit","submit"]:[],
   ...!scoped&&p.status==="IN_REVIEW"&&!p.mine?["approve","return"]:[],
-  ...p.status==="PREPARING"?["start"]:[],
+  ...p.status==="PREPARING"?p.pending_switch?p.mine?["switch"]:[]:["start"]:[],
+  ...!p.pending_switch&&!scoped&&["PREPARING","IN_OPERATION"].includes(p.status)?["workflow"]:[],
   ...p.status==="IN_OPERATION"?["review"]:[],
   ...p.status==="UNDER_REVIEW"?["close"]:[],
-  ...!scoped&&p.mine&&["DRAFT","PREPARING","IN_OPERATION"].includes(p.status)?["revise"]:[],
+  ...!scoped&&!p.pending_switch&&!p.successor&&p.mine&&["DRAFT","PREPARING","IN_OPERATION"].includes(p.status)?["revise"]:[],
   ...!scoped&&!["CLOSED","CANCELLED"].includes(p.status)?["link","cancel"]:[]
  ]:[];
  const entries=data.entries?.filter(x=>Boolean(x.unit)===resource);
@@ -201,7 +211,7 @@ function Workspace({query}:{query:string}){
  <div className={css.row}>{canCost&&<a href={"/product-costs?plan="+p.id+"&product="+p.product_id+(p.cohort_id?"&cohort="+p.cohort_id:"")}>{t("ia.productCosts")}</a>}<a href={"/products?focus="+p.product_id}>{tr("产品与批次","Product & cohorts")}</a>
  {p.spec_id&&<a href={"/products?view=design&focus="+p.product_id+"&spec="+p.spec_id}>{l("spec")} V{p.version}</a>}
  {!scoped&&<a href={"/product-strategy?product="+p.product_id}>{t("ia.strategy")}</a>}
- {p.previous_id&&<a href={href(p.previous_id)}>{tr("修订前","Predecessor")}</a>}{p.successor&&<a href={href(p.successor)}>{tr("修订后","Successor")}</a>}</div>
+ {p.pending_switch&&<strong>{tr("待显式替代，旧版尚未切换","Pending replacement · predecessor retained")}</strong>}{p.previous_id&&<a href={href(p.previous_id)}>{tr("修订前","Predecessor")}</a>}{p.successor&&<a href={href(p.successor)}>{tr("修订后","Successor")}</a>}</div>
  {view==="plans"&&<><div className={css.grid}>{(["goal","recruitment","requirements","risks"] as const).map(k=><div key={k}><b>{l(k)}</b><p>{p[k]||"—"}</p></div>)}</div>
  {tasks()}<div className={css.row}>{actions.map(k=>button(k))}</div></>}</section>
  {["capacity","history"].includes(view)&&<Metrics plan={p}/>}
@@ -210,7 +220,7 @@ function Workspace({query}:{query:string}){
  {p.mine&&p.status==="DRAFT"&&p.spec_id&&button("add")}</div>
  {!entries.length&&<div className={"surface "+css.empty}>{p.spec_id?tr("暂无条目","No items"):tr("需先修订并关联正式定义","Revise to select a release first")}</div>}
  <div className={css.pair}>{entries.map(x=><section key={x.id} className={panel}>
- <small>{l(x.category)} · {p.owner} · {x.due||"—"}</small>
+ <small>{l(x.category)} · {x.responsible||p.owner} · {x.due||"—"}</small>
  <h2>{x.title} {x.required&&<span className={css.tag}>{l("required")}</span>}</h2>
  {x.section_id&&<b>{data.sections.find(s=>s.id===x.section_id)?.title}</b>}<p>{x.requirement}</p>
  {resource?<b>{l("quantity")} {x.quantity??"—"} · {l("confirmed")} {x.confirmed??"—"} · {l("gap")} {x.gap??"—"} {x.unit}</b>:<b>{x.state?l(x.state):tr("未核验","Unchecked")}</b>}
@@ -221,6 +231,9 @@ function Workspace({query}:{query:string}){
  <p>{l("goal")} · {p.goal||"—"}</p>
  {data.events.map(e=><article className={css.project} key={e.revision}><b>R{e.revision} · {l(e.action)} {e.state&&l(e.state)} {data.entries.find(x=>x.id===e.item_id)?.title} {e.confirmed}</b>
  <small>{e.recorded} · {e.actor}</small><p>{e.reason}</p>
+ {e.workflow&&<p>{e.workflow} · {e.instance||l("template")}</p>}
+ {e.improvement&&<a href={"/product-improvement?view=board&project="+e.project+"&focus="+e.improvement}>{e.improvement_title} ↗</a>}
+ {e.observation&&<p>{tr("复盘时必需项通过","Required checks at review")} {e.observation.passed}/{e.observation.required} · {tr("已核实资源项","Resource items checked")} {e.observation.confirmed}/{e.observation.resources} · {e.observation.from} — {e.observation.to} · {e.observation.basis}</p>}
  {e.actual&&<><p>{l("actual")} · {e.actual}</p><p>{l("basis")} · {e.basis}</p><p>{l("variance")} · {e.variance}</p><p>{l("issues")} · {e.issues}</p><p>{l("followUp")} · {e.follow_up} {e.next_review}</p></>}</article>)}{pages}</section>}
  </>}</>}</div>;
 }

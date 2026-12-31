@@ -113,7 +113,11 @@ try{
   const q=await quote(p,co);assert.equal(q.cohort_id,co);assert.equal((await quote()).cohort_id,null);await assert.rejects(quote(p2,co),/commercial_cohort_mismatch/);await assert.rejects(quote(p,foreignCo),/commercial_cohort_mismatch/);
   const quoteSave=async(c,rev,key=randomUUID())=>(await client.query('select * from public.update_quote_cohort($1,$2,$3,$4,$5)',[q.id,p,c,rev,key])).rows[0];
   const qKey=randomUUID(),qUpdated=await quoteSave(co2,1,qKey);assert.deepEqual(await quoteSave(co2,1,qKey),qUpdated);await assert.rejects(quoteSave(co,1),/commercial_version_conflict/);await assert.rejects(quoteSave(foreignCo,2),/commercial_cohort_mismatch/);
-  await client.query('reset role');await assert.rejects(client.query('update public.quotes set product_id=$1 where id=$2',[p2,q.id]),/quote_product_cohort_fk/);await assert.rejects(client.query('update public.quotes set cohort_id=$1 where id=$2',[foreignCo,q.id]),/quote_product_cohort_fk/);
+  await client.query('reset role');
+  const wrongCohort=await cohort(ws,p2,"MISALIGNED");
+  await assert.rejects(client.query('update public.quotes set product_id=$1 where id=$2',[p2,q.id]),/QUOTE_PRODUCT_LOCKED/);
+  await assert.rejects(client.query('update public.quotes set cohort_id=$1 where id=$2',[wrongCohort,q.id]),/quote_product_cohort_fk/);
+  await assert.rejects(client.query('update public.quotes set cohort_id=$1 where id=$2',[foreignCo,q.id]),/quote_product_cohort_fk/);
   await assert.rejects(client.query('update public.education_outreach_events set campaign_id=$1 where id=$2',[foreignCampaign,ev.id]),/event_campaign_fk/);await assert.rejects(client.query('update public.education_outreach_events set cohort_id=$1 where id=$2',[foreignCo,wrongEvent.id]),/event_product_cohort_fk/);await context();
   const quoteConcurrent=await Promise.allSettled([quoteSave(co,2),otherClient.query('select * from public.update_quote_cohort($1,$2,$3,2,$4)',[q.id,p,co,randomUUID()])]);assert.equal(quoteConcurrent.filter(x=>x.status==='fulfilled').length,1);assert.match(quoteConcurrent.find(x=>x.status==='rejected').reason.message,/commercial_version_conflict/);
   await context(sales);await assert.rejects(quoteSave(co,3),/commercial_quote_forbidden/);await context();

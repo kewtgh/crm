@@ -38,7 +38,7 @@ try{
  Object.assign(process.env,{DATABASE_SSL:"false",DATABASE_URL:env.DATABASE_URL,SYSTEM_DATABASE_URL:env.SYSTEM_DATABASE_URL,WORKER_DATABASE_URL:env.WORKER_DATABASE_URL});
  run(process.execPath,["scripts/db-bootstrap.mjs"]);
  const files=readdirSync("db/migrations").filter(x=>x.endsWith(".sql")).sort();
- const old=files.filter(f=>f<"202612310176");assert.equal(old.length,180);
+ const old=files.filter(f=>f<"202612310179");assert.equal(old.length,183);
  mkdirSync(path.join(temp,"db/migrations"),{recursive:true});mkdirSync(path.join(temp,"scripts"));
  for(const f of old)copyFileSync("db/migrations/"+f,path.join(temp,"db/migrations",f));
  const migrator=path.join(temp,"scripts/db-migrate.mjs");copyFileSync("scripts/db-migrate.mjs",migrator);
@@ -58,10 +58,28 @@ try{
  const owner=await staff("SUPER_ADMIN"),reviewer=await staff("ADMIN"),reader=await staff("SALES_SPECIALIST"),outside=await staff("SUPER_ADMIN",other);
  const draft=(await db.query("insert into products(workspace_id,code,name_en,name_zh,billing_unit,duration_zh,duration_en,lifecycle_status,active) values($1,'TEST','Test','Test','PROJECT','一年','One year','DRAFT',false) returning id",[ws])).rows[0].id;
 
+ // Construct historical rows through the v3.67.1 commands before the forward upgrade.
+ const user=owner.authorization.userId;
+ const org=(await db.query("insert into organizations(workspace_id,name_zh,name_en,owner_id,created_by) values($1,'历史合成学校','Previous school',$2,$2) returning id",[ws,user])).rows[0].id;
+ const legacy=(await db.query("insert into products(workspace_id,code,name_en,name_zh,billing_unit,duration_zh,duration_en) values($1,'OLD','Legacy','旧版','PROJECT','一年','One year') returning id",[ws])).rows[0].id;
+ await db.query("begin");
+ await db.query("select set_config('app.user_id',$1,true),set_config('app.workspace_id',$2,true),set_config('app.aal','aal2',true)",[user,ws]);
+ await db.query("set local role crm_app");
+ await db.query("select public.set_product_price($1,'CNY',900,current_date)",[legacy]);
+ const spec=(await db.query("select spec_commit($1,$2) result",[{op:"save",requestKey:id(),confirmed:true,title:"Original scope",product:legacy,brief:{change:"Original"},sections:[]},owner.id])).rows[0].result;
+ const historical=(await db.query("select id from create_customer_quote(quote_no=>$1,target_organization=>$2,target_household=>null,target_opportunity=>null,target_product=>$3,target_bundle=>null,target_exchange_rate=>null,quote_currency=>'CNY',quote_subtotal=>900,quote_discount=>0,valid_through=>current_date+30,p_request_key=>$4)",["OLD-"+id(),org,legacy,id()])).rows[0].id;
+ await db.query("select submit_quote($1,'Review')",[historical]);await db.query("select idempotent_accept_quote($1,$2)",[historical,id()]);
+ const agreement=(await db.query("select id from convert_quote_to_contract($1,$2,current_date,current_date+100)",[historical,"OLD-"+id()])).rows[0].id;
+ await db.query("commit");
+ const commercial=async()=>(await db.query("select to_jsonb(v) quote,to_jsonb(c) contract,to_jsonb(s) spec,(select jsonb_agg(to_jsonb(h) order by h.id) from contract_versions h where h.contract_id=c.id) versions from quote_versions v,contracts c,product_specs s where v.quote_id=$1 and c.id=$2 and s.id=$3",[historical,agreement,spec.id])).rows;
+ const frozen=await commercial();assert.equal(frozen.length,1);assert.ok(!frozen[0].quote.line_items?.length);
  const previousImageSchema=await readDatabaseSchema(db);
 
  run(process.execPath,["scripts/db-migrate.mjs"]);
  const database=await readDatabaseSchema(db);
+ assert.deepEqual(await commercial(),frozen);
+ assert.equal((await db.query("select count(*)::int n from economic_policy_requests")).rows[0].n,0);
+ console.log("PASS untouched historical quote without lines, contract, definition and closed policy inbox");
  assert.equal(applicationRollbackDecision({migrationState:"COMPLETED",database,previousImageSchema}).status,"UNSAFE");
  console.log("PASS incompatible rollback refused",old.length,files.length);
  assert.deepEqual((await db.query("select name,checksum from app_meta.schema_migrations order by name")).rows,files.map(name=>({name,checksum:hash(readFileSync("db/migrations/"+name))})));
@@ -134,7 +152,8 @@ try{
  await assert.rejects(withAiActor(owner,c=>c.query('delete from economic_designations')));
  await assert.rejects(cmd(owner,{...initial,requestKey:id()}));
  if(process.env.PHASE10_CASE==="privacy"){
-  await (await import("./phase10-privacy.mjs")).privacyCase({db,env,ws,seed,owner,reviewer:await staff("SUPER_ADMIN"),run,other});
+  await seed.refund();
+  await (await import("./phase10-privacy.mjs")).privacyCase({reversed:true,db,env,ws,seed,owner,reviewer:await staff("SUPER_ADMIN"),run,other});
   assert.equal((await metric()).contribution,null);
   console.log("PASS Worker erase retains finance and blocks previous contribution");
  }else{

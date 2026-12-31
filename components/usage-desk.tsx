@@ -49,7 +49,7 @@ function Desk({search}:{search:string}){
  {data?<><form className={"surface "+css.panel} onSubmit={e=>{e.preventDefault();void send({op:"create",...Object.fromEntries(new FormData(e.currentTarget))});}}>
  <h2>{tr("登记实际消耗","Record consumption")}</h2>
  <label className="field"><span>{tr("运营计划及主体","Plan and reporting entity")}</span>
- <select value={data.duty} disabled={busy} onChange={e=>router.push(root+"?duty="+e.target.value)}>{data.options.map(d=><option value={d.duty} key={d.duty}>{d.caption}</option>)}</select></label>
+ <select value={data.duty} disabled={busy} onChange={e=>router.push(root+"?duty="+e.target.value)}>{data.options.map(d=><option value={d.duty} key={d.duty}>{d.caption.split(" · ").filter((part,i,parts)=>i>=3||part!==parts[i-1]).join(" · ")}</option>)}</select></label>
  <div className={css.grid}>{[["title",tr("资源名称","Resource")],["quantity",tr("实际数量","Quantity")],["document",tr("消耗凭据编号","Source reference")],["basis",tr("核验依据","Evidence")]].map(([name,label])=>
  <label className="field" key={name}><span>{label}</span><input name={name} inputMode={name==="quantity"?"decimal":undefined} required maxLength={80}/></label>)}
  <label className="field"><span>{tr("计量单位","Unit")}</span><select name="unit">{Object.entries(unit).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label>

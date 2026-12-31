@@ -122,8 +122,9 @@
   .app-frame.sidebar-collapsed { grid-template-columns: 76px minmax(0,1fr); }
   .sidebar-collapsed .sidebar { width: 76px; min-width: 0; padding-inline: 10px; }
   .sidebar-collapsed .sidebar-header { padding: 0; justify-content: center; }
-  .sidebar-collapsed .brand-logo-surface { width: 44px; height: 44px; padding: 4px; overflow: hidden; justify-content: flex-start; }
-  .sidebar-collapsed .brand-lockup.inverse .brand-logo { width: 154px; max-width: none; flex: 0 0 154px; }
+  /* The symbol occupies the first 45% of the 800 by 240 lockup. */
+  .sidebar-collapsed .brand-lockup.inverse .brand-logo-surface { width: 44px; height: 44px; padding: 0; overflow: hidden; justify-content: flex-start; }
+  .sidebar-collapsed .brand-lockup.inverse .brand-logo { width: 90px; max-width: none; flex: 0 0 90px; }
   .sidebar-collapsed .nav-group { margin-bottom: 10px; }
   .sidebar-collapsed .nav-group > p,
   .sidebar-collapsed .nav-link > span,

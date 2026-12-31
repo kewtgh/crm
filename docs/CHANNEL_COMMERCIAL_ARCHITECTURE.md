@@ -320,3 +320,7 @@ conversion rates, report CSV export (existing export resources do not cover this
 optional trends, revenue attribution, Channel Revenue/ROI, contract allocation, FX,
 partial settlement, bank payout, accounting, Sales Targets, Management Intelligence,
 AI and automated research/scraping. No production templates or rules are seeded.
+
+## v3.68.0
+
+渠道协议配置以正式版本为准。百分比输入以百分点表示，20 对应 2000 基点。每笔符合条件的原币收款按原规则计提，退款沿原应计冲回。固定金额按所选参与事件每个合格参与关系一次，分期不重复，也不自动按退款比例冲回。预览不产生应计。经济性主体政策另行审批，不决定费率。

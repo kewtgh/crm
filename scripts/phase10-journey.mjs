@@ -21,22 +21,31 @@ export function journey({db,ws,staff,owner,reader,reviewer,project,outside}){
   const t=(await refs(kind,subject)).find(x=>x.product===p);
   await post({op:"bind",kind,subject,product:p,line:t.line,stamp:t.stamp,...version,reason:"Confirmed service scope"});
  };
- async function prepare(need,second){
+ async function prepare(need,second,moreNeed){
   otherProduct=second;
   const source={need,project,basis:"PLAN-01",confirmed:true,judgment:"Test cadence",expires:"2099-01-01"};
   const save={op:"save",title:"Academic guidance",priority:"HIGH",problem:"Timing",proposition:"Monthly",audience:"Families",hypothesis:"Regularity helps",goal:"Pilot"};
   const concept=await confirm(await write({...save,...source,kind:"concept",feasibility:"Staff available"}));
   const convert={op:"convert",...concept,confirm:true,requestKey:id(),code:"INT-01",zh:"升学咨询",en:"School advisory",duration:"一季",durationEn:"Quarter",billing:"PROJECT"};
   product=(await write(convert)).product;assert.equal((await write(convert)).product,product);
-  strategy=await confirm(await write({...save,...source,kind:"strategy",product}));
+  await assert.rejects(write({...save,kind:"strategy",product,objectives:[{goal:"Cadence",starts:"2026-01-01",ends:"2027-01-01",method:"Manual",responsible:outside.authorization.userId}]}));
+  strategy=await confirm(await write({...save,...source,kind:"strategy",product,sources:[{...source,need:moreNeed,basis:"PLAN-02"}],objectives:[{goal:"Check cadence",starts:"2026-01-01",ends:"2027-01-01",method:"Manual",responsible:reader.authorization.userId}]}));
   const sourcePlan=async()=>(await listPlans(owner,{kind:"strategy",focus:strategy.id})).items[0];
+  assert.equal((await sourcePlan()).objectives[0].delegate.id,reader.authorization.userId);
   assert.equal((await sourcePlan()).source.need,need);
+  assert.equal((await sourcePlan()).sources[0].need,moreNeed);
+  strategy=await write({...strategy,op:"review",goalIndex:1,action:"MISSED",reason:"Insufficient sessions"});
+  assert.equal((await sourcePlan()).history[0].goal_index,1);
+  strategy=await write({...strategy,op:"withdraw",withdrawNeed:moreNeed});
+  assert.equal((await sourcePlan()).source.need,need);assert.ok(!(await sourcePlan()).sources);
   spec=await publish(product);
   assert.deepEqual(await one("select active,lifecycle_status,exists(select from product_prices where product_id=p.id) priced from products p where id=$1",[product]),{active:false,lifecycle_status:"DRAFT",priced:false});
   await one("select set_product_price($1,'CNY',900000,current_date)",[product]);
   await one("select idempotent_set_product_lifecycle($1,'ACTIVE',$2)",[product,id()]);
   await one("select set_product_price($1,'CNY',100,current_date)",[otherProduct]);
   const otherSpec=await publish(otherProduct);
+  const relation=await confirm(await write({...save,kind:"portfolio",role:"CORE",direction:"MAINTAIN",product,related:second,relation:"NEXT",relationship:"Transition to follow-up"}));
+  assert.equal((await listPlans(owner,{kind:"portfolio",focus:relation.id})).items[0].related_id,second);
   const org=(await db.query("insert into organizations(workspace_id,name_zh,name_en,owner_id,created_by) values($1,'虚构学校','Fictional school',$2,$2) returning id",[ws,owner.authorization.userId])).rows[0].id;
   cohort=id();
   await one("select save_product_cohort($1,null,$2,$3)",[cohort,{product_id:product,code:"INT-01",name_zh:"指导",name_en:"Advisory",intake_type:"CUSTOM",academic_year:"",application_open_on:null,application_deadline:null,start_on:null,end_on:null,target_enrollment:15,capacity:20,status:"RECRUITING",default_currency:"CNY",owner_id:owner.authorization.userId},id()]);
@@ -46,7 +55,31 @@ export function journey({db,ws,staff,owner,reader,reviewer,project,outside}){
    await one("select submit_quote($1,'Review')",[key]);await one("select idempotent_accept_quote($1,$2)",[key,id()]);
    return one("select * from convert_quote_to_contract($1,$2,current_date-365,current_date+365)",[key,"C-"+id()]);
   };
-  q=await quote();await bind("quote",q,spec);contract=await convertQuote(q);
+  q=await quote();await bind("quote",q,spec);
+  const previous=await one("select q.revision,v.id,v.line_items from quotes q join quote_versions v on v.quote_id=q.id where q.id=$1",[q]);
+  assert.equal(previous.line_items[0].productId,product);
+  const change={id:q,revision:previous.revision,subtotal:"900000",discount:"0",quantity:2,reason:"Confirmed two packages",zh:"服务",en:"Two packages",requestKey:id()};
+  const revise=async input=>(await one("select revise_commercial_quote($1,$2) result",[input,owner.id])).result;
+  assert.equal((await revise(change)).version,2);
+  assert.equal((await revise(change)).replayed,true);
+  await assert.rejects(revise({...change,requestKey:id()}),/QUOTE_CONFLICT/);
+  await assert.rejects(one("select submit_quote($1,'Needs a version')",[q]),/QUOTE_SPEC_REQUIRED/);
+  await bind("quote",q,spec);
+  contract=await convertQuote(q);
+  await assert.rejects(revise({...change,requestKey:id()}),/QUOTE_CONFLICT/);
+  assert.deepEqual((await one("select line_items from quote_versions where id=$1",[previous.id])).line_items,previous.line_items);
+  assert.equal((await one("select line_items from quote_versions where quote_id=$1 and version=2",[q])).line_items[0].quantity,2);
+  const discounted=await quote();
+  const rev=(await one("select revision from quotes where id=$1",[discounted])).revision;
+  await revise({...change,id:discounted,revision:rev,discount:"500",requestKey:id()});
+  await bind("quote",discounted,spec);
+  const pending=await one("select * from submit_quote($1,'Independent check')",[discounted]);
+  assert.equal(pending.status,"PENDING_DISCOUNT_APPROVAL");
+  const decideDiscount="select * from decide_approval($1,'APPROVED','Validated discount')";
+  await assert.rejects(one(decideDiscount,[pending.discount_approval_id]));
+  await withAiActor(reviewer,client=>client.query(decideDiscount,[pending.discount_approval_id]));
+  assert.equal((await one("select status from quotes where id=$1",[discounted])).status,"APPROVED");
+  console.log("PASS explicit discount, self-review denied, independent approval");
   const bundle=await one("select id from create_product_bundle('INT-SET','组合','Set',$1)",[JSON.stringify([product,second].map(productId=>({productId,optional:false,quantity:1,discountCeiling:0})))]);
   grouped=await quote(bundle.id);
   await bind("quote",grouped,spec);await bind("quote",grouped,otherSpec,second);
@@ -54,7 +87,9 @@ export function journey({db,ws,staff,owner,reader,reviewer,project,outside}){
   assert.equal((await refs("contract",bundleContract.id)).length,2);
   console.log("PASS reviewed research → need → concept → draft → V1 → price → quote, bundle and contracts");
   seed=await seedEconomics({db,ws,owner,reviewer,staff,journey:{product,cohort,org,contract}});
-  assert.equal(seed.product,product);assert.equal(seed.cohort,cohort);await one("select link_contract_enrollment($1,$2,$3,$4)",[id(),contract.id,seed.en.id,id()]);
+  assert.equal(seed.product,product);assert.equal(seed.cohort,cohort);assert.equal(seed.entities[0].contract.id,contract.id);
+  assert.equal((await one("select count(*)::int n from contract_specified_services where contract_id=$1 and source_quote_line_reference='LINE_1'",[contract.id])).n,2);
+  console.log("PASS revised single quote, original converted contract, LINE_1 service, attestation, posting",q,contract.id);
   await one("select save_student_success_case($1,null,$2,$3)",[id(),{enrollment_id:seed.en.id,status:"ACTIVE",
    owner_id:owner.authorization.userId,health_status:"UNKNOWN",next_review_on:seed.d("2027-01-15"),success_summary:null,plan_summary:"Coaching"},id()]);
   manager=await staff("OPERATIONS_MANAGER");recorder=await staff("OPERATIONS_SPECIALIST");
@@ -63,7 +98,7 @@ export function journey({db,ws,staff,owner,reader,reviewer,project,outside}){
  const issued=async(actor,kind,batch,op=null,entity=null)=>(await db.query("insert into product_duties(workspace_id,user_id,kind,product_id,cohort_id,plan_id,entity_id,expires,approval_reference) values($1,$2,$3,$4,$5,$6,$7,now()+interval '1 day','SYN-01') returning id",[ws,actor.authorization.userId,kind,product,batch,op,entity])).rows[0].id;
  const send=(x,actor=manager)=>writeOperation(actor,{reason:"Checked",requestKey:id(),...x});
  const move=async(op,opt={},actor=manager)=>{plan=await send({op,id:plan.id,revision:plan.revision,...opt},actor);return plan.item};
- async function setup(task){
+ async function setup(task,improvement){
   const {d}=seed;
   const create={op:"create",title:"Annual support",product,spec:spec.id,cohort,starts:d("2026-07-01"),ends:d("2026-12-31"),review:d("2026-12-31"),goal:"Support learners",requirements:"Prepare staff",requestKey:id()};
   await assert.rejects(send(create));await assert.rejects(readOperations(manager,{}));
@@ -91,6 +126,35 @@ export function journey({db,ws,staff,owner,reader,reviewer,project,outside}){
    const [ref]=await refs(kind,key);assert.equal(ref.assigned.id,spec.id);assert.equal(ref.current.id,v2.id);
   }
   assert.equal((await readOperations(manager,{focus:plan.id})).items[0].spec_id,spec.id);
+  // The ordinary administrator needs no delegated duties. A returned draft cannot end V1.
+  const admin=await staff("ADMIN");
+  const annual={title:"Parallel plan",starts:create.starts,ends:create.ends,review:create.review,goal:create.goal,requirements:create.requirements};
+  let draft=await send({...annual,op:"create",product,spec:v2.id},admin);
+  const update=async(op,data={},actor=admin)=>{
+   draft=await send({op,id:draft.id,revision:draft.revision,...data},actor);return draft;
+  };
+  const add={title:"Review",required:true,category:"QUALITY",requirement:"Check",responsible:admin.authorization.userId,due:create.ends};
+  await update("add",add);await update("submit");await update("approve",{},owner);
+  const prior=draft;
+  const next={...annual,op:"revise",spec:v2.id,id:prior.id,revision:prior.revision};
+  draft=await send(next,admin);await assert.rejects(send(next,admin));
+  assert.equal((await readOperations(admin,{focus:draft.id})).entries.length,0);
+  const check=(await update("add",add)).item;
+  await update("submit");await update("return",{},owner);
+  const status=async()=> (await readOperations(admin,{focus:prior.id})).items[0].status;
+  assert.equal(await status(),"PREPARING");await update("submit");await update("approve",{},owner);
+  assert.equal(await status(),"PREPARING");
+  await assert.rejects(update("start"));await assert.rejects(update("switch",{priorRevision:prior.revision+1}));
+  await update("switch",{priorRevision:prior.revision});assert.equal(await status(),"CANCELLED");
+  await update("verify",{item:check,state:"PASS"});await update("start");
+  const template=id(),instance=id();
+  await one("select public.save_workflow_template($1,null,$2,$3)",[template,{name_zh:"准备",name_en:"Prepare",product_id:product,workflow_type:"ADMISSIONS",description:"",steps:[{id:id(),sequence:10,name_zh:"准备",name_en:"Prepare",step_kind:"TASK",required:true,default_owner_role:null,offset_basis:"WORKFLOW_START",offset_days:0,task_config:{title_zh:"准备",title_en:"Prepare",description:"",priority:"NORMAL"},milestone_config:null,checkpoint_config:null}]},id()]);
+  await one("select public.change_workflow_template($1,1,'ACTIVATE',null,$2)",[template,id()]);
+  await update("workflow",{template});
+  await one("select public.instantiate_workflow($1,$2,1,$3,null,$4,$5)",[instance,template,seed.en.id,owner.authorization.userId,id()]);
+  await update("workflow",{instance});
+  assert.equal((await readOperations(admin,{focus:draft.id})).events.filter(e=>e.workflow).length,2);
+  console.log("PASS ADMIN no duties, assigned check, V1 during return, stale switch refusal, V2, template and instance");
   const paymentCount=async()=>JSON.stringify((await db.query("select (select count(*) from payments) payments,(select count(*) from recognized_revenue_facts) facts")).rows);
   const originalCounts=await paymentCount();
   return async()=>{
@@ -123,6 +187,9 @@ export function journey({db,ws,staff,owner,reader,reviewer,project,outside}){
    console.log("PASS same quote, enrollment, V1 plan preserved under V2, task DONE gate, manager, specialist, 12/10/8");
    await economics(a);
    await move("review",{state:"PARTIAL",actual:"Eight verified hours",basis:"Session register",variance:"Two hours unused",issues:"Schedule",followUp:"Review"});
+   const review=await update("review",{improvement,state:"PARTIAL",actual:"One ready item",basis:"Checks",variance:"Limited",issues:"Timing",followUp:"Review"},owner);
+   const observed=(await readOperations(owner,{focus:review.id})).events[0];
+   assert.equal(observed.improvement,improvement);assert.equal(observed.observation.passed,1);
    await move("close");
    for(const key of [duty,permission])await db.query("update product_duties set revoked_at=now() where id=$1",[key]);
    await assert.rejects(usage(submit));await assert.rejects(send(create));

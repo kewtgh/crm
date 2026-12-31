@@ -221,3 +221,37 @@
 .journey-links summary { color: var(--brand); cursor: pointer; padding-block: var(--space-8); }
 .journey-focus { outline: 2px solid var(--brand); outline-offset: 2px; scroll-margin-block: 104px; }
 .journey-validity { display: contents; }
+
+.finance-advanced {
+  padding: 14px 18px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.finance-advanced summary {
+  font-weight: 650;
+  cursor: pointer;
+  color: var(--primary, #106769);
+}
+.finance-advanced[open] summary { margin-bottom: 12px; }
+.finance-advanced > .surface { padding: 0; border: 0; box-shadow: none; }
+.finance-advanced .form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%, 230px),1fr));
+  align-items: end;
+  gap: 12px;
+}
+.finance-advanced input:not([type="checkbox"]), .finance-advanced select {
+  max-width: 100%;
+  min-width: 0;
+}
+.catalog-extension .surface-heading button { flex-shrink: 0; }
+.catalog-extension .surface-heading { flex-wrap: wrap; }
+
+/* Shield the drawer's top padding when long content scrolls under the sticky heading. */
+.record-drawer > .drawer-heading::before {
+  content: "";
+  position: absolute;
+  inset: -32px 0 100%;
+  background: inherit;
+  pointer-events: none;
+}

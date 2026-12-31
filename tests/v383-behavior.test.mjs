@@ -38,7 +38,7 @@ test("models teams as records with editable leads and scoped approval authority"
   assert.match(capabilities, /"approvals\.decide"/);
 });
 
-test("lets administrators execute terminal decisions without super-admin approval", async () => {
+test("retains administrator terminal decisions while requiring independent staff exports", async () => {
   const [migration, approvalRoute, finance, exports] = await Promise.all([
     source("db/migrations/202608110075_structured_profiles_teams_and_terminal_approvals.sql"),
     source("app/api/approvals/route.ts"),
@@ -49,7 +49,12 @@ test("lets administrators execute terminal decisions without super-admin approva
   assert.match(migration, /ADMIN_TERMINAL_EXECUTION/);
   assert.match(approvalRoute, /\["SUPER_ADMIN","ADMIN"\]\.includes\(user\.role\)/);
   assert.match(finance, /\["SUPER_ADMIN","ADMIN"\]\.includes\(user\.role\)/);
-  assert.match(exports, /\["SUPER_ADMIN","ADMIN"\]\.includes\(user\.role\)/);
+  assert.doesNotMatch(exports, /executeSuperAdminApproval/);
+  assert.match(exports, /direct:false/);
+  assert.match(approvalRoute, /"CRM_EXPORT","CONTRACT_EXPORT","PERFORMANCE_SUMMARY"\]\.includes\(parsed\.data\.type\)/);
+  const guard=await source("db/migrations/202612310183_staff_export_approval.sql");
+  assert.match(guard,/new.requester_id=new.decided_by/);
+  assert.match(guard,/public.approval_actor_can_decide\(old.id\) is not true/);
 });
 
 test("stores rich structured education profiles and supports Markdown narratives", async () => {

@@ -38,7 +38,7 @@ export async function seedEconomics({db:client,ws,owner,reviewer,staff,journey})
   const fromQuote=journey&&label==="A";
   const org = fromQuote?journey.org:uuid(), product = channel.product;
   if(!fromQuote)await client.query("insert into public.organizations(id,workspace_id,name_zh,name_en,owner_id,created_by) values($1,$2,'示例机构'||$4,'Example Organization '||$4,$3,$3)", [org, ws, maker,label]);
-  const contract=(await client.query(`select * from public.create_buyer_contract($1,$2,null,$3,'${d("2026-01-01")}','${d("2026-12-31")}','CNY',900000)`,["EX-"+label,org,product])).rows[0];
+  const contract=fromQuote?journey.contract:(await client.query(`select * from public.create_buyer_contract($1,$2,null,$3,'${d("2026-01-01")}','${d("2026-12-31")}','CNY',900000)`,["EX-"+label,org,product])).rows[0];
   await client.query('select * from public.link_contract_enrollment($1,$2,$3,$4)',[uuid(),contract.id,channel.en.id,uuid()]);
   const cv = await one("select id,version,snapshot from public.contract_versions where contract_id=$1 order by version desc limit 1", [contract.id]);
   await foundation("CONTRACT_ACCEPT", cv.id, { reference: "EX-ACCEPTANCE",quote_version_id:cv.snapshot.source_quote_version_id }, cv.version);
@@ -82,7 +82,7 @@ export async function seedEconomics({db:client,ws,owner,reviewer,staff,journey})
   async function recognize(key,day,accepted) {
     await context();
     const source=await activity(day);
-    const x=await service(key,undefined,undefined,[source],true,undefined,{currency:"CNY",accepted});
+    const x=await service(key,undefined,undefined,[source],true,undefined,{currency:"CNY",accepted,quoteLine:fromQuote?"LINE_1":undefined});
     await evidence(x,{source,day});
     const ready=await approved(await evaluate(x));
     await context(poster);
@@ -107,7 +107,26 @@ export async function seedEconomics({db:client,ws,owner,reviewer,staff,journey})
   for(const bad of [{0:uuid()},{1:uuid()},{4:""},{7:maker},{9:d("2025-12-29")}])
    await assert.rejects(configure(0,"ACTIVATE",bad),/MANDATE_INVALID/);
   assert.equal((await one("select count(*)::int n from economic_mandates where entity_id=$1",[entity])).n,0);
-  await configure(0,"ACTIVATE");
+  if(label==="A"){
+   const invoke=async (cmd,actor=owner)=>{
+    await context(actor.authorization.userId);
+    try{return (await one("select public.economic_policy_request($1,$2) result",[{entity,...cmd},actor.id])).result;}
+    finally{await client.query("reset role");}
+   };
+   const payload={operation:"ACTIVATE",revision:0,instrument:"EX-ONLY-0",approval:"EX-APPROVAL-0",starts:d("2026-01-01"),expires:d("2027-12-31"),reviewer:checker,requestKey:id()};
+   await assert.rejects(invoke({...payload,op:"PREVIEW",reviewer:maker}));
+   await assert.rejects(invoke({...payload,op:"SUBMIT"},auditor));
+   assert.equal((await invoke({...payload,op:"PREVIEW"})).dryRun,true);
+   assert.equal((await invoke({op:"READ"})).revision,0);
+   const request=await invoke({...payload,op:"SUBMIT"});
+   assert.ok((await invoke({...payload,op:"SUBMIT"})).replayed);
+   assert.equal((await invoke({op:"READ"},reviewer)).active,false);
+   const accept={op:"APPROVE",revision:0,id:request.id,requestKey:id()};
+   await assert.rejects(invoke(accept));await assert.rejects(invoke(accept,auditor));
+   await invoke(accept,reviewer);assert.ok((await invoke(accept,reviewer)).replayed);
+   assert.ok((await invoke({op:"READ"})).active);
+   console.log("PASS mandate preview, independent session, reviewer identity, receipt and activation");
+  }else await configure(0,"ACTIVATE");
   await assert.rejects(configure(1,"ACTIVATE"),/MANDATE_CONFLICT/);
   async function revise(x,amount,day="2026-01-31") {
     await context(verifier);await att("WITHDRAW",x.e.id,{reference:"EX-REVISED-BASIS"},x.e.revision);await context();

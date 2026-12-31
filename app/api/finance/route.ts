@@ -36,12 +36,10 @@ async function post(request:Request){
       :parsed.data.operation==="requestRefund"
         ?record?.approval_request_id
         :undefined;
-    const direct=["SUPER_ADMIN","ADMIN"].includes(user.role)&&(parsed.data.operation==="submitQuote"||parsed.data.operation==="requestRefund");
+    const direct=["SUPER_ADMIN","ADMIN"].includes(user.role)&&parsed.data.operation==="requestRefund";
     let execution;
     if(direct&&typeof approvalId==="string"){
-      if(parsed.data.operation!=="requestRefund"){
-        execution=await executeSuperAdminApproval(approvalId);
-      }else if(record?.status==="PENDING_APPROVAL"){
+      if(record?.status==="PENDING_APPROVAL"){
         try {
           execution=await executeSuperAdminApproval(approvalId);
         } catch(error) {
