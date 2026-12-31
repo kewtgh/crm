@@ -199,6 +199,12 @@ try{
      await form.locator(".select-trigger,[role=combobox]").first().click();
      await ap.locator('[role=option]').first().click();
      await form.locator('[name=title]').fill("Annual services II");await form.locator('[name=reason]').fill("Review for the new period");
+     const marks=await form.locator("label.field:has(input[name=title]),label.field:has(input[name=reason])").evaluateAll(fields=>
+      fields.map(field=>{
+       const span=field.querySelector("span");
+       return {required:field.querySelector("input").required,marks:((span.textContent+getComputedStyle(span,"::after").content).match(/\*/g)??[]).length};
+      }));
+     assert.deepEqual(marks,[{required:true,marks:1},{required:true,marks:1}]);
      await screenshot(ap,passName+"/admin-revision",1280);
      await post(ap,"/api/product-operations",()=>button(ap,"确认保存").click());
      const data=await db.query("select status,revision,previous_id from operating_plans where id=$1 or previous_id=$1 order by previous_id nulls first",[a1.id]);
@@ -335,6 +341,11 @@ try{
    await nav(restricted,"/product-economics");
    assert.doesNotMatch(await restricted.locator("body").innerText(),/100,000|60,000|30,000/);
    await screenshot(restricted,passName+"/restricted",390);
+   const metrics=restricted.locator(".ux-dashboard-business .metric-card > div");
+   await metrics.first().waitFor({state:"visible",timeout:8500});
+   const widths=await metrics.evaluateAll(items=>items.map(item=>[item.clientWidth,item.parentElement.clientWidth]));
+   assert.ok(widths.length>0 && widths.every(([label,card])=>label>=card*0.75),"mobile dashboard text must use the card width when icons are hidden");
+   console.log("mobile dashboard [text px,card px]",widths);
    writeFileSync(passName+"/report.json",JSON.stringify({
      runAt,runId:process.env.QA_RUN_ID,phase:process.env.QA_RUN_PHASE,browser:"ms-playwright/chromium-1260",
      executable:rt.chromium1260Path(),browserVersion:browser.version(),evidence:identity.candidate(base),

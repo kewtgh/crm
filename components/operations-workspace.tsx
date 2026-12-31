@@ -88,7 +88,7 @@ function Editor({op,p,item,resource,data,back}:{op:string;p?:Plan;item?:Item;res
  const [ref,setRef]=useState<Option>(),[flow,setFlow]=useState("template");
  const prod=p?.product_id||product?.id;
  function field(key:string,value?:string,required=false,date=false){
-  return <label className="field" key={key}><span>{l(key==="review"?"reviewDate":key)}{required?" *":""}</span>
+  return <label className="field" key={key}><span>{l(key==="review"?"reviewDate":key)}{required&&<span className="required-indicator" aria-hidden="true"> *</span>}</span>
   {date?<DateInput name={key} defaultValue={value??""} required={required}/>:<input name={key} required={required} maxLength={key==="title"?120:key==="unit"?32:600} defaultValue={value??""} inputMode={["confirmed","quantity"].includes(key)?"decimal":undefined}/>}</label>;
  }
  const options=(key:string,list:readonly string[])=><label className="field"><span>{l(key)}</span><select name={key} required defaultValue=""><option value="">—</option>{list.map(k=><option key={k} value={k}>{l(k)}</option>)}</select></label>;

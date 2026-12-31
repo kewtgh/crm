@@ -547,7 +547,7 @@ select:not([multiple]) { appearance:none; background-image:url("data:image/svg+x
  .ux-dashboard .focus-task > div { grid-column:2; grid-row:1; min-width:0; }
  .ux-dashboard .focus-task .status-badge { display:inline-flex; grid-column:3; grid-row:1; }
  .ux-dashboard-business .metric-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
- .ux-dashboard-business .metric-card { padding:10px; min-height:80px; }
+ .ux-dashboard-business .metric-card { grid-template-columns:minmax(0,1fr); padding:10px; min-height:80px; }
  .ux-dashboard-business .metric-icon { display:none; }
  .ux-dashboard-operations { grid-template-columns:1fr; }
 }

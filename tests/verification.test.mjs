@@ -40,6 +40,18 @@ test("Every tracked or proposed test and every registered command exists",()=>{
     else if(args[0]==="run")assert.ok(scripts[args[1]],args[1]);
   }
 });
+test("Governance references resolve in a Git checkout, independent of private local files",()=>{
+  const tracked=new Set(execFileSync("git",["ls-files","--cached","-z"],{encoding:"utf8",maxBuffer:8388608}).split("\0"));
+  for(const source of ["AGENTS.md","docs/INDEX.md","docs/REGRESSION_TESTING.md","docs/DEVELOPMENT_CONTRACTS.md",
+    "docs/UI_ACCEPTANCE_STANDARD.md","docs/ENGINEERING_GOVERNANCE.md"]){
+    const links=readFileSync(source,"utf8").matchAll(/\]\(([^)]+)\)/g);
+    for(const [,href] of links){
+      if(/^(https?:|mailto:|#)/.test(href))continue;
+      const target=path.posix.join(path.posix.dirname(source),href.split("#")[0]);
+      assert.ok(tracked.has(target)&&existsSync(target),source+" links to untracked or missing "+target);
+    }
+  }
+});
 test("Release closure, duplicate, cycle, conditional proof and unknown scope",()=>{
   assert.equal(ordered([...registry.keys()]).length,registry.size);
   for(const id of ["migration-input","registry","public","contracts","deploy","docker","journey","research","privacy","cost","economics","revenue","release-smokes"])
