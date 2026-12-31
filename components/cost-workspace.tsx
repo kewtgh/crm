@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {useSearchParams} from "next/navigation";
+import {FinanceGuidance} from "./finance-guidance";
 import {apiFetch,ApiClientError} from "@/lib/api-client";
 import type {CostData} from "@/lib/product-cost-repository";
 import {useI18n} from "./i18n-provider";
@@ -19,7 +20,7 @@ const labels:Record<string,string>={
  behavior:"成本习性|Behavior",UNKNOWN:"未知|Unknown",FIXED:"固定|Fixed",VARIABLE:"变动|Variable",MIXED:"混合|Mixed",amount:"金额|Amount",currency:"币种|Currency",rate:"实际单位成本|Actual unit cost",rate_basis:"成本率依据|Rate source",rate_from:"费率起|Rate from",rate_to:"费率止|Rate through",rateBasis:"成本率依据|Rate source",rateFrom:"费率起|Rate from",rateTo:"费率止|Rate through",
  reason:"操作理由与核验依据|Decision & evidence",adjustment:"调整日期|Correction date",expected:"应纳入来源|Expected sources",checked:"已核实来源|Checked sources",limitations:"缺失、排除原因及限制|Gaps, exclusions & limits",conclusion:"人工结论|Assessment",
  DRAFT:"草稿|Draft",PENDING:"待审核|Pending",VERIFIED:"已核验|Verified",POSTED:"已确认|Confirmed",REVERSING:"待冲销|Reversal pending",REVERSED:"已冲销|Reversed",ALLOCATING:"分配待审|Allocation pending",VOID:"已作废|Void",SCOPED:"指定非佣金口径完整|Non-commission scope checked",INCOMPLETE:"不完整|Incomplete",INSUFFICIENT:"证据不足|Insufficient evidence",stale:"需重新复核|Recheck required",
- COST_INVALID:"请检查日期、数量、币种、来源与必填项。|Check dates, values, currency, scope and required fields.",COST_DENIED:"需要有效主体授权与双因素认证。|Active entity authority and AAL2 required.",COST_CONFLICT:"版本冲突，请刷新核对。|Revision conflict. Refresh to verify.",COST_DUPLICATE:"重复来源、目标或分类。|Duplicate source, target or category.",COST_EXCESS:"分配超出原始金额。|Allocation exceeds source.",COST_INCOMPLETE:"缺少已确认成本，或有待审、跨期、未计价或未分配事项。|Check confirmed costs, pending, overlapping, unpriced or unallocated items.",COST_LOCKED:"当前状态不允许操作。|Action unavailable.",COST_SOURCE:"来源受限，或消耗范围及期间不一致。|Restricted source or usage scope and period mismatch.",
+ COST_INVALID:"请检查日期、数量、币种、来源与必填项。|Check dates, values, currency, scope and required fields.",COST_DENIED:"请核对当前主体的成本职责与记录权限。|Check your cost authority and record access.",COST_CONFLICT:"版本冲突，请刷新核对。|Revision conflict. Refresh to verify.",COST_DUPLICATE:"重复来源、目标或分类。|Duplicate source, target or category.",COST_EXCESS:"分配超出原始金额。|Allocation exceeds source.",COST_INCOMPLETE:"缺少已确认成本，或有待审、跨期、未计价或未分配事项。|Check confirmed costs, pending, overlapping, unpriced or unallocated items.",COST_LOCKED:"当前状态不允许操作。|Action unavailable.",COST_SOURCE:"来源受限，或消耗范围及期间不一致。|Restricted source or usage scope and period mismatch.",
  created_at:"登记时间|Recorded",posted_at:"确认时间|Confirmed",remaining:"未分配|Unallocated",net:"有效净额|Net",adjusted_on:"调整日期|Adjustment date",actual:"实际消耗|Actual",original:"原记录|Original",number:"编号|Number",status:"状态|Status"
 };
 function useText(){
@@ -110,16 +111,17 @@ function Editor({data,row,op,kind,back}:{data:CostData;row?:Row;op:string;kind:s
 const tabs=["overview","COST","USAGE","categories","REVIEW","commissions"];
 function Workspace({query}:{query:string}){
  const {tr,l}=useText(),{t}=useI18n();
- const [data,load]=useState<CostData|Pick<CostData,"profiles">>(),[error,fail]=useState(""),[editor,open]=useState<{op:string;row?:Row}>();
+ const [data,load]=useState<CostData|Pick<CostData,"profiles">>(),[error,fail]=useState<ApiClientError>(),[editor,open]=useState<{op:string;row?:Row}>();
  const params=new URLSearchParams(query),page=Number(params.get("page")||1);
  useEffect(()=>{
   const c=new AbortController();
   const q=new URLSearchParams(query);
   for(const [k,v] of [...q])if(!v)q.delete(k);
-  apiFetch<CostData>(endpoint+"?"+q,{cache:"no-store",signal:c.signal}).then(load).catch(err=>{if(!c.signal.aborted)fail(err.status===403?"denied":"error");});
+  apiFetch<CostData>(endpoint+"?"+q,{cache:"no-store",signal:c.signal}).then(load).catch(err=>{if(!c.signal.aborted)fail(err instanceof ApiClientError?err:new ApiClientError("COST_UNAVAILABLE",500));});
   return ()=>c.abort();
  },[query]);
- if(!data)return <section className="surface" role="status">{error==="denied"?l("COST_DENIED"):error?<button onClick={()=>location.reload()}>{tr("读取失败，重试","Load failed. Retry")}</button>:t("common.loading")}</section>;
+ if(error?.status===403)return <div className="page-stack"><PageHeader title={t("ia.productCosts")}/><FinanceGuidance failure={error} root={root}/></div>;
+ if(!data)return <section className="surface" role="status">{error?<button onClick={()=>location.reload()}>{tr("读取失败，重试","Load failed. Retry")}</button>:t("common.loading")}</section>;
  if(!("info" in data))return <section className="surface page-stack"><h2>{tr("选择报告主体","Select reporting entity")}</h2>{data.profiles.map(x=><a className="secondary-button" key={x.entity} href={root+"?"+query+"&entity="+x.entity}>{x.name}</a>)}</section>;
  const {rows,info,summary,events,splits}=data;
  const r=params.has("focus")?rows[0]:undefined,view=String(r?.kind??params.get("view")??"overview");

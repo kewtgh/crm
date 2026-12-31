@@ -9,7 +9,9 @@ await runManagementIntegration(async({client,context,ws,otherWs,stranger,admin,s
  const entity=randomUUID(),key=randomUUID(),data={owner:admin,approver:checker,profile:{legal_name:'Fictional Reporting Entity',accounting_framework:'Fictional Framework',business_timezone:config.timezone,allowed_currencies:['CNY'],cutoff_reference:'Fictional cutoff',correction_reference:'Fictional correction',retention_reference:'Fictional retention',authority_reference:'Fictional appointment'}};
  const command=async(c,d,k=randomUUID(),e=entity)=>(await get('select public.revenue_admin_configuration_command($1,$2,$3,$4) x',[c,e,d,k])).x;
  await context(sales);await assert.rejects(get('select public.revenue_admin_configuration_read()'),/ROLE_FORBIDDEN/);await assert.rejects(command('PROFILE_CREATE',data),/ROLE_FORBIDDEN/);
- await context(admin);await client.query("select set_config('app.aal','aal1',false)");await assert.rejects(command('PROFILE_CREATE',data),/MFA_REQUIRED/);await context(admin);
+ await context(admin);await client.query("select set_config('app.aal','aal1',false)");
+ await assert.rejects(get('select public.revenue_admin_configuration_read()'),/MFA_REQUIRED/);
+ await assert.rejects(command('PROFILE_CREATE',data),/MFA_REQUIRED/);await context(admin);
  const profile=await command('PROFILE_CREATE',data,key);assert.equal(profile.status,'DRAFT');assert.deepEqual(await command('PROFILE_CREATE',data,key),profile);await assert.rejects(command('PROFILE_CREATE',{...data,owner:checker},key),/REUSE|conflict|CONFLICT/);
  assert.equal((await get("select public.revenue_has_authority($1,'POSTING_AUTHORITY') x",[entity])).x,false,'configuration never grants posting');
  await command('PERIOD_CREATE',{period_key:'FICTIONAL-01',start_on:'2026-01-01',end_on:'2026-01-31'});await assert.rejects(command('PERIOD_CREATE',{period_key:'OVERLAP',start_on:'2026-01-15',end_on:'2026-02-01'}),/overlap/);
@@ -30,6 +32,19 @@ await runManagementIntegration(async({client,context,ws,otherWs,stranger,admin,s
  assert.deepEqual(await edit(),await edit());
  assert.equal((await get('select family_relationship from public.household_person_records where id=$1',[member.id])).family_relationship,'OTHER');
  assert.equal((await get('select count(*) n from public.household_person_records where household_id=$1 and family_relationship=$2',[created.household.id,'MOTHER'])).n,'1','editing one relationship preserves the other parent');
+ // Daily operating model. Existing ADMIN proposes, a distinct SUPER_ADMIN checks. No PLAN or USAGE.
+ await client.query('reset role');
+ await client.query("update public.workspace_memberships set role='SUPER_ADMIN' where workspace_id=$1 and user_id=$2",[ws,checker]);
+ await context(admin);
+ const daily=randomUUID();
+ await command('PROFILE_CREATE',data,randomUUID(),daily);
+ await command('PROFILE_SUBMIT',{revision:1,reference:'EX-ADMIN-1'},randomUUID(),daily);
+ await context(checker);
+ await command('PROFILE_APPROVE',{revision:2,reference:'EX-OWNER-1'},randomUUID(),daily);
+ const capabilities=async()=>get("select public.cost_access($1) as access, public.revenue_has_authority($1,'POLICY_OWNER') as maker,public.revenue_has_authority($1,'POLICY_APPROVER') as checker,public.revenue_has_authority($1,'POSTING_AUTHORITY') as poster",[daily]);
+ assert.deepEqual(await capabilities(),{access:true,maker:false,checker:true,poster:false});
+ await context(admin);assert.deepEqual(await capabilities(),{access:true,maker:true,checker:false,poster:false});
+ console.log('PASS ADMIN maker and SUPER_ADMIN checker without separate product duties');
  await client.query('reset role');await client.query("update public.workspace_memberships set role='SUPER_ADMIN' where workspace_id=$1 and user_id=$2",[ws,admin]);await context(admin);
  assert.ok((await get('select public.revenue_admin_configuration_read() x')).x.profiles.some(p=>p.reporting_entity_id===entity));
  await command('PERIOD_CREATE',{period_key:'FICTIONAL-02',start_on:'2026-02-01',end_on:'2026-02-28'});

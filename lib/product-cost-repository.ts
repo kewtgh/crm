@@ -1,4 +1,5 @@
 import {z} from "zod";
+import {missingEntity} from "./finance-guidance";
 import {ApiError} from "./api";
 import {withAiActor,type AiActor} from "./ai/repository";
 import {hasCapability} from "./capabilities";
@@ -60,7 +61,7 @@ export async function readCosts(a:AiActor,input:unknown){
     (await db.query("select public.cost_default_allowed($1) ok",[profiles[0].entity])).rows[0].ok?profiles[0]:undefined);
   if(!info){
    if(!q.entity&&!q.focus&&!q.picker&&profiles.length>0)return {profiles};
-   throw new ApiError("COST_DENIED",403);
+   return missingEntity(db,a.authorization.role,"COST_DENIED",!!(q.entity||q.focus||q.picker));
   }
   // Validated UUID from the authorized profile, never interpolated from input.
   const entity="'"+info.entity+"'::uuid";

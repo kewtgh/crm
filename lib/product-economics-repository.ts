@@ -1,5 +1,6 @@
 import {z} from "zod";
 import type {PoolClient} from "pg";
+import {missingEntity} from "./finance-guidance";
 import {ApiError} from "./api";
 import {withAiActor,type AiActor} from "./ai/repository";
 import {hasCapability} from "./capabilities";
@@ -68,7 +69,7 @@ export async function readEconomics(a:AiActor,input:unknown){
  return withAiActor(a,async db=>{
   const entities=z.array(profile).parse((await db.query("select * from public.economic_entities()")).rows);
   const current=entities.find(p=>p.entity===q.entity);
-  if(!entities.length||q.entity&&!current)throw new ApiError("ECON_DENIED",403);
+  if(!entities.length||q.entity&&!current)return missingEntity(db,a.authorization.role,"ECON_DENIED",!!q.entity);
   if(q.picker){
    const src=q.picker==="product"?"public.products":"public.product_cohorts";
    const options=z.array(option).parse((await db.query(`select * from (select id,concat_ws(' · ',code,nullif(name_zh,code),case when name_en is distinct from name_zh then nullif(name_en,code) end) label

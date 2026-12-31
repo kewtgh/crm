@@ -131,6 +131,9 @@ try{
   return input;
  }
  await A.configure(1,"WITHDRAW",{4:"EX-ONLY-0"});
+ const withoutMandate=await metric();
+ assert.deepEqual([withoutMandate.revenue,withoutMandate.cost,withoutMandate.contribution],["100000.00","60000.00",null]);
+ console.log("PASS no mandate: authorized revenue and costs remain independent, contribution blocked");
  await assert.rejects(cmd(owner,{entity:A.entity,accrual:earned,revision:0,op:"PROPOSE"}));
  await A.configure(2,"ACTIVATE");
  const initial=await assign(A.entity,earned);

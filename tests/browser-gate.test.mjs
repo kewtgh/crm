@@ -5,7 +5,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import runtime from "../scripts/lib/chromium-runtime-path.cjs";
-import { write, seal, merge, releasePhases, managementActions } from "../scripts/lib/browser-gate.mjs";
+import { write, seal, merge, releasePhases, managementActions, financeActions } from "../scripts/lib/browser-gate.mjs";
 
 function fixture(t){
   mkdirSync("work",{recursive:true});
@@ -20,8 +20,8 @@ function fixture(t){
     mkdirSync(dir,{recursive:true});
     const report={browser:"ms-playwright/chromium-1260",browserVersion:runtime.browserVersion,executable:"test",
       phase:name,runId:run.id,evidence:{...input},runAt:new Date().toISOString(),errors:[],warnings:[],identity:{created:1,cleaned:1},pages:[{}]};
-    if(name==="management"){
-      report.actions=managementActions;
+    if(name==="management"||name==="finance-setup"){
+      report.actions=name==="management"?managementActions:financeActions;
       report.pages=Array.from({length:30},(_,i)=>({name:String(i)}));
       for(const page of report.pages)writeFileSync(path.join(dir,page.name+".png"),Buffer.alloc(1050));
     }
@@ -38,9 +38,14 @@ test("All pinned phases required, a single successful targeted receipt cannot re
   complete(releasePhases[0]);assert.throws(()=>merge(root,run));
   assert.ok(!existsSync(path.join(root,"report.json")));
   for(const phase of releasePhases.slice(1))complete(phase);
-  assert.equal(merge(root,run).length,12);
+  assert.ok(releasePhases.includes("finance-setup"));
+  assert.equal(merge(root,run).length,13);
   const file=path.join(root,"phases",releasePhases[2],"report.json");
   writeFileSync(file,"{");assert.throws(()=>merge(root,run),/damaged/);
+});
+test("Finance setup requires independent activation and real pagination evidence",t=>{
+  const {complete}=fixture(t);
+  assert.throws(()=>complete("finance-setup",r=>{r.actions=r.actions.filter(x=>x!=="active");}));
 });
 for(const [name,change] of Object.entries({
   failure:r=>r.errors.push("error"),cleanup:r=>r.identity.cleaned--,empty:r=>r.pages=[],

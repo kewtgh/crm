@@ -1,4 +1,8 @@
-# Implementation status — v3.68.1 release candidate
+# Implementation status — v3.68.2 release candidate
+
+## v3.68.2 · 财务配置和渠道分析
+
+[收入配置](REVENUE_CONFIGURATION.md)按会话、主体状态及有效职责提示，表单对字段错误、独立审批和原请求恢复分别处理。[渠道账户对比](CHANNEL_COMMERCIAL_ARCHITECTURE.md)使用数据库分页。新增 184、185 两项向前迁移，保留原 188 项，未启用真实政策或授予岗位。
 
 ## v3.68.1 · [工程治理与验证](ENGINEERING_GOVERNANCE.md)
 

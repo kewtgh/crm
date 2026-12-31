@@ -302,7 +302,7 @@ arrays and explicit redaction. Student PII, sensitive narratives and hidden subj
 are absent. Account quality summaries use only a narrow current-visible account-rule set;
 cached contact/enrollment findings are excluded to avoid indirect visibility leaks.
 
-Pagination returns 50 accounts per page, with full permission-filtered summary totals.
+Since v3.68.2 (migration 184), the account comparison defaults to 10 accounts per page. `pageSize` accepts only 5, 10 or 20. Both the API and `channel_analytics` reject invalid sizes. The database sorts with an organization identity tie-breaker before applying limit and offset. Changing filters, sort order or page size restarts at page 1. The account count, performance totals and commission summaries cover the entire authorized filtered set.
 Sorts are explicit name, primary contributions, ACTIVE enrollments or human-confirmed tier;
 no black-box ranking or Account Score. The bounded PostgreSQL fixture exercises the real
 query plan; existing indexes suffice for that tested workload, without speculative indexes.

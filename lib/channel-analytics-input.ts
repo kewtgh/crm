@@ -5,12 +5,15 @@ export function formatChannelCommissionAmount(value:string,locale:string){
  return `${value.startsWith("-")?"−":""}${formatFinanceAmount(value.replace(/^-/,""),locale)}`;
 }
 
+export const channelPageSizes=[5,10,20] as const;
+const pageSize=z.preprocess(value=>typeof value==="string" && /^(5|10|20)$/.test(value)?Number(value):value,
+ z.literal(channelPageSizes));
 const date=z.iso.date();
 export const channelAnalyticsFilters=z.object({
  from:date.optional(),to:date.optional(),organization:z.uuid().optional(),owner:z.uuid().optional(),
  product:z.uuid().optional(),cohort:z.uuid().optional(),tier:z.enum(["S","A","B","C","D","UNKNOWN"]).optional(),
  stage:z.enum(["PROSPECT","CONTACTING","ACTIVE","PAUSED","ENDED","KEY_PERSON_ENGAGED","NEEDS_QUALIFIED","SOLUTION_PROPOSED","PARTNERSHIP_AGREED","RECRUITMENT_ACTIVATED","ONGOING_ENABLEMENT"]).optional(),
- page:z.coerce.number().int().min(1).max(100000).optional(),sort:z.enum(["name","primary","active","tier"]).optional()
+ pageSize:pageSize.optional(),page:z.coerce.number().int().min(1).max(100000).optional(),sort:z.enum(["name","primary","active","tier"]).optional()
 }).strict().refine(f=>!f.from||!f.to||(f.from<=f.to&&Date.parse(f.to)-Date.parse(f.from)<=3660*86400000),{message:"Invalid period"});
 export type ChannelAnalyticsFilters=z.infer<typeof channelAnalyticsFilters>;
 export type CommissionExposure={currency:string;net:string;open:string;earned:string;reversals:string;period_net:string};

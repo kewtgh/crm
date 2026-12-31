@@ -2,6 +2,7 @@ import { security, fast, integration, release, registry, ordered } from "./regis
 
 // A path may select several rules. Unclassified and infrastructure edits fail towards more coverage.
 const impact = [
+  [/revenue.configuration|revenue-administration|finance-guidance|cost-workspace|economics-workspace|channel.analytics|channel.account.pagination/, "finance-setup", ["finance-ui","configuration-db","economics","cost","revenue"]],
   [/strategy|planning|research|improvement/, "strategy", ["research","journey","management-ui"]],
   [/specification|product-spec|catalog|product-price/, "spec", ["products","journey","cohorts","management-ui"]],
   [/quote|contract|commercial|payment|refund|commission|revenue/, "revenue", ["commercial-links","journey","revenue","economics","management-ui"]],
@@ -41,7 +42,7 @@ export function select(scope,domains=[],files=[]){
   }
   if(reasons.has("release-smokes")){
     // Full already covers management and application includes the production build.
-    reasons.delete("management-ui");reasons.delete("build");
+    reasons.delete("management-ui");reasons.delete("finance-ui");reasons.delete("build");
   }
   const ids=ordered([...reasons.keys()]);
   return {scope,domains,files,selected:ids.map(id=>({id,why:reasons.get(id)??["prerequisite"]})),

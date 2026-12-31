@@ -169,6 +169,39 @@ try{
  const retained=await analytics();assert.equal(retained.commissionByCurrency.find(x=>x.currency==='CNY').net,'10000.00');assert.equal(retained.items.find(x=>x.organizationId===school).snapshot.primaryContributions,1);
  assert.ok(!JSON.stringify(retained).match(/student-a|passport|student_name|guardian/i));
  await managementCheck?.({client,context,ws,retained:true});
+ await client.query('reset role');
+ // Deliberately tied tiers and metrics. Check all four sort keys against the same authorized account set.
+ const extra=[];
+ for(let n=0;n<21;n++)extra.push(await org(ws,admin,'Tied school '+n));
+ await context();
+ for(const pageSize of [1,50,21,11,-5,0,5.1,'10',false,null,{},[]])
+  await assert.rejects(analytics({pageSize}),/channel_analytics_input_invalid/);
+ // Pin the business snapshot (including asOf) for comparisons across pages.
+ await client.query('begin isolation level repeatable read read only');
+ const first=await analytics();
+ assert.equal(first.pageSize,10);assert.equal(first.items.length,10);
+ const expected=new Set([...retained.items.map(it=>it.organizationId),...extra]);
+ assert.equal(first.total,expected.size);
+ const summary=result=>Object.fromEntries(Object.entries(result).filter(([key])=>!["filters","items","page","pageSize"].includes(key)));
+ for(const sort of ['name','active','primary','tier']){
+  let ordered;
+  for(const pageSize of [5,10,20]){
+   const ids=[];
+   for(let page=1;page<=Math.ceil(first.total/pageSize)+1;page++){
+    const result=await analytics({sort,pageSize,page});
+    assert.deepEqual(summary(result),summary(first));
+    assert.equal(result.page,page);assert.equal(result.pageSize,pageSize);
+    assert.equal(result.items.length,Math.min(pageSize,first.total-ids.length));
+    ids.push(...result.items.map(it=>it.organizationId));
+   }
+   assert.equal(ids.length,expected.size);assert.deepEqual(new Set(ids),expected);
+   if(ordered)assert.deepEqual(ids,ordered);else ordered=ids;
+  }
+ }
+ await client.query('commit');
+ await context(sales);const restrictedTotal=(await analytics({pageSize:5})).total;
+ assert.equal((await analytics({pageSize:20,page:2})).total,restrictedTotal);
+ console.log('PASS channel account pagination, invalid sizes, ties, full totals and authorized pages.');
  console.log('PASS channel analytics golden path: explicit lead claim/qualification/stage, decision map, opportunities/events, distinct attribution, canonical commission/refund/settlement, currencies, RLS/redaction, privacy retention.');
  console.log('PASS commission PostgreSQL: agreement versions/terms, fixed events, canonical payment, shared no-double-count, refund after PAID settlement, multi-currency, real settlement race, sensitive permissions/RLS, immutable ledger, privacy retention.');
 }finally{

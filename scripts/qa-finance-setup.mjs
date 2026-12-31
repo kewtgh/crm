@@ -1,0 +1,366 @@
+import assert from 'node:assert/strict';
+import { randomBytes,randomUUID as id } from 'node:crypto';
+import { copyFileSync,readdirSync,readFileSync,writeFileSync,mkdirSync } from 'node:fs';
+import path from 'node:path';
+import {createHash} from 'node:crypto';
+import identity from './lib/qa-identity.cjs';
+import {readDatabaseSchema,applicationRollbackDecision} from './lib/deployment-schema.mjs';
+import pg from 'pg';
+import {hash} from 'argon2';
+import rt from './lib/chromium-runtime-path.cjs';
+import {qaTotp} from './lib/qa-totp.mjs';
+import {isolatedDatabase,productionServer} from './lib/synthetic-stack.mjs';
+const out=process.env.QA_OUTPUT_DIR;
+assert.ok(out && process.env.QA_RUN_PHASE==='finance-setup');
+const runAt=new Date().toISOString(),actions=[],pages=[],errors=[];
+function passed(name){actions.push(name);console.log('PASS finance',name);}
+const {env,run,dispose}=await isolatedDatabase();
+const ws=id(),base=env.APP_URL;
+env.CRM_WORKSPACE_ID=ws;
+env.NODE_ENV='test';
+env.MIGRATION_DATABASE_URL=env.DATABASE_ADMIN_URL;
+const db=new pg.Client({connectionString:env.DATABASE_ADMIN_URL,statement_timeout:15000});
+const query=async(sql,values)=>(await db.query(sql,values)).rows;
+let stop,browser;
+try {
+ await db.connect();
+ run(process.execPath,['scripts/db-bootstrap.mjs']);
+ // Use the real migrator twice. Temporary copies are owned and removed by the isolated stack.
+ const oldRoot=path.dirname(env.OBJECT_STORAGE_LOCAL_ROOT);
+ const files=readdirSync('db/migrations').filter(f=>f.endsWith('.sql')).sort();
+ const old=files.filter(name=>name<'202612310184');
+ assert.equal(old.length,188);
+ mkdirSync(path.join(oldRoot,'db/migrations'),{recursive:true});
+ mkdirSync(path.join(oldRoot,'scripts'));
+ for(const name of old)copyFileSync('db/migrations/'+name,path.join(oldRoot,'db/migrations',name));
+ const migrator=path.join(oldRoot,'scripts/db-migrate.mjs');
+ copyFileSync('scripts/db-migrate.mjs',migrator);
+ run(process.execPath,[migrator]);
+ await query("insert into workspaces(id,name,slug,turnstile_enabled) values($1,'Training Lab','lab',false)",[ws]);
+ const staff=async(role,name)=>{
+  const uid=id(),password="L!7"+randomBytes(25).toString('hex');
+  await query("insert into app_auth.accounts(id,email,username,must_change_password,email_confirmed_at) values($1,$2,$3,false,now())",[uid,uid+'@example.invalid',name]);
+  await query("insert into app_auth.password_credentials(user_id,password_hash,parameters) values($1,$2,$3)",[uid,await hash(password),{algorithm:'argon2id'}]);
+  await query("insert into user_profiles(user_id,username,display_name_zh,display_name_en) values($1,$2::text,$2,$2)",[uid,name]);
+  await query("insert into workspace_memberships(workspace_id,user_id,role,must_change_password) values($1,$2,$3,false)",[ws,uid,role]);
+  return {uid,name,password};
+ };
+ const owner=await staff("SUPER_ADMIN","lab-owner"),admin=await staff("ADMIN","lab-manager");
+ await query("insert into organizations(workspace_id,name_zh,name_en,owner_id,created_by) select $1,'示例学校 '||n,'Example School '||n,$2,$2 from generate_series(1,27) n",[ws,admin.uid]);
+ const accounts=()=>query('select id,name_zh,owner_id from organizations where workspace_id=$1 order by id',[ws]);
+ const before=await accounts();assert.equal(before.length,27);
+ const previousImageSchema=await readDatabaseSchema(db);
+ run(process.execPath,['scripts/db-migrate.mjs']);
+ assert.deepEqual(await accounts(),before);
+ const database=await readDatabaseSchema(db);
+ assert.equal(applicationRollbackDecision({migrationState:'COMPLETED',database,previousImageSchema}).status,'UNSAFE');
+ assert.deepEqual(await query('select name,checksum from app_meta.schema_migrations order by name'),files.map(name=>({
+  name,checksum:createHash('sha256').update(readFileSync('db/migrations/'+name)).digest('hex')
+ })));
+ console.log('upgrade',old.length,files.length,'original accounts preserved, ledger and rollback checked');
+ passed('upgrade');
+ stop=await productionServer(env);
+ browser=await rt.launchChromium1260(rt.chromium1260Path());
+ const shot=async(p,name)=>{
+  await p.waitForTimeout(400);
+  pages.push({name,address:new URL(p.url()).pathname,width:p.viewportSize().width,lang:await p.locator('html').getAttribute('lang')});
+  await p.screenshot({path:out+'/'+name+'.png',fullPage:true});
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ };
+ const login=async(actor,lang='zh-CN',challenge=false)=>{
+  const ctx=await browser.newContext({viewport:{width:1440,height:990}});
+  await ctx.addCookies([{name:'lumina-locale',value:lang,url:base}]);
+  const p=await ctx.newPage();p.setDefaultTimeout(12000);
+  p.on('pageerror',e=>errors.push(e.name));
+  console.log('Login',actor.name,lang);
+  await p.goto(base+'/login');
+  await p.fill('[name=identifier]',actor.name);await p.fill('[name=password]',actor.password);
+  await p.waitForSelector('.captcha-status.verified',{timeout:85000}).catch(async e=>{console.log('captcha',await p.locator('.captcha-status').textContent());throw e});
+  await p.click('.auth-submit');
+  await p.waitForURL('**/'+(challenge?'mfa-challenge':'mfa-setup'));
+  for(const url of ['/api/product-costs','/api/product-economics','/api/revenue/configuration']){
+   const denied=await ctx.request.get(base+url);
+   assert.equal(denied.status(),403);
+   const payload=await denied.json();
+   assert.equal(payload.code,'MFA_REQUIRED');
+   assert.equal(payload.error.details.verification,challenge?'challenge':'setup');
+  }
+  if(challenge)return p;
+  const secret=(await p.locator('.mfa-enrollment code').textContent()).trim();
+  await p.fill('[name=code]',qaTotp(secret));await p.click('.auth-submit');
+  await p.waitForSelector('.recovery-code-reveal');
+  if(lang==='en'){
+   const csrf=(await ctx.cookies()).find(c=>c.name==='crm_csrf').value;
+   const pref=await ctx.request.patch(base+'/api/settings',{headers:{origin:base,'x-csrf-token':csrf},data:{section:'locale',locale:lang}});
+   assert.ok(pref.ok());
+  }
+  return p;
+ };
+ const config=async p=>{
+  await p.goto(base+'/finance/revenue');
+  await p.getByRole('button',{name:/^(收入配置|Revenue configuration)$/}).first().click();
+ };
+ const refs=['cutoff_reference','correction_reference','retention_reference','authority_reference'];
+ const fill=async p=>{
+  await p.fill('[name=legal_name]','示例教学中心');
+  await p.selectOption('[name=accounting_framework]','CASSBE');
+  for(const [i,ref] of refs.entries())await p.fill('[name='+ref+']','《示例管理制度》v1 第 '+(i+1)+' 节');
+  await p.selectOption('[name=owner]',owner.uid);
+  assert.ok(await p.locator('[name=approver] option[value="'+owner.uid+'"]').isDisabled());
+  await p.selectOption('[name=approver]',admin.uid);
+  await p.locator('.revenue-currency input').fill('CNY');
+  await p.getByRole('option',{name:'CNY',exact:true}).click();
+  await p.locator('[name=legal_name]').click();
+ };
+ const endpoint='/api/revenue/configuration';
+ const p=await login(owner);
+ const r=await login(admin,'en');
+ const challenge=await login(owner,'zh-CN',true);
+ await challenge.waitForSelector('.mfa-code-field input');
+ await shot(challenge,'session-aal1');
+ passed('mfa');
+ const request=async(tab,url,body)=>{
+  const cookies=await tab.context().cookies();
+  const result=body?await tab.request.post(base+url,{headers:{origin:base,'x-csrf-token':cookies.find(c=>c.name==='crm_csrf').value},data:body}):await tab.request.get(base+url);
+  return {code:result.status(),json:await result.json()};
+ };
+ const scope=async(tab,page,reason,name,width=1440)=>{
+  await tab.setViewportSize({width,height:990});
+  const response=tab.waitForResponse(res=>new URL(res.url()).pathname==='/api/'+page.split('?')[0]);
+  await tab.goto(base+'/'+page);
+  const result=await response;
+  assert.equal(result.status(),reason?403:200);
+  if(reason){
+   await tab.locator('[data-reason="'+reason+'"]').waitFor();
+   assert.equal(await tab.locator('main a[href="/mfa-challenge"]').count(),0);
+   assert.ok(await tab.locator('main a[href="/finance/revenue"]').isVisible());
+  }else{
+   await tab.getByText('示例教学中心',{exact:false}).first().waitFor({state:'attached'});
+  }
+  if(tab===r)assert.equal(await tab.locator('html').getAttribute('lang'),'en');
+  if(name&&page==='product-economics'&&!reason){
+   await tab.selectOption('select[name=entity]',entity);
+   await tab.selectOption('select[name=currency]','CNY');
+  }
+  if(name)await shot(tab,name);
+  return result.json();
+ };
+ for(const page of ['product-costs','product-economics'])await scope(p,page,'EMPTY','empty-'+page);
+ passed('empty');
+ // An already open workspace can outlive its elevated session. Switch only the
+ // same synthetic user's browser cookies, retaining the real AAL1 session.
+ await p.goto(base+'/finance/revenue');
+ const elevated=await p.context().cookies();
+ await p.context().addCookies(await challenge.context().cookies());
+ await p.getByRole('button',{name:'收入配置',exact:true}).first().click();
+ await p.locator('[role=dialog] a[href="/mfa-challenge"]').waitFor();
+ await shot(p,'verify-session');
+ await p.context().addCookies(elevated);
+ await config(p);
+ await p.waitForSelector('[name=legal_name]');
+ await p.keyboard.press('Escape');
+ await p.locator('[role=dialog]').waitFor({state:'hidden'});
+ await config(p);await fill(p);
+ const drawer=tab=>tab.locator('[role=dialog]');
+ const save=tab=>drawer(tab).locator('.drawer-actions button');
+ const post=async(tab,status=200)=>{
+  const response=tab.waitForResponse(res=>res.url().endsWith(endpoint)&&res.request().method()==='POST');
+  await save(tab).click();
+  const res=await response,body=await res.json();
+  assert.equal(res.status(),status,'configuration '+status+' vs '+res.status()+' '+body.code);
+  if(status!==200){
+   assert.ok(body.error.requestId);
+   assert.equal(body.error.requestId,res.headers()['x-request-id']);
+   assert.equal(await drawer(tab).locator('a[href^="/mfa-"]').count(),0);
+  }else assert.equal(body.accepted,true);
+  return {body,input:res.request().postDataJSON()};
+ };
+ const account=p.locator('[name=legal_name]'),ref=p.locator('[name=cutoff_reference]');
+ assert.match(await drawer(p).innerText(),/AAL2/);
+ await shot(p,'configuration');
+ await p.setViewportSize({width:390,height:870});
+ await account.focus();await shot(p,'configuration-mobile');
+ await p.setViewportSize({width:1440,height:990});
+ await drawer(p).locator('.revenue-responsibilities').scrollIntoViewIfNeeded();
+ await shot(p,'responsibilities');
+ await p.locator('.revenue-currency .multi-selection-summary button').click();
+ assert.equal((await post(p,400)).body.error.details.field,'data.profile.allowed_currencies');
+ await p.waitForSelector('.revenue-currency input:focus[aria-invalid=true]');
+ await shot(p,'currency-error');
+ await p.locator('.revenue-currency input').fill('CNY');
+ await p.getByRole('option',{name:'CNY',exact:true}).click();
+ await ref.fill('   ');
+ const invalid=await post(p,400);
+ assert.equal(invalid.body.error.details.field,'data.profile.cutoff_reference');
+ await p.waitForSelector('[name=cutoff_reference]:focus[aria-invalid=true]');
+ assert.ok(await ref.evaluate(node=>node.getAttribute('aria-describedby').split(' ').some(v=>document.getElementById(v)?.classList.contains('field-error'))));
+ assert.equal(await account.inputValue(),'示例教学中心');
+ await shot(p,'field-error');
+ await p.keyboard.press('Tab');assert.ok(await p.locator('[name=correction_reference]:focus').count());
+ await ref.fill('《示例管理制度》v1 第 1 节');
+ const valid=structuredClone(invalid.input);
+ valid.data.profile.cutoff_reference=await ref.inputValue();
+ const cases=[
+  [{profile:{allowed_currencies:['人民币']}},'data.profile.allowed_currencies','currency'],
+  [{profile:{allowed_currencies:['ZZZ']}},'data.profile.allowed_currencies','currency'],
+  [{profile:{correction_reference:'a'.repeat(201)}},'data.profile.correction_reference','length'],
+  [{approver:owner.uid},'data.approver','distinct']
+ ];
+ for(const [change,field,reason] of cases){
+  const data={...valid.data,...change,profile:{...valid.data.profile,...change.profile}};
+  const result=await request(p,endpoint,{...valid,data,requestKey:id()});
+  assert.equal(result.code,400);assert.equal(result.json.code,'REVENUE_INPUT_INVALID');
+  assert.deepEqual(result.json.error.details.issues,[{path:field,reason}]);
+  assert.ok(!JSON.stringify(result.json).includes('示例教学中心'));
+ }
+ passed('fields');
+ const rows=()=>query('select reporting_entity_id,status,revision from revenue_reporting_profiles where workspace_id=$1',[ws]);
+ assert.equal((await rows()).length,0);
+ // Commit in the real server, lose only the reply. Retry must keep the exact original intent.
+ let original;
+ await p.route('**'+endpoint,async route=>{
+  assert.equal(route.request().method(),'POST');
+  original=route.request().postData();
+  const reply=await route.fetch();assert.equal(reply.status(),200);
+  await route.abort('failed');
+ },{times:1});
+ await save(p).click();
+ await p.getByRole('button',{name:'用原请求重试'}).waitFor();
+ assert.equal((await rows()).length,1);
+ await shot(p,'retry-original');
+ const retry=await post(p);
+ assert.equal(JSON.stringify(retry.input),original);
+ const ledger=await query("select operation from mutation_receipts where workspace_id=$1 and request_key=$2",[ws,retry.input.requestKey]);
+ assert.deepEqual(ledger,[{operation:'REVENUE_ADMIN_CONFIGURATION'}]);
+ assert.equal((await rows()).length,1);
+ passed('uncertain');
+ const entity=retry.input.entity;
+ const status=async(tab,value)=>{
+  await tab.locator('[data-profile-status="'+value+'"]').waitFor();
+  const list=await rows();
+  assert.deepEqual(list.map(x=>[x.reporting_entity_id,x.status]),[[entity,value]]);
+  console.log('profile',value,list[0].revision);
+ };
+ await status(p,'DRAFT');
+ await scope(r,'product-costs','DRAFT','draft-cost',768);
+ await p.fill('[name=reference]','管理决定 EX-01');const submission=await post(p);
+ await status(p,'IN_REVIEW');passed('draft');
+ await scope(p,'product-economics','IN_REVIEW','pending-economics',390);
+ const self=await request(p,endpoint,{command:'PROFILE_APPROVE',entity,requestKey:id(),data:{revision:2,reference:'EX-02'}});
+ assert.equal(self.code,403);
+ await r.setViewportSize({width:1440,height:990});await config(r);await status(r,'IN_REVIEW');
+ assert.ok((await drawer(r).innerText()).includes(owner.name));
+ await shot(r,'independent-review');passed('review');
+ // Fail just the subsequent GET. The retry must read, never approve again.
+ let approvals=0,drop=true;
+ const observe=async route=>{
+  if(route.request().method()==='POST')approvals++;
+  else if(drop){drop=false;return route.abort('failed');}
+  return route.continue();
+ };
+ await r.route('**'+endpoint,observe);
+ await r.fill('[name=reference]','EX-02');await post(r);
+ const refresh=drawer(r).locator('[data-feedback] button');
+ await refresh.waitFor();await shot(r,'refresh-only');
+ await refresh.click();await status(r,'ACTIVE');assert.equal(approvals,1);
+ await r.unroute('**'+endpoint,observe);
+ await r.reload();await config(r);await status(r,'ACTIVE');
+ const state=await request(r,endpoint),profile=state.json.profiles[0];
+ assert.equal(state.json.aal,'aal2');
+ assert.equal(profile.business_timezone,state.json.timezone);
+ assert.deepEqual(profile.allowed_currencies,['CNY']);assert.equal(profile.accounting_framework,'CASSBE');
+ for(const key of refs.slice(0,3))assert.equal(profile[key],valid.data.profile[key]);
+ assert.deepEqual(profile.duties.map(d=>[d.role,d.name,d.reference]),[
+  ['POLICY_APPROVER',admin.name,valid.data.profile.authority_reference],['POLICY_OWNER',owner.name,valid.data.profile.authority_reference]
+ ]);
+ assert.equal((await query('select id from product_duties where workspace_id=$1',[ws])).length,0);
+ assert.equal((await query('select entity_id from economic_mandates where workspace_id=$1',[ws])).length,0);
+ await shot(r,'active-configuration');passed('active');
+ const dates=async(from,to)=>{
+  await r.fill('[name=period_key]','FY 01');
+  await r.fill('[name=start_on]',from);await r.fill('[name=end_on]',to);
+ };
+ await dates('2026-12-31','2026-12-01');
+ assert.equal((await post(r,400)).body.error.details.issues[0].reason,'order');
+ await dates('2026-12-01','2026-12-31');
+ await post(r);
+ await drawer(r).getByText(/FY 01/).waitFor();
+ await dates('2026-12-31','2027-01-31');await r.fill('[name=period_key]','FY 02');
+ assert.equal((await post(r,409)).body.code,'REVENUE_PERIOD_OVERLAP');
+ await r.waitForSelector('[name=start_on]:focus[aria-invalid=true]');
+ await shot(r,'overlap');passed('periods');
+ for(const tab of [p,r]){
+  const actor=tab===p?'owner':'admin';
+  for(const route of ['product-costs','product-economics']){
+   const data=await scope(tab,route,null,actor+'-'+route,tab===p?1440:390);
+   if(route==='product-costs')assert.deepEqual([data.info.maker,data.info.checker],[tab===p,tab===r]);
+   else assert.equal(data.entities[0].entity,entity);
+  }
+ }
+ const wrong=await scope(p,'product-costs?entity='+id(),'SELECTION','reselect');
+ assert.ok(!JSON.stringify(wrong).includes('示例教学中心'));passed('scope');
+ const channels='/api/analytics/channels';
+ for(const value of ['0','5.5','50','abc','10&pageSize=5']){
+  const invalidPage=await request(p,channels+'?pageSize='+value);
+  assert.equal(invalidPage.code,400);assert.equal(invalidPage.json.code,'CHANNEL_ANALYTICS_INPUT_INVALID');
+ }
+ const pageOf=async(action,count,page)=>{
+  const response=p.waitForResponse(res=>new URL(res.url()).pathname===channels);
+  await action();
+  const res=await response;
+  assert.equal(res.status(),200);
+  const data=await res.json();
+  assert.deepEqual([data.total,data.pageSize,data.page],[27,count,page]);
+  await p.waitForFunction(n=>document.querySelectorAll('.channel-account-grid article').length===n,data.items.length);
+  return data;
+ };
+ const first=await pageOf(()=>p.goto(base+'/reports/channels?tier=UNKNOWN&sort=primary'),10,1);
+ const pager=p.locator('.pagination');
+ const size=pager.locator('select');
+ assert.deepEqual(await size.locator('option').allTextContents(),['5','10','20']);
+ assert.equal(await size.inputValue(),'10');assert.equal(first.items.length,10);
+ await shot(p,'accounts-10');
+ const second=await pageOf(()=>pager.getByRole('button',{name:'2',exact:true}).click(),10,2);
+ const combined=[...first.items,...second.items].map(a=>a.organizationId);
+ assert.equal(new Set(combined).size,20);
+ const twenty=await pageOf(()=>size.selectOption('20'),20,1);
+ assert.deepEqual(twenty.items.map(a=>a.organizationId),combined);
+ assert.equal(twenty.filters.tier,'UNKNOWN');assert.equal(twenty.filters.sort,'primary');
+ await shot(p,'accounts-20');
+ await pageOf(()=>pager.getByRole('button',{name:'2',exact:true}).click(),20,2);
+ await p.getByRole('button',{name:/^筛选 ·/}).click();
+ await p.getByLabel(/^排序依据/).selectOption('name');
+ const filtered=await pageOf(()=>p.getByRole('button',{name:'应用筛选',exact:true}).click(),20,1);
+ assert.equal(filtered.filters.sort,'name');
+ await p.setViewportSize({width:390,height:870});
+ await pageOf(()=>size.selectOption('5'),5,1);await shot(p,'accounts-5-mobile');
+ passed('pagination');
+
+ // The independent approver revokes the former owner's assignment through the domain command.
+ await query("select set_config('app.user_id',$1,false),set_config('app.workspace_id',$2,false),set_config('app.aal','aal2',false)",[admin.uid,ws]);
+ await query('set role crm_app');
+ const [assignment]=await query("select id,revision from revenue_authority_assignments where workspace_id=$1 and reporting_entity_id=$2 and authority='POLICY_OWNER'",[ws,entity]);
+ await query("select public.revenue_foundation_command($1,'AUTHORITY_REVOKE',$2,$3,$4,$5)",[entity,assignment.id,assignment.revision,{reference:'EX-03'},id()]);
+ await query('reset role');
+ const hidden=await request(p,endpoint);
+ assert.equal(hidden.json.setup,'UNASSIGNED');
+ for(const list of ['profiles','periods','administrators'])assert.deepEqual(hidden.json[list],[]);
+ assert.equal((await request(p,endpoint,retry.input)).code,403);
+  assert.equal((await request(p,endpoint,submission.input)).code,403);
+ for(const route of ['product-costs','product-economics']){
+  await scope(p,route,'UNASSIGNED','revoked-'+route);
+  const old=await request(p,'/api/'+route+'?entity='+entity),unknown=await request(p,'/api/'+route+'?entity='+id());
+  assert.equal(old.code,403);assert.equal(unknown.code,403);
+  assert.deepEqual(old.json.error.details,unknown.json.error.details);
+  assert.ok(!JSON.stringify(old.json).includes(entity));
+ }
+ passed('revocation');
+ assert.deepEqual(errors,[]);
+ writeFileSync(path.join(out,'report.json'),JSON.stringify({
+  runAt,runId:process.env.QA_RUN_ID,phase:process.env.QA_RUN_PHASE,browser:'ms-playwright/chromium-1260',
+  executable:rt.chromium1260Path(),browserVersion:browser.version(),evidence:identity.candidate(base),
+  actions,pages,errors,warnings:[],identity:{created:0,cleaned:0}
+ },null,2));
+}finally{
+ try{await browser?.close();stop?.();await db.end();}finally{dispose();}
+}

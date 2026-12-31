@@ -16,10 +16,11 @@ type MultiSelectProps<T extends SelectOption> = {
  disabled?:boolean;
  readOnly?:boolean;
  floating?:boolean;
+ errorId?:string;
 };
 
 export function SearchableMultiSelect<T extends SelectOption>({
- label,value,onChange,search,max,required=false,disabled=false,readOnly=false,floating=false,
+ label,value,onChange,search,max,required=false,disabled=false,readOnly=false,floating=false,errorId,
 }:MultiSelectProps<T>){
  const {t}=useI18n();
  const id=useId(),root=useRef<HTMLDivElement>(null),input=useRef<HTMLInputElement>(null),activeOption=useRef<HTMLButtonElement>(null);
@@ -127,7 +128,8 @@ export function SearchableMultiSelect<T extends SelectOption>({
     <input id={id} ref={input} value={query} maxLength={80} disabled={disabled} autoComplete="off"
      placeholder={t("common.typeToSearch")} role="combobox" aria-expanded={open} aria-autocomplete="list"
      aria-controls={open?id+"-options":undefined} aria-activedescendant={open&&active?id+"-option-"+index:undefined}
-     aria-required={required||undefined} aria-describedby={floating&&max===1?undefined:id+"-count"}
+     aria-required={required||undefined} aria-invalid={errorId?true:undefined}
+     aria-describedby={[floating&&max===1?null:id+"-count",errorId].filter(Boolean).join(" ")||undefined}
      onFocus={()=>setExpanded(true)} onClick={()=>setExpanded(true)}
      onChange={event=>{setResult(null);setPage(1);setIndex(0);setQuery(event.target.value);setExpanded(true);}}
      onKeyDown={event=>{

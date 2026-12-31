@@ -50,9 +50,9 @@ for(const phase of selectedPhases){
   const started=Date.now();
   await runBounded({
     command:process.execPath,
-    args:phase.name==="management"?["--import","tsx","scripts/qa-management.mjs"]:[browserScript],
+    args:phase.name==="finance-setup"?["scripts/qa-finance-setup.mjs"]:phase.name==="management"?["--import","tsx","scripts/qa-management.mjs"]:[browserScript],
     label:"Chromium "+phase.name,timeoutMs:phase.timeout*1000,
-    idleTimeoutMs:phase.name==="management"?90000:30000,heartbeatMs:10000,
+    idleTimeoutMs:phase.name==="finance-setup"?120000:phase.name==="management"?90000:30000,heartbeatMs:10000,
     env:{...baseEnvironment,...phase.env,QA_OUTPUT_DIR:phaseOutput,QA_RUN_PHASE:phase.name,QA_RUN_ID:id}
   });
   if(releasePhases.includes(phase.name))seal(rootOutput,run,phase.name,Date.now()-started);

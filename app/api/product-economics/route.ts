@@ -1,4 +1,5 @@
 import {apiRoute,ApiError} from "@/lib/api";
+import {requireFinanceSession} from "@/lib/finance-guidance";
 import {getCurrentSession} from "@/lib/auth";
 import {readAiJson} from "@/lib/ai/http";
 import {mutationIsTrusted} from "@/lib/request-security";
@@ -8,6 +9,7 @@ const headers={"cache-control":"private, no-store","referrer-policy":"no-referre
 async function actor(){
  const current=await getCurrentSession();
  if(!current)throw new ApiError("AUTH_REQUIRED",401);
+ requireFinanceSession(current.user);
  return current;
 }
 export const GET=apiRoute(async(request:Request)=>{

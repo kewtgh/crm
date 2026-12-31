@@ -60,12 +60,14 @@ export function Pagination({
   pageSize,
   onPage,
   onPageSize,
+  pageSizeOptions = PAGE_SIZE_OPTIONS,
 }: {
   page: number;
   totalPages: number;
   total: number;
   pageSize: number;
   onPage: (page: number) => void;
+  pageSizeOptions?: readonly number[];
   onPageSize?: (pageSize: number) => void;
 }) {
   const { t } = useI18n();
@@ -77,7 +79,7 @@ export function Pagination({
         {onPageSize && <label>
           <span>{t("common.pageSize")}</span>
           <select value={pageSize} onChange={(event) => onPageSize(Number(event.target.value))}>
-            {PAGE_SIZE_OPTIONS.map((value) => <option value={value} key={value}>{value}</option>)}
+            {pageSizeOptions.map((value) => <option value={value} key={value}>{value}</option>)}
           </select>
         </label>}
       </div>

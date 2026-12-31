@@ -155,6 +155,9 @@
   "scripts/qa-management-trends.cjs": [
     "scripts/browser-qa-chromium-1260.cjs"
   ],
+  "scripts/qa-finance-setup.mjs": [
+    "scripts/browser-qa-chromium-1260.mjs"
+  ],
   "scripts/qa-management.mjs": [
     "scripts/browser-qa-chromium-1260.mjs"
   ],
@@ -599,7 +602,7 @@
     "test:management:projection:postgres"
   ],
   "scripts/test-v334-contact-access-postgres.mjs": [],
-  "scripts/test-v334-followup-postgres.mjs": [],
+  "scripts/test-v334-followup-postgres.mjs": ["configuration-db"],
   "scripts/test-v334-staff-roles-postgres.mjs": [],
   "scripts/test-v4-upgrade.mjs": [
     "scripts/test-student-reports-postgres.mjs",

@@ -59,6 +59,8 @@ const suites = [
   npm("commission","test:commissions:postgres",160,{...postgres,domain:"commission"}),
   node("release-smokes","scripts/release-gate.mjs",2300,{...browser,type:"API + browser",requires:["application"],proof:["Staged Chromium 1260 QA passed","Release gate passed"]}),
   npm("build","build:raw",300,{type:"production build"}),
+  node("configuration-db","scripts/test-v334-followup-postgres.mjs",120,{...postgres,domain:"finance-setup",proof:["PASS admin configuration","PASS channel account pagination"]}),
+  npm("finance-ui","qa:chromium-1260",425,{...browser,requires:["build"],env:{QA_PHASE:"finance-setup"},proof:["Targeted finance-setup passed"]}),
   npm("management-ui","qa:chromium-1260",540,{...browser,requires:["build"],env:{QA_PHASE:"management"},proof:["Targeted management passed"]}),
   ...[mail,planning].map((prefix,i)=>({id:i?"planning":"mail",args:["--prefix",prefix,"test"],domain:i?"planning":"mail",type:i?"unit":"Worker",environment:"independent npm ci",timeout:150})),
   {id:"mail-deploy",args:["--prefix",mail,"run","test:deployment"],domain:"mail",type:"deployment compatibility",environment:"mail npm ci",timeout:150},

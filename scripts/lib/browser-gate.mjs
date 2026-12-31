@@ -8,6 +8,7 @@ const json=file=>JSON.parse(fs.readFileSync(file,"utf8"));
 export const write=(file,value)=>fs.writeFileSync(file,JSON.stringify(value,null,2),{flag:"wx",mode:0o600});
 import { releasePhases } from "../../tests/suites/browser.mjs";
 export { releasePhases };
+export const financeActions=["upgrade","mfa","empty","fields","uncertain","draft","review","active","periods","scope","pagination","revocation"];
 export const managementActions=["nav","research","revenue","strategy","quote","admin","policy","commission","links","export","delete","contract","allocation","compare"];
 
 export function checkIdentity(input) {
@@ -28,12 +29,12 @@ export function validate(report,run,phase){
   assert.ok(Number.isInteger(report.identity.created)&&report.identity.created>=0);
   assert.equal(report.identity.created,report.identity.cleaned);
   const expected={...run.input};
-  if(phase==="management"){
+  if(phase==="management"||phase==="finance-setup"){
     // Independent DB, ephemeral loopback server, identical local production build.
     assert.match(report.evidence.baseUrl,/^http:\/\/127\.0\.0\.1:\d+$/);
     expected.baseUrl=report.evidence.baseUrl;
-    assert.deepEqual(report.actions,managementActions);
-    assert.ok(report.pages.length>=30);
+    assert.deepEqual(report.actions,phase==="management"?managementActions:financeActions);
+    assert.ok(report.pages.length>=(phase==="management"?30:12));
   }
   assert.deepEqual(report.evidence,expected,"mismatched evidence");
 }
@@ -47,7 +48,7 @@ export function seal(root,run,name,elapsed){
   const dir=path.join(root,"phases",name);
   const report=json(path.join(dir,"report.json"));
   validate(report,run,name);
-  if(name==="management")for(const page of report.pages)assert.ok(fs.statSync(path.join(dir,page.name+".png")).size>1000);
+  if(name==="management"||name==="finance-setup")for(const page of report.pages)assert.ok(fs.statSync(path.join(dir,page.name+".png")).size>1000);
   write(path.join(dir,"receipt.json"),{id:run.id,name,elapsed,status:"PASS",files:evidenceFiles(dir)});
 }
 export function merge(root,run,required=releasePhases){

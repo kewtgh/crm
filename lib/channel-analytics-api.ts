@@ -6,6 +6,7 @@ import {getChannelAnalytics} from "./channel-analytics-repository";
 export const channelAnalyticsRead=apiRoute(async(request:Request,context?:{params:Promise<{organizationId:string}>})=>{
  await requireApiCapability("education.view");
  const q=new URL(request.url).searchParams;
+ if(q.size!==new Set(q.keys()).size)throw new ApiError("CHANNEL_ANALYTICS_INPUT_INVALID",400);
  const data:Record<string,unknown>=Object.fromEntries(q);
  if(context?.params)data.organization=(await context.params).organizationId;
  const parsed=channelAnalyticsFilters.safeParse(data);

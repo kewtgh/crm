@@ -60,7 +60,7 @@ export const phases = [
 function single(name,timeout=55){
   return {name,timeout,env:{QA_SCOPE:name==="forms"?"structured-inputs":name}};
 }
-phases.push(single("ui-system"),{name:"management",timeout:420,env:{}});
+phases.push(single("ui-system"),{name:"management",timeout:420,env:{}},{name:"finance-setup",timeout:360,env:{}});
 export const releasePhases=phases.map(x=>x.name);
 const standalone=[
   "academic-development","action-review","admission-milestones","admissions-workflow-instances",

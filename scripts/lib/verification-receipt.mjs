@@ -53,14 +53,14 @@ export function verify(dir,current=true){
       assert.match(doc.image,/^sha256:[a-f0-9]{64}$/);
       assert.equal(readFileSync(path.join(dir,"image.iid"),"utf8").trim(),doc.image);
     }
-    if(["release-smokes","management-ui"].includes(step.id)){
+    if(["release-smokes","management-ui","finance-ui"].includes(step.id)){
       const root=path.join("work/browser-qa-chromium-1260/runs",doc.runId);
       const run=readJson(path.join(root,"run.json"));
       assert.equal(run.id,doc.runId);
       assert.deepEqual({...run.input,baseUrl:"local"},doc.input);
       const full=step.id==="release-smokes";
-      const report=path.join(root,full?"report.json":"phases/management/report.json");
-      assert.equal(digest(report),doc.browser.sha256);
+      const report=path.join(root,full?"report.json":"phases/"+registry.get(step.id).env.QA_PHASE+"/report.json");
+      assert.equal(digest(report),(step.browser??doc.browser).sha256);
       assert.equal(readJson(report).runId,doc.runId);
       if(full){
         const reports=merge(root,run);

@@ -1,4 +1,5 @@
 "use client";
+import {FinanceGuidance} from "./finance-guidance";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {useSearchParams} from "next/navigation";
 import {apiFetch,ApiClientError} from "@/lib/api-client";
@@ -207,18 +208,18 @@ function Analysis({data,params}:{data:EconomicsData;params:URLSearchParams}){
 
 function Workspace({query}:{query:string}){
  const {tr,t}=useCopy(),params=new URLSearchParams(query);
- const [data,set]=useState<EconomicsData>(),[failure,fail]=useState("");
+ const [data,set]=useState<EconomicsData>(),[failure,fail]=useState<ApiClientError>();
  useEffect(()=>{
   const c=new AbortController(),p=new URLSearchParams(query);
   p.delete("view");
   apiFetch<EconomicsData>(endpoint+"?"+p,{cache:"no-store",signal:c.signal}).then(set)
-   .catch(e=>{if(!c.signal.aborted)fail(e instanceof ApiClientError&&e.status===403?"denied":"error");});
+   .catch(e=>{if(!c.signal.aborted)fail(e instanceof ApiClientError?e:new ApiClientError("ECON_UNAVAILABLE",500));});
   return ()=>c.abort();
  },[query]);
  return <div className={"page-stack "+css.workspace}>
  <PageHeader title={t("ia.productEconomics")} description={tr("按报告主体核对收入、管理成本和佣金。","Reconcile revenue, management costs and commission by reporting entity.")}/>
- {data?<><Filters data={data} params={params}/><Analysis data={data} params={params}/></>:failure?
- <section className={"surface "+css.panel} role="alert">{failure==="denied"?tr("需要当前范围授权和双因素认证。","Current scope authority and AAL2 are required."):tr("请核对主体、币种和日期范围，或重新读取。","Check the entity, currency and dates or retry.")}
+ {data?<><Filters data={data} params={params}/><Analysis data={data} params={params}/></>:failure?.status===403?<FinanceGuidance failure={failure} root={root}/>:failure?
+ <section className={"surface "+css.panel} role="alert">{tr("请核对主体、币种和日期范围，或重新读取。","Check the entity, currency and dates or retry.")}
  <div className={css.row}><a className="secondary-button" href={root}>{tr("重置","Reset")}</a><button className="secondary-button" onClick={()=>location.reload()}>{tr("重试","Retry")}</button></div></section>:<div role="status">{t("common.loading")}</div>}
  </div>;
 }

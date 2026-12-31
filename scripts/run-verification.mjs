@@ -72,10 +72,11 @@ async function execute(plan,steps){
         step.counts=proof(entry,readFileSync(file,"utf8"));
         if(step.id==="docker")doc.image=readFileSync(path.join(dir,"image.iid"),"utf8").trim();
         if(["build","application"].includes(step.id))input.buildHash=identity.buildHash();
-        if(["release-smokes","management-ui"].includes(step.id)){
-          const report=path.join("work/browser-qa-chromium-1260/runs",runId,step.id==="release-smokes"?"report.json":"phases/management/report.json");
+        if(["release-smokes","management-ui","finance-ui"].includes(step.id)){
+          const report=path.join("work/browser-qa-chromium-1260/runs",runId,step.id==="release-smokes"?"report.json":"phases/"+entry.env.QA_PHASE+"/report.json");
           const {browser,browserVersion}=readJson(report);
-          doc.browser={browser,browserVersion,report,sha256:digest(report)};
+          step.browser={browser,browserVersion,report,sha256:digest(report)};
+          doc.browser=step.browser;
         }
         step.state="PASS";
       }catch(error){

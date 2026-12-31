@@ -255,3 +255,27 @@
   background: inherit;
   pointer-events: none;
 }
+
+.finance-guidance, .revenue-setup, .revenue-current, .revenue-responsibilities { display:grid; gap:12px; min-width:0; overflow-wrap:anywhere; }
+.finance-guidance { padding:24px; }
+.finance-guidance h2, .revenue-setup h3 { font-size:17px; margin:0; }
+.finance-guidance p, .revenue-setup p { margin:0; line-height:1.6; color:var(--muted); }
+.finance-guidance > div { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+.revenue-setup fieldset { min-inline-size:0; margin:0; padding:0; border:0; }
+.revenue-intro, .revenue-responsibilities { padding:14px 16px; background:var(--soft); border-radius:10px; font-size:13px; line-height:1.6; }
+.revenue-intro p { margin:4px 0; }
+.revenue-intro span { color:var(--teal); font-weight:600; }
+.revenue-responsibilities { margin-top:16px; gap:6px; }
+.revenue-setup .form-grid { align-items:start; }
+.revenue-setup .revenue-currency { grid-column:1/-1; min-width:0; }
+.revenue-setup .field { min-width:0; }
+.revenue-setup [aria-invalid=true], .revenue-currency .search-field:has([aria-invalid=true]) { border-color:var(--danger); box-shadow:0 0 0 1px var(--danger); }
+.revenue-setup [aria-invalid=true]:focus { outline:2px solid var(--danger); outline-offset:2px; }
+.revenue-setup .field-error { display:block; }
+.revenue-current details summary { cursor:pointer; font-weight:600; }
+.revenue-current details p { font-size:13px; margin-top:6px; }
+.revenue-period-dates { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+@media(max-width:640px) {
+ .revenue-setup .form-grid.two-column,.revenue-period-dates { grid-template-columns:minmax(0,1fr); }
+ .finance-guidance { padding:16px; }
+}
