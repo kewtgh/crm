@@ -29,7 +29,7 @@ const postgres = { type:"PostgreSQL", environment:"Docker · postgres:18.7-trixi
 const browser = { type:"browser", environment:"built app · Playwright Core · Chromium 1260 · isolated PG", isolation:"run + phase" };
 export const security = ["audit","audit-mail","audit-planning"];
 export const fast = [...security,"metadata","host-pins","registry","public","types","lint"];
-export const integration = ["migration-input","journey","research","cost","economics","privacy","privacy-calendar","products","cohorts","enrollments","commercial-links","performance","revenue"];
+export const integration = ["migration-input","journey","research","cost","controls","economics","privacy","privacy-calendar","products","cohorts","enrollments","commercial-links","performance","revenue"];
 export const release = [...fast,"application","contracts","deploy","docker",...integration,"release-smokes"];
 const research = { ...postgres,domain:"research",baseline:172 };
 const economics = { ...postgres,domain:"economics",baseline:183 };
@@ -50,6 +50,8 @@ const suites = [
     proof:["PASS revised single quote","PASS same quote","PASS feedback MISSED"]}),
   npm("research","test:research:postgres",230,{...research,proof:["PASS planning","PASS real generated jobs Worker"]}),
   node("cost","--import tsx scripts/test-product-costs-postgres.mjs",180,{...postgres,baseline:178,domain:"cost",proof:["PASS exact consumption"]}),
+  node("controls","--import tsx scripts/test-product-economics-postgres.mjs",250,
+    {...economics,domain:"finance-setup",env:{PHASE10_CASE:"controls"},proof:["PASS two-person MANAGEMENT_1","PASS switching and concurrent posting"]}),
   ...["economics","privacy"].map((id,i)=>node(id,"--import tsx scripts/test-product-economics-postgres.mjs",220,
     {...economics,domain:id,env:i?{PHASE10_CASE:"privacy"}:{},type:i?"Worker":"historical upgrade",
       proof:i?["PASS leased XLSX","PASS independent staff export","PASS Worker erase"]:["PASS A 100000","PASS hidden shared enrollment"]})),

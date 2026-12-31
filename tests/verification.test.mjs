@@ -64,6 +64,9 @@ test("Release closure, duplicate, cycle, conditional proof and unknown scope",()
   assert.equal(registry.get("journey").env.PHASE10_CASE,"journey");
   assert.equal(registry.get("privacy").env.PHASE10_CASE,"privacy");
   assert.ok(integration.includes("research"));
+  assert.ok(integration.includes("controls"));
+  assert.equal(registry.get("controls").env.PHASE10_CASE,"controls");
+  assert.throws(()=>proof(registry.get("controls"),"PASS two-person MANAGEMENT_1"));
   const layers=new Set(["application","contracts","deploy","docker","release-smokes"]);
   for(const id of [...integration,...layers])assert.ok(registry.get(id).release,id);
   for(const key of Object.keys(dbEntries))assert.doesNotMatch(dbEntries[key],/run-verification|run-node-suite|npm run/);

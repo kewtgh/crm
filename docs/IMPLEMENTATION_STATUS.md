@@ -1,4 +1,8 @@
-# Implementation status — v3.68.2 release candidate
+# Implementation status — v3.68.3 release candidate
+
+## v3.68.3 · 报告主体内部控制
+
+[收入配置](REVENUE_CONFIGURATION.md)按主体申请双人或三人控制。默认三人，职责须另行核实和指派。[佣金归属政策](PRODUCT_ECONOMICS.md)允许两种政策职责分工。迁移 186 保留前 190 项迁移及原收入历史。技术支持不构成机构制度批准。
 
 ## v3.68.2 · 财务配置和渠道分析
 

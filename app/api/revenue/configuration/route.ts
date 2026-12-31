@@ -12,6 +12,11 @@ function databaseFailure(error:unknown,period=false):never {
  if(!(error instanceof DatabaseRequestError))throw error;
  const {code}=error;
  switch(code){
+  case "REVENUE_CONTROL_PAIR":return rejected(code,409,[{path:"data.checker",reason:"pair"}]);
+  case "REVENUE_CONTROL_EXPIRY":return rejected(code,409,[{path:"data.until",reason:"expiry"}]);
+  case "REVENUE_CONTROL_STAFF":return rejected(code,409,[{path:"data.username",reason:"membership"}]);
+  case "REVENUE_CONTROL_DUPLICATE":return rejected(code,409,[{path:"data.duty",reason:"duplicate"}]);
+  case "REVENUE_SELF_ASSIGNMENT_FORBIDDEN":return rejected(code,403);
   case "REVENUE_CURRENCY_INVALID":return rejected(code,400,[{path:"data.profile.allowed_currencies",reason:"currency"}]);
   case "REVENUE_TIMEZONE_INVALID":return rejected(code,409,[{path:"data.profile.business_timezone",reason:"timezone"}]);
   case "REVENUE_MEMBERSHIP_REQUIRED":return rejected(code,409,[{path:"data.owner",reason:"membership"},{path:"data.approver",reason:"membership"}]);

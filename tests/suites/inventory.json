@@ -457,6 +457,7 @@
     "tests/suites/registry.mjs"
   ],
   "scripts/test-product-economics-fixture.mjs": [
+    "scripts/qa-finance-setup.mjs",
     "scripts/phase10-journey.mjs",
     "scripts/test-product-economics-postgres.mjs",
     "scripts/qa-management.mjs"

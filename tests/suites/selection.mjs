@@ -2,10 +2,10 @@ import { security, fast, integration, release, registry, ordered } from "./regis
 
 // A path may select several rules. Unclassified and infrastructure edits fail towards more coverage.
 const impact = [
-  [/revenue.configuration|revenue-administration|finance-guidance|cost-workspace|economics-workspace|channel.analytics|channel.account.pagination/, "finance-setup", ["finance-ui","configuration-db","economics","cost","revenue"]],
+  [/revenue.configuration|revenue-administration|revenue-controls|economic-policy|finance-guidance|cost-workspace|economics-workspace|channel.analytics|channel.account.pagination/, "finance-setup", ["controls","finance-ui","configuration-db","economics","cost","revenue"]],
   [/strategy|planning|research|improvement/, "strategy", ["research","journey","management-ui"]],
   [/specification|product-spec|catalog|product-price/, "spec", ["products","journey","cohorts","management-ui"]],
-  [/quote|contract|commercial|payment|refund|commission|revenue/, "revenue", ["commercial-links","journey","revenue","economics","management-ui"]],
+  [/quote|contract|commercial|payment|refund|commission|revenue/, "revenue", ["commercial-links","controls","journey","revenue","economics","management-ui"]],
   [/product-operation|workflow|task/, "operations", ["research","journey","cost","management-ui"]],
   [/cost|allocation|economics/, "cost", ["cost","economics","privacy","journey","management-ui"]],
   [/privacy|worker|export|erasure/, "privacy", ["privacy","privacy-calendar","research","journey","management-ui"]],

@@ -29,7 +29,13 @@
 
 Windows 复用同版本缓存。Linux 在干净环境通过 `node node_modules/playwright-core/cli.js install --with-deps chromium --only-shell` 安装，运行 `node scripts/verify-chromium-runtime.mjs` 核验确切版本与交互。可指定 `PLAYWRIGHT_BROWSERS_PATH` 或版本目录下的 `PLAYWRIGHT_CHROMIUM_1260_PATH`。不接受任意系统浏览器。
 
-使用 `npm run qa:chromium-1260`。历史阶段需要已启动的隔离生产构建和对应连接，L4 自动准备。`QA_PHASE=management` 和 `QA_PHASE=finance-setup` 分别自建后端和隔离数据库，使用同一份本地 dist。`npm run verify:domain -- finance-setup` 包括完整应用契约、生产构建、首次配置浏览器流程、收入配置与渠道分页数据库专项、经济性、成本和收入回归。浏览器流程从 188 项旧账本向前迁移并检查不兼容回退拒绝。`QA_PHASE=ui-system` 为共享组件夹具。单名为 Targeted，逗号列表为 Selected，均无完整通过资格。无过滤为 Full。分次执行必须显式指定统一 `QA_RUN_ID`，使用相同源码、构建、工具链、迁移、地址和隔离环境。取消过滤后以同一 ID 设置 `QA_MERGE_ONLY=1` 复核。各阶段目录只创建一次，失败后用新 ID。超过 24 小时不得合并。详细检查见 [UI 标准](UI_ACCEPTANCE_STANDARD.md)。
+使用 `npm run qa:chromium-1260`。历史阶段需要已启动的隔离生产构建和对应连接，L4 自动准备。`QA_PHASE=management` 和 `QA_PHASE=finance-setup` 分别自建后端和隔离数据库，使用同一份本地 dist。`npm run verify:domain -- finance-setup` 包括完整应用契约、生产构建、首次配置浏览器流程、收入配置与渠道分页数据库专项、经济性、成本和收入回归。浏览器流程从 v3.68.2 的 190 项旧账本向前迁移并检查不兼容回退拒绝。`QA_PHASE=ui-system` 为共享组件夹具。单名为 Targeted，逗号列表为 Selected，均无完整通过资格。无过滤为 Full。分次执行必须显式指定统一 `QA_RUN_ID`，使用相同源码、构建、工具链、迁移、地址和隔离环境。取消过滤后以同一 ID 设置 `QA_MERGE_ONLY=1` 复核。各阶段目录只创建一次，失败后用新 ID。超过 24 小时不得合并。详细检查见 [UI 标准](UI_ACCEPTANCE_STANDARD.md)。
+
+## 主体控制专项
+
+`npm run verify:domain -- controls` 复用经济性隔离库，指定 `PHASE10_CASE=controls`。L3 和 L4 也纳入该入口。用 ADMIN 与 SUPER_ADMIN 依次完成主体和共同授权、履约、复核与过账、成本和佣金归属及 MANAGEMENT_1。第二主体使用默认三人模式。检查切换、重新评估、两连接锁等待、撤权及已过账记录不变。
+
+`finance-setup` 浏览器阶段在两个独立 MFA 会话中验证新模式、职责、政策预演与决定、复核前后及明确过账，随后增加第三位独立过账人。合成商业资料、绑定、履约和候选提交由数据库命令准备。浏览器动作与数据库准备应分开报告。
 
 ## 回执和扩展
 

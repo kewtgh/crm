@@ -18,7 +18,8 @@ export const POST=apiRoute(async(req:Request)=>{
  if(!mutationIsTrusted(req))throw new ApiError("UNTRUSTED_ORIGIN",403);
  await requireApiCapability("revenue.configuration.view");
  const actor=await getCurrentSession();
- if(!actor||actor.authorization.aal!=="aal2"||!["SUPER_ADMIN","ADMIN"].includes(actor.authorization.role))throw new ApiError("POLICY_DENIED",403);
+ if(actor&&actor.authorization.aal!=="aal2")throw new ApiError("MFA_REQUIRED",403);
+ if(!actor||!["SUPER_ADMIN","ADMIN"].includes(actor.authorization.role))throw new ApiError("POLICY_DENIED",403);
  const body=schema.safeParse(await readAiJson(req,4096));
  if(!body.success)throw new ApiError("INVALID_REQUEST",400);
  try{

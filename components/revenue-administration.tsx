@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useEffect,useId,useRef,useState,type FormEvent} from 'react';
+import {RevenueControls,type Controls} from './revenue-controls';
 import {SearchableMultiSelect} from './searchable-multi-select';
 import {DateInput} from './date-input';
 import {VerificationLink} from './finance-guidance';
@@ -24,6 +25,7 @@ const referenceFields=[
 type Profile=Record<typeof referenceFields[number]['key'],string>&{
  reporting_entity_id:string;legal_name:string;status:'DRAFT'|'IN_REVIEW'|'ACTIVE'|'RETIRED';revision:number;
  can_submit:boolean;can_approve:boolean;accounting_framework:string;business_timezone:string;allowed_currencies:string[];
+ controls:Controls;
  duties:{role:'POLICY_OWNER'|'POLICY_APPROVER';name:string;reference:string}[];
 };
 type Configuration={
@@ -54,6 +56,8 @@ export function RevenueAdministration({onClose}:{onClose:()=>void}){
  const [currencies,setCurrencies]=useState<{value:string;label:string}[]>([]);
  const [edited,setEdited]=useState<string[]>([]);
  const mutation=useReceiptMutation(endpoint,'education.saveFailed');
+ const [panel,openPanel]=useState(false);
+ const controlMutation=useReceiptMutation(endpoint);
  const form=useRef<HTMLFormElement>(null),prefix=useId();
  const load=useCallback((signal?:AbortSignal)=>apiFetch<Configuration>(endpoint,{cache:'no-store',signal})
   .then(next=>{
@@ -132,7 +136,11 @@ export function RevenueAdministration({onClose}:{onClose:()=>void}){
  const status={DRAFT:tr('草稿','Draft'),IN_REVIEW:tr('审核中','In review'),ACTIVE:tr('已启用','Active'),RETIRED:tr('已停用','Retired')};
  const owners=(role:string)=>profile?.duties.filter(d=>d.role===role).map(d=>d.name).join('、')||tr('无有效指派','No current assignment');
  const periodList=snapshot?.periods.filter(p=>p.reporting_entity_id===profile?.reporting_entity_id)??[];
- return <AccessibleDrawer title={tr('收入配置','Revenue configuration')} pending={mutation.pending||mutation.uncertain} onClose={onClose}>
+ return <AccessibleDrawer title={tr('收入配置','Revenue configuration')} pending={mutation.pending||mutation.uncertain||controlMutation.pending||controlMutation.uncertain} onClose={onClose}>
+  {panel&&profile&&!loadError&&<RevenueControls key={profile.reporting_entity_id} controls={profile.controls}
+   entity={profile.reporting_entity_id} active={profile.status==='ACTIVE'} name={profile.legal_name}
+   close={()=>openPanel(false)} mutation={controlMutation} reload={()=>{setAccepted(true);return load();}}/>}
+  <div hidden={panel&&!!profile&&!loadError}>
   <form ref={form} className="revenue-setup" noValidate onSubmit={submit}
    onChange={event=>editedField(event.target.getAttribute("name")??"")}>
    {loadError?<div data-feedback tabIndex={-1}><InlineMessage type="error">
@@ -196,6 +204,12 @@ export function RevenueAdministration({onClose}:{onClose:()=>void}){
       <h3>{profile.legal_name} · {status[profile.status]}</h3>
       <p>{frameworks.find(f=>f.value===profile.accounting_framework)?.[en?'en':'zh']??profile.accounting_framework} · {profile.business_timezone} · {profile.allowed_currencies.join(', ')}</p>
       <p>{tr('政策负责人','Policy owner')} · {owners('POLICY_OWNER')}　{tr('独立审批人','Independent approver')} · {owners('POLICY_APPROVER')}</p>
+      {profile.status!=='RETIRED'&&<div className="revenue-intro">
+       <strong>{tr('财务内部控制','Financial controls')} · {profile.controls.mode==='TWO_PERSON'?tr('双人控制','Two-person'):tr('三人控制','Three-person')} · V{profile.controls.version}</strong>
+       <p>{profile.controls.history[0]?.decision===null?tr('有待审核的方案，当前模式保持不变。','Pending decision. The current mode is unchanged.'):
+        profile.controls.staffed?tr('收入职责已具备。','Posting roles are staffed.'):tr('请核对收入职责和独立人员。','Check assignments and independent signers.')}</p>
+       <button type="button" data-control-panel className="secondary-button" onClick={()=>openPanel(true)}>{tr('内控与职责','Controls and assignments')}</button>
+      </div>}
       <details open={!!review}><summary>{tr('查看制度与授权依据','Policy and appointment references')}</summary>
        {referenceFields.map(f=><p key={f.key}><b>{en?f.en:f.zh}</b>　{f.key==='authority_reference'?
         [...new Set(profile.duties.map(d=>d.reference))].join(' / ')||'—':profile[f.key]}</p>)}
@@ -215,7 +229,7 @@ export function RevenueAdministration({onClose}:{onClose:()=>void}){
      <aside className="revenue-responsibilities">
       <strong>{tr('职责与下一步','Responsibilities and next steps')}</strong>
       <p>{tr('如由 ADMIN 登记成本、Owner 独立审核，请分别指定为政策负责人和独立审批人。需有正式授权依据，无需 PLAN 或 USAGE 指派。','For ADMIN cost entry and Owner review, appoint them as policy owner and independent approver respectively. Document their mandate. No PLAN or USAGE assignment is required.')}</p>
-      <p>{tr('两位管理员可以完成主体启用。正式收入过账另需三位不同的获授权人员分别准备、复核和过账。启用主体不会授予这些职责。','Two administrators can activate an entity. Formal revenue posting requires three distinct designated people to prepare, review and post. Activation grants none of these duties.')}</p>
+      <p>{tr('默认三人控制。如需复核人兼任过账人，保存草稿后进入「内控与职责」，独立批准双人控制并另行指派职责。','Three-person control is the default. After saving the draft, open Controls and assignments to request two-person control and appoint signers separately.')}</p>
      </aside>
     </fieldset>
     {command&&<div className="drawer-actions"><button className="primary-button" type="submit" disabled={mutation.pending||loading||accepted}>
@@ -223,5 +237,6 @@ export function RevenueAdministration({onClose}:{onClose:()=>void}){
     </button></div>}
    </>}
   </form>
+  </div>
  </AccessibleDrawer>;
 }

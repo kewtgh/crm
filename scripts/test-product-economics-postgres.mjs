@@ -88,6 +88,9 @@ try{
  console.log("PASS upgrade, ledger",files.length);
 
  const {seedEconomics}=await import('./test-product-economics-fixture.mjs');
+ if(process.env.PHASE10_CASE==="controls"){
+  await controlsCase({db,ws,owner:reviewer,reviewer:owner,staff,seedEconomics});
+ }else{
  const seed=await seedEconomics({db,ws,owner,reviewer,staff});
  assert.equal(seed.entities.length,2);
  console.log('PASS two active synthetic entities with formal posted facts and commissions');
@@ -267,8 +270,37 @@ try{
  await assert.rejects(report(auditor));await assert.rejects(cmd(owner,initial));
  console.log("PASS hidden shared enrollment, no duplicated revenue, revoked session and receipt denied");
  }
+ }
 }finally{
  await (await import('../lib/db/pools.ts')).closeDatabasePools();
  rmSync(temp,{recursive:true,force:true});if(db)await db.end();
  if(cid&&/^[a-f0-9]{64}$/.test(cid))run("docker",["stop","--time","3",cid]);
+}
+
+async function controlsCase({db,ws,owner,reviewer,staff,seedEconomics}){
+ assert.equal(owner.authorization.role,"ADMIN");
+ assert.equal(reviewer.authorization.role,"SUPER_ADMIN");
+ const seed=await seedEconomics({db,ws,owner,reviewer,staff,controls:true});
+ const {costFixture}=await import('./test-product-economics-fixture.mjs');
+ const {readEconomics,writeEconomics}=await import('../lib/product-economics-repository.ts');
+ const {product,d,entities:[A,B]}=seed;
+ const {a}=await costFixture({owner,seed});
+ const cmd=(actor,input)=>writeEconomics(actor,{requestKey:id(),basis:"Synthetic management authority",...input});
+ const query={entity:A.entity,products:product,from:d("2026-07-01"),to:d("2026-12-31"),currency:"CNY",source:"channels"};
+ const metric=async()=>(await readEconomics(reviewer,query)).report.rows[0];
+ assert.equal((await metric()).contribution,null);
+ for(const [entity,accrual] of [[A.entity,seed.earned],[B.entity,seed.fixed]]){
+  await cmd(owner,{entity,accrual,revision:0,op:"PROPOSE"});
+  const approve={entity,accrual,revision:1,op:"APPROVE"};
+  await assert.rejects(cmd(owner,approve));await cmd(reviewer,approve);
+ }
+ const r=await metric();assert.equal(r.gate,"REVIEW",JSON.stringify(r));
+ await cmd(reviewer,{entity:A.entity,op:"REVIEW",product,from:r.lo,to:r.hi,currency:"CNY",costReview:r.cost_review,stamp:r.stamp,coverage:r.coverage,exclusions:"Checked separate mandates"});
+ const done=await metric();
+ assert.deepEqual([done.revenue,done.cost,done.commission,done.contribution,done.rate],["100000.00","60000.00","10000.00","30000.00","30.00"]);
+ assert.equal((await db.query("select count(*)::int n from revenue_authority_assignments where reporting_entity_id=$1 and user_id<>all($2::uuid[])",[A.entity,[owner.authorization.userId,reviewer.authorization.userId]])).rows[0].n,0);
+ console.log("PASS two-person MANAGEMENT_1",done.revenue,done.cost,done.commission,done.contribution,done.rate,a.current.id);
+ await B.signedPeriods();
+ await db.query("reset role");
+ await A.exercise();
 }

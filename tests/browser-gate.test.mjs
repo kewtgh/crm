@@ -45,7 +45,8 @@ test("All pinned phases required, a single successful targeted receipt cannot re
 });
 test("Finance setup requires independent activation and real pagination evidence",t=>{
   const {complete}=fixture(t);
-  assert.throws(()=>complete("finance-setup",r=>{r.actions=r.actions.filter(x=>x!=="active");}));
+  for(const required of ["active","controls","joint","posting","third-poster","mandate"])
+    assert.throws(()=>complete("finance-setup",r=>{r.actions=r.actions.filter(x=>x!==required);}));
 });
 for(const [name,change] of Object.entries({
   failure:r=>r.errors.push("error"),cleanup:r=>r.identity.cleaned--,empty:r=>r.pages=[],

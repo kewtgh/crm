@@ -1,5 +1,13 @@
 # Revenue R5G — Integrated closure
 
+## Current control contract from v3.68.3
+
+Migration 186 adds entity-specific control requests and links jointly approved grants to the existing authority assignments. It leaves original R5G test conclusions below scoped to their original versions. See [configuration and responsibilities](REVENUE_CONFIGURATION.md).
+
+The configuration command serializes changes with recognition and revocation using the workspace revenue transaction lock. Each submitted plan has an immutable entity, sequence, signers and reference. Only the approved mode request changes the active version. Its sequence can skip numbers used for grants or rejected proposals. Version zero denotes the original three-person rule. Joint appointments use the existing authority rows. The separate request link preserves the full-row digest of pending ordinary appointments.
+
+Each new candidate pins its mode and version. The financial digest remains separate from the approval digest. A stale predecessor can have unchanged consideration. REVALIDATE retires the stale candidate, then evaluation creates a successor with a distinct approval digest. Corrections retain the original fact chain and require a current revised entitlement and a fresh correction intent. Posting and queue actions check the same separation rule. Original review and posting evidence remains linked through the immutable candidate, audit events and receipt. The posting command still checks the period, original service, evidence, approval and unit balance. Mode changes never generate or reverse a fact.
+
 ## Baseline and preservation
 
 Opening: `main`, HEAD `cd19e48c19343536a9ad5f97e3c7bd89228f63f8`, formal version **3.31.0**, migration **120**, **125 SQL files**. The uncommitted working tree is implementation truth. Opening Git state, tracked diff, tracked/untracked inventory and raw SHA256 fingerprints are retained under ignored `work/revenue-r5g/`. No reset, restore, stash, staging, commit, push, deployment or Production access occurred.
@@ -74,7 +82,7 @@ Current Revenue roles require active workspace membership, ADMIN/SUPER_ADMIN cap
 | EVIDENCE_VERIFIER | Independent accept/reject/withdraw evidence |
 | RECOGNITION_PREPARER | Evaluate, submit, revalidate, prepare correction |
 | RECOGNITION_REVIEWER | Independent candidate approve/reject |
-| POSTING_AUTHORITY | Post approved/current original or correction; different from preparer and reviewer |
+| POSTING_AUTHORITY | Post current approved original or correction. Always distinct from preparer. Distinct from reviewer under THREE_PERSON |
 | CASH_APPLICATION_MANAGER | Custody declaration/application/release and governed custody Finance operations |
 
 Capability mapping: `revenue.policy.view/manage/approve`, `revenue.binding.manage`, `revenue.configuration.view/manage`, `revenue.fulfillment.view/manage/verify`, `revenue.recognition.view/manage/review/post`, `finance.cashApplication.manage`. All Revenue API mutations explicitly require AAL2. DB commands independently enforce designation, scope, AAL2, state/revision and immutable basis. Read capability does not authorize mutation or full source-document access. Policy approval, recognition review, posting and cash management are distinct functions, even if a tenant explicitly assigns multiple designations to one user; transaction-specific separation still rejects self-review and non-independent posting.

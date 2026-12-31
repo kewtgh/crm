@@ -28,8 +28,8 @@ try {
  // Use the real migrator twice. Temporary copies are owned and removed by the isolated stack.
  const oldRoot=path.dirname(env.OBJECT_STORAGE_LOCAL_ROOT);
  const files=readdirSync('db/migrations').filter(f=>f.endsWith('.sql')).sort();
- const old=files.filter(name=>name<'202612310184');
- assert.equal(old.length,188);
+ const old=files.filter(name=>name<'202612310186');
+ assert.equal(old.length,190);
  mkdirSync(path.join(oldRoot,'db/migrations'),{recursive:true});
  mkdirSync(path.join(oldRoot,'scripts'));
  for(const name of old)copyFileSync('db/migrations/'+name,path.join(oldRoot,'db/migrations',name));
@@ -45,7 +45,8 @@ try {
   await query("insert into workspace_memberships(workspace_id,user_id,role,must_change_password) values($1,$2,$3,false)",[ws,uid,role]);
   return {uid,name,password};
  };
- const owner=await staff("SUPER_ADMIN","lab-owner"),admin=await staff("ADMIN","lab-manager");
+ // Policy owner initiates. The super administrator independently checks.
+ const owner=await staff("ADMIN","lab-manager"),admin=await staff("SUPER_ADMIN","lab-owner");
  await query("insert into organizations(workspace_id,name_zh,name_en,owner_id,created_by) select $1,'示例学校 '||n,'Example School '||n,$2,$2 from generate_series(1,27) n",[ws,admin.uid]);
  const accounts=()=>query('select id,name_zh,owner_id from organizations where workspace_id=$1 order by id',[ws]);
  const before=await accounts();assert.equal(before.length,27);
@@ -64,7 +65,7 @@ try {
  const shot=async(p,name)=>{
   await p.waitForTimeout(400);
   pages.push({name,address:new URL(p.url()).pathname,width:p.viewportSize().width,lang:await p.locator('html').getAttribute('lang')});
-  await p.screenshot({path:out+'/'+name+'.png',fullPage:true});
+  await p.screenshot({path:out+'/'+name+'.png',fullPage:await p.locator('[role=dialog]:visible').count()===0});
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  };
  const login=async(actor,lang='zh-CN',challenge=false)=>{
@@ -242,6 +243,38 @@ try {
   console.log('profile',value,list[0].revision);
  };
  await status(p,'DRAFT');
+ const controls=tab=>tab.locator('[data-controls]');
+ const openControls=async(tab,mode)=>{
+  await tab.locator('[data-control-panel]').click();
+  await tab.locator('[data-controls="'+mode+'"]').waitFor();
+ };
+ const apiAction=async(tab,button,route=endpoint)=>{
+  const next=tab.waitForResponse(res=>res.request().method()==="POST"&&new URL(res.url()).pathname===route&&res.request().postDataJSON().op!=="READ");
+  await button.click();
+  const res=await next;
+  assert.equal(res.status(),200,route+' '+(await res.json()).code);
+  return res.request().postDataJSON();
+ };
+ const confirm=async(tab,op)=>{
+  const button=controls(tab).locator('button[value="'+op+'"]');
+  await controls(tab).locator('form').filter({has:tab.locator('button[value="'+op+'"]')}).locator('[name=reference]').fill('TEST-CONTROL-'+op);
+  if(op==="CONTROL_PROPOSE")await controls(tab).locator('[name=confirmed]').check();
+  const input=await apiAction(tab,button);
+  await controls(tab).locator('[data-feedback]').waitFor();
+  return input;
+ };
+ await p.setViewportSize({width:1440,height:1190});
+ await openControls(p,"THREE_PERSON");
+ await controls(p).locator('[name=checker]').selectOption(admin.uid);
+ await controls(p).locator('[name=mode]').selectOption('TWO_PERSON');
+ await shot(p,'control-selection');
+ const modeInput=await confirm(p,"CONTROL_PROPOSE");
+ await p.locator('[data-pending=MODE]').waitFor();
+ assert.equal((await request(p,endpoint,modeInput)).code,200);
+ assert.equal((await request(challenge,endpoint,modeInput)).code,403);
+ await shot(p,'mode-pending');
+ await drawer(p).getByRole('button',{name:'返回主体配置'}).click();
+
  await scope(r,'product-costs','DRAFT','draft-cost',768);
  await p.fill('[name=reference]','管理决定 EX-01');const submission=await post(p);
  await status(p,'IN_REVIEW');passed('draft');
@@ -336,12 +369,137 @@ try {
  await pageOf(()=>size.selectOption('5'),5,1);await shot(p,'accounts-5-mobile');
  passed('pagination');
 
+ // The policy owner and approver complete both ceremonies through separate AAL2 sessions.
+ await r.setViewportSize({width:390,height:940});
+ await config(r);await openControls(r,"THREE_PERSON");
+ await r.locator('[data-pending=MODE]').waitFor();await shot(r,'mode-approval-mobile');
+ await confirm(r,"CONTROL_APPROVE");
+ await r.locator('[data-controls=TWO_PERSON]').waitFor();
+ const readControl=async()=> (await request(p,endpoint)).json.profiles[0].controls;
+ const approvedMode=await readControl();assert.equal(approvedMode.mode,'TWO_PERSON');
+ assert.equal(approvedMode.staff.length,2);assert.equal(approvedMode.staffed,false);passed('controls');
+
+ await p.setViewportSize({width:1440,height:1050});
+ await config(p);await openControls(p,"TWO_PERSON");
+ const pane=controls(p);
+ await pane.locator('[data-tab=DUTIES]').click();
+ await pane.locator('[name=checker]').selectOption(admin.uid);
+ await pane.locator('[name=ownerDuties][value=RECOGNITION_PREPARER]').check();
+ for(const duty of ['EVIDENCE_VERIFIER','RECOGNITION_REVIEWER','POSTING_AUTHORITY'])
+   await pane.locator('[name=approverDuties][value="'+duty+'"]').check();
+ const end=new Date(Date.now()+86400000*150).toISOString().slice(0,10)+'T12:00';
+ await pane.locator('[data-date-type=datetime-local]').fill(end);
+ await pane.locator('[name=reference]').fill('TEST-JOINT-001');
+ await pane.locator('[name=confirmed]').check();
+ await pane.locator('[name=reference]').scrollIntoViewIfNeeded();await shot(p,'joint-duties');
+ const input=await confirm(p,"CONTROL_PROPOSE");await p.locator('[data-pending=DUTIES]').waitFor();
+ assert.equal((await readControl()).staff.length,2);
+ await r.setViewportSize({width:1440,height:1000});
+ await config(r);await openControls(r,"TWO_PERSON");await r.locator('[data-pending=DUTIES]').waitFor();
+ await shot(r,'joint-confirm');
+ await confirm(r,"CONTROL_APPROVE");
+ await r.locator('[data-pending=DUTIES]').waitFor({state:'detached'});
+ const activated=await readControl();
+ assert.equal(activated.staff.length,6);assert.ok(activated.staffed);
+ await shot(r,'joint-active');
+ passed('joint');
+
+ const policy='/api/revenue/economic-policy';
+ const policyPane=async tab=>{
+  await tab.goto(base+'/finance/revenue?entity='+entity);
+  const box=tab.locator('details.finance-advanced');
+  await box.locator('summary').first().click();return box;
+ };
+ const maker=await policyPane(p);
+ await maker.locator('[name=instrument]').fill("TEST-ACTIVE-001");
+ await maker.locator('[name=approval]').fill("TEST-RESOLUTION-001");
+ await maker.locator('[name=reviewer]').selectOption(admin.uid);
+ const datesPolicy=maker.locator('[data-date-type=datetime-local]');
+ await datesPolicy.first().fill(new Date(Date.now()-86400000*3).toISOString().slice(0,10)+'T09:00');
+ await datesPolicy.last().fill(end);
+ await maker.locator('[type=checkbox]').check();
+ await apiAction(p,maker.getByRole('button',{name:'预演配置'}),policy);
+ assert.equal((await query('select id from economic_policy_requests where entity_id=$1',[entity])).length,0);
+ await shot(p,'mandate-preview');
+ await apiAction(p,maker.getByRole('button',{name:'预演成功，提交独立审核'}),policy);
+ const checker=await policyPane(r);
+ await apiAction(r,checker.getByRole('button',{name:'Approve and apply'}),policy);
+ await checker.getByText('Active · V1',{exact:true}).waitFor();
+ const [signed]=await query('select issuer,reviewer from economic_authorizations where entity_id=$1',[entity]);
+ assert.deepEqual([signed.issuer,signed.reviewer],[owner.uid,admin.uid]);
+ await shot(r,'mandate-active');
+ passed('mandate');
+
+ // Prepare a real commercial source, policy, binding, accepted attestation and
+ // submitted candidate through the same RPCs used by the economics fixture.
+ const {seedEconomics}=await import('./test-product-economics-fixture.mjs');
+ const {row,prepare}=await seedEconomics({db,ws,owner:{authorization:{userId:owner.uid}},reviewer:{authorization:{userId:admin.uid}},controls:true,browserEntity:entity});
+ const facts=()=>query("select id,posted_by,amount from recognized_revenue_facts where candidate_id=$1",[row.id]);
+ await r.goto(base+'/finance/revenue?entity='+entity);
+ const execute=async(label,tab=r)=>{
+  await tab.getByRole("button",{name:label,exact:true}).first().click();
+  await drawer(tab).locator('[name=reference]').fill('TEST-DECISION');
+  await apiAction(tab,drawer(tab).locator('button[type=submit]'),'/api/revenue');
+  await drawer(tab).waitFor({state:'hidden'});
+ };
+ await execute('Approve candidate');
+ await r.getByRole("button",{name:'Post Recognized Revenue',exact:true}).waitFor();
+ assert.equal((await facts()).length,0);await shot(r,'approved-not-posted');
+ await execute('Post Recognized Revenue');
+ const posted=await facts();assert.equal(posted.length,1);
+ assert.equal(posted[0].posted_by,admin.uid);assert.equal(posted[0].amount,'10000.00');
+ await r.reload();await shot(r,'posted');
+ passed('posting');
+ // A separate poster joins only AFTER the two-account journey has closed.
+ const third=await staff("ADMIN","lab-poster");
+ await config(p);await openControls(p,"TWO_PERSON");
+ await pane.locator('[data-tab=STAFF]').click();
+ await pane.locator('[name=username]').fill(third.name);
+ await pane.locator('[name=duty]').selectOption('POSTING_AUTHORITY');
+ await pane.locator('[data-date-type=datetime-local]').fill(end);
+ await pane.locator('[name=confirmed]').check();
+ await confirm(p,"STAFF_ASSIGN");
+ await config(r);await openControls(r,"TWO_PERSON");
+ const individual=controls(r).locator("form").filter({hasText:third.name});
+ await individual.locator('[name=reference]').fill("TEST-POSTER-APPROVAL");
+ await apiAction(r,individual.locator('[value=STAFF_APPROVE]'));
+ await individual.waitFor({state:'hidden'});
+ await config(p);await openControls(p,"TWO_PERSON");
+ await pane.locator('[name=checker]').selectOption(admin.uid);
+ await pane.locator('[name=mode]').selectOption('THREE_PERSON');
+ await confirm(p,"CONTROL_PROPOSE");
+ await config(r);await openControls(r,"TWO_PERSON");
+ await confirm(r,"CONTROL_APPROVE");
+ await r.locator('[data-controls=THREE_PERSON]').waitFor();
+ assert.equal((await readControl()).staffed,true);
+ await controls(r).getByText(/Decision history/).click();
+ await controls(r).getByText(/Decision history/).scrollIntoViewIfNeeded();
+ await shot(r,'three-history');
+ const separate=await prepare('THIRD');
+ await r.goto(base+'/finance/revenue?entity='+entity);
+ await execute('Approve candidate');
+ assert.equal(await r.getByRole('button',{name:'Post Recognized Revenue',exact:true}).count(),0);
+ await r.getByText('An independent third person must post.',{exact:true}).waitFor();
+  await shot(r,'third-required');
+ const t=await login(third,'en');
+ await t.goto(base+'/finance/revenue?entity='+entity);
+ await execute("Post Recognized Revenue",t);
+ assert.deepEqual(await query('select posted_by from recognized_revenue_facts where candidate_id=$1',[separate.id]),[{posted_by:third.uid}]);
+ assert.deepEqual(await facts(),posted);
+ passed("third-poster");
+ await query("select set_config('app.user_id',$1,false),set_config('app.workspace_id',$2,false),set_config('app.aal','aal2',false)",[admin.uid,ws]);
+ await query('set role crm_app');
+ const prep=activated.staff.find(m=>m.duty==='RECOGNITION_PREPARER');
+ await query("select public.revenue_foundation_command($1,'AUTHORITY_REVOKE',$2,$3,$4,$5)",[entity,prep.id,prep.revision,{reference:'TEST-END'},id()]);
+ await query('reset role');
+
  // The independent approver revokes the former owner's assignment through the domain command.
  await query("select set_config('app.user_id',$1,false),set_config('app.workspace_id',$2,false),set_config('app.aal','aal2',false)",[admin.uid,ws]);
  await query('set role crm_app');
  const [assignment]=await query("select id,revision from revenue_authority_assignments where workspace_id=$1 and reporting_entity_id=$2 and authority='POLICY_OWNER'",[ws,entity]);
  await query("select public.revenue_foundation_command($1,'AUTHORITY_REVOKE',$2,$3,$4,$5)",[entity,assignment.id,assignment.revision,{reference:'EX-03'},id()]);
  await query('reset role');
+ assert.equal((await request(p,endpoint,input)).code,403);
  const hidden=await request(p,endpoint);
  assert.equal(hidden.json.setup,'UNASSIGNED');
  for(const list of ['profiles','periods','administrators'])assert.deepEqual(hidden.json[list],[]);

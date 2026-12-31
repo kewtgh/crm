@@ -2,16 +2,17 @@
 import {randomUUID as id} from 'node:crypto';
 import assert from 'node:assert/strict';
 
-export async function seedEconomics({db:client,ws,owner,reviewer,staff,journey}){
+export async function seedEconomics({db:client,ws,owner,reviewer,staff,journey,controls=false,browserEntity}){
  const {today}= (await client.query("select (clock_timestamp() at time zone business_timezone)::date::text today from workspaces where id=$1",[ws])).rows[0];
  const d=relativeBusinessDate(today);
  console.log("Business day and synthetic periods",today,d("2025-12-29"),d("2026-07-01"),d("2026-12-31"));
  const channel=await seedChannel(client,ws,d,journey);
  const uuid=id,maker=owner.authorization.userId,checker=reviewer.authorization.userId;
- const auditor=await staff('ADMIN'),observer=await staff('ADMIN');
- const [verifier,verifier2,poster,poster2]=[(await staff('ADMIN')).authorization.userId,(await staff('ADMIN')).authorization.userId,(await staff('ADMIN')).authorization.userId,(await staff('ADMIN')).authorization.userId];
+ const auditor=controls?reviewer:await staff('ADMIN'),observer=controls?null:await staff('ADMIN');
+ const [verifier,verifier2,normalPoster,poster2]=controls?[checker]:[(await staff('ADMIN')).authorization.userId,(await staff('ADMIN')).authorization.userId,(await staff('ADMIN')).authorization.userId,(await staff('ADMIN')).authorization.userId];
  async function revenue(label){
-  const entity=id();
+  const entity=browserEntity??id();
+  const poster=controls?(label==="A"?checker:(await staff("ADMIN")).authorization.userId):normalPoster;
   const context = async (user = maker, workspace = ws, aal = "aal2", role = "crm_app", connection = client) => {
     await connection.query("reset role");
     await connection.query("select set_config('app.user_id',$1,false),set_config('app.workspace_id',$2,false),set_config('app.aal',$3,false)", [user, workspace, aal]);
@@ -23,18 +24,35 @@ export async function seedEconomics({db:client,ws,owner,reviewer,staff,journey})
   const att = async (command, target, data = {}, rev = null, key = uuid(), connection = client, ent = entity) => (await one("select public.revenue_attestation_command($1,$2,$3,$4,$5,$6) x", [ent, command, target, rev, data, key], connection)).x;
   await context(maker, ws, "aal2", null);
   const tz = (await one("select business_timezone from public.workspaces where id=$1", [ws])).business_timezone;
-  const profile = (await one("select public.provision_revenue_profile($1,$2,$3,$4,$5) x", [entity, maker, checker, { legal_name: "Example Entity "+label+"", accounting_framework: "Example Framework", business_timezone: tz, allowed_currencies: ["USD", "CNY", "JPY"], cutoff_reference: "EX-CUTOFF", correction_reference: "EX-CORRECTION", retention_reference: "EX-RETENTION", authority_reference: "EX-ONBOARDING" }, uuid()])).x;
-
-  await context();
-  const activation=await foundation("PROFILE_SUBMIT",profile.id,{},1);
-  await approve(activation);
-
+  const details={ legal_name: "Example Entity "+label+"", accounting_framework: "Example Framework", business_timezone: tz, allowed_currencies: ["USD", "CNY", "JPY"], cutoff_reference: "EX-CUTOFF", correction_reference: "EX-CORRECTION", retention_reference: "EX-RETENTION", authority_reference: "EX-ONBOARDING" };
+  const config=async(command,data,key=id(),ent=entity,connection=client)=>(await one("select public.revenue_admin_configuration_command($1,$2,$3,$4) x",[command,ent,data,key],connection)).x;
+  const read=async()=>(await one("select public.revenue_admin_configuration_read() x")).x.profiles.find(p=>p.reporting_entity_id===entity)?.controls;
+  const propose=async(data,key=id())=>{
+   await context();
+   return config("CONTROL_PROPOSE",{revision:(await read()).history[0]?.revision??0,checker,reference:"Test resolution",...data},key);
+  };
+  const decide=async(row,op="APPROVE",key=id(),actor=checker)=>{
+   await context(actor);
+   return config("CONTROL_"+op,{id:row.id,revision:row.revision,reference:"Explicit test decision"},key);
+  };
+  if(controls){
+   await context();
+   if(!browserEntity)await configureControls({label,config,read,propose,decide,context,maker,checker,entity,details,ws,foundation,approve,poster});
+   await context();
+  }else{
+   const profile=(await one("select public.provision_revenue_profile($1,$2,$3,$4,$5) x",[entity,maker,checker,details,uuid()])).x;
+   await context();
+   const activation=await foundation("PROFILE_SUBMIT",profile.id,{},1);
+   await approve(activation);
   for (const user of [verifier, verifier2, maker]) {
     const a = await foundation("AUTHORITY_ASSIGN", uuid(), { user_id: user, authority: "EVIDENCE_VERIFIER", effective_from: "2020-01-01T00:00:00Z", reference: "EX-EVIDENCE-AUTHORITY" });
     await approve(a);
   }
+  }
+  if(!browserEntity){
   await foundation("PERIOD_CREATE", uuid(), { period_key: "EX-2026-H1", start_on: d("2025-12-29"), end_on: d("2026-06-30") });
   await foundation("PERIOD_CREATE", uuid(), { period_key: "EX-2026-H2", start_on: d("2026-07-01"), end_on: d("2026-12-31") });
+  }
   const fromQuote=journey&&label==="A";
   const org = fromQuote?journey.org:uuid(), product = channel.product;
   if(!fromQuote)await client.query("insert into public.organizations(id,workspace_id,name_zh,name_en,owner_id,created_by) values($1,$2,'示例机构'||$4,'Example Organization '||$4,$3,$3)", [org, ws, maker,label]);
@@ -62,7 +80,7 @@ export async function seedEconomics({db:client,ws,owner,reviewer,staff,journey})
   }
   // The preparer and reviewers have explicit designations independent of role.
 
-  for (const [user, authority] of [...(label==="A"?[[observer.authorization.userId,"RECOGNITION_REVIEWER"]]:[]),[auditor.authorization.userId,"POLICY_APPROVER"],[auditor.authorization.userId,"RECOGNITION_REVIEWER"],[maker,"RECOGNITION_PREPARER"],[maker,"RECOGNITION_REVIEWER"],[verifier,"RECOGNITION_REVIEWER"],[verifier2,"RECOGNITION_REVIEWER"],[poster,"POSTING_AUTHORITY"],[poster2,"POSTING_AUTHORITY"],[maker,"POSTING_AUTHORITY"],[verifier,"POSTING_AUTHORITY"]]) {
+  if(!controls)for (const [user, authority] of [...(label==="A"?[[observer.authorization.userId,"RECOGNITION_REVIEWER"]]:[]),[auditor.authorization.userId,"POLICY_APPROVER"],[auditor.authorization.userId,"RECOGNITION_REVIEWER"],[maker,"RECOGNITION_PREPARER"],[maker,"RECOGNITION_REVIEWER"],[verifier,"RECOGNITION_REVIEWER"],[verifier2,"RECOGNITION_REVIEWER"],[poster,"POSTING_AUTHORITY"],[poster2,"POSTING_AUTHORITY"],[maker,"POSTING_AUTHORITY"],[verifier,"POSTING_AUTHORITY"]]) {
     const assigned = await foundation("AUTHORITY_ASSIGN",uuid(),{user_id:user,authority,effective_from:"2020-01-01T00:00:00Z",reference:"EX-RECOGNITION-AUTHORITY"});
     await approve(assigned);
   }
@@ -85,10 +103,36 @@ export async function seedEconomics({db:client,ws,owner,reviewer,staff,journey})
     const x=await service(key,undefined,undefined,[source],true,undefined,{currency:"CNY",accepted,quoteLine:fromQuote?"LINE_1":undefined});
     await evidence(x,{source,day});
     const ready=await approved(await evaluate(x));
+    if(controls){
+     await context(checker);
+     const q=await one("select public.revenue_workspace_read($1) x",[entity]);
+     const row=q.x.queue.find(c=>c.id===ready.id);
+     assert.equal(row.fact_id,null);
+     assert.equal(row.actions.includes("POST"),label==="A");
+     if(label==="B")await assert.rejects(post(ready),/independent_poster/);
+     assert.equal(row.control_mode,label==="A"?"TWO_PERSON":"THREE_PERSON");
+    }
     await context(poster);
-    const fact=await post(ready);
+    const keyPost=id(),fact=await post(ready,keyPost);
+    if(controls){
+     assert.equal((await post(ready,keyPost)).id,fact.id);
+     assert.equal((await post(ready)).id,fact.id);
+     assert.equal((await one("select count(*)::int n from recognized_revenue_facts where candidate_id=$1",[ready.id])).n,1);
+    }
     await context();
     return fact;
+  }
+  if(browserEntity){
+   const day=d("2026-11-01");
+   if(!(await one("select id from revenue_accounting_periods where reporting_entity_id=$1 and $2 between start_on and end_on",[entity,day])))
+    await foundation("PERIOD_CREATE",uuid(),{period_key:"Practice",start_on:day,end_on:day});
+   const prepare=async key=>{
+   await context();const source=await activity(day);
+   const x=await service(key,undefined,undefined,[source],true,undefined,{currency:"CNY",accepted:"10000.00"});
+   await evidence(x,{source,day});const row=await submit(await evaluate(x));await client.query("reset role");
+   return row;
+   };
+   return {row:await prepare("LESSON"),prepare};
   }
   await recognize("DIRECT",d("2026-11-01"),label==="A"?"100000.00":"80000.00");
   await recognize("PRIOR",d("2026-04-01"),"50000.00");
@@ -107,7 +151,8 @@ export async function seedEconomics({db:client,ws,owner,reviewer,staff,journey})
   for(const bad of [{0:uuid()},{1:uuid()},{4:""},{7:maker},{9:d("2025-12-29")}])
    await assert.rejects(configure(0,"ACTIVATE",bad),/MANDATE_INVALID/);
   assert.equal((await one("select count(*)::int n from economic_mandates where entity_id=$1",[entity])).n,0);
-  if(label==="A"){
+  let verifyLoss;
+  if(label==="A"||controls){
    const invoke=async (cmd,actor=owner)=>{
     await context(actor.authorization.userId);
     try{return (await one("select public.economic_policy_request($1,$2) result",[{entity,...cmd},actor.id])).result;}
@@ -122,9 +167,27 @@ export async function seedEconomics({db:client,ws,owner,reviewer,staff,journey})
    assert.ok((await invoke({...payload,op:"SUBMIT"})).replayed);
    assert.equal((await invoke({op:"READ"},reviewer)).active,false);
    const accept={op:"APPROVE",revision:0,id:request.id,requestKey:id()};
-   await assert.rejects(invoke(accept));await assert.rejects(invoke(accept,auditor));
+   await assert.rejects(invoke(accept));if(!controls)await assert.rejects(invoke(accept,auditor));
    await invoke(accept,reviewer);assert.ok((await invoke(accept,reviewer)).replayed);
    assert.ok((await invoke({op:"READ"})).active);
+   if(controls&&label==="A"){
+    for(const op of ["DECLINE","CANCEL"]){
+     const withdrawal={...payload,operation:"WITHDRAW",revision:1,requestKey:id()};
+     assert.ok((await invoke({...withdrawal,op:"PREVIEW"})).dryRun);
+     const pending=await invoke({...withdrawal,op:"SUBMIT"});
+     const who=op==="CANCEL"?owner:reviewer;
+     const response={op,revision:1,id:pending.id,requestKey:id()};
+     await assert.rejects(invoke(response,who===owner?reviewer:owner),/POLICY_DENIED/);
+     await invoke(response,who);
+     assert.ok((await invoke(response,who)).replayed);
+     assert.ok((await invoke({op:"READ"},reviewer)).active);
+    }
+    verifyLoss=async()=>{
+     await assert.rejects(invoke(accept,reviewer),/POLICY_DENIED/);
+     await assert.rejects(invoke({...payload,op:"SUBMIT"}),/POLICY_DENIED/);
+     assert.equal((await invoke({op:"READ"},reviewer)).active,false);
+    };
+   }
    console.log("PASS mandate preview, independent session, reviewer identity, receipt and activation");
   }else await configure(0,"ACTIVATE");
   await assert.rejects(configure(1,"ACTIVATE"),/MANDATE_CONFLICT/);
@@ -163,8 +226,10 @@ export async function seedEconomics({db:client,ws,owner,reviewer,staff,journey})
    const ready=await approved(await evaluate(x));await context(poster);await post(ready);
    await client.query("reset role");
   }
-  return {entity,contract,recognize,configure,signedPeriods,mixed};
+  const exercise=async()=>{await exerciseControls({config,read,propose,decide,context,maker,checker,entity,att,foundation,client,one,ws,service,activity,evidence,submit,evaluate,review,post,candidate,d,poster});await verifyLoss();};
+  return {entity,contract,recognize,configure,signedPeriods,mixed,exercise};
  }
+ if(browserEntity)return revenue("A");
  const entities=[await revenue("A"),await revenue("B")];
  return {...channel,entities,auditor,observer,d};
 }
@@ -271,4 +336,155 @@ export async function costFixture({owner,seed}){
 export function relativeBusinessDate(today){
  const offset=Date.parse(today)-Date.parse("2026-12-31");
  return label=>new Date(Date.parse(label)+offset).toISOString().slice(0,10);
+}
+
+// Route through the public administrator command, including authorization and replay.
+// No final assignments or active policies are planted by this fixture.
+async function configureControls({label,config,read,propose,decide,context,maker,checker,entity,details,ws,foundation,approve,poster}){
+ const two=label==="A";
+ const profile=await config("PROFILE_CREATE",{owner:maker,approver:checker,profile:details});
+ const mode={kind:"MODE",mode:"TWO_PERSON"};
+ let request;
+ assert.equal((await read()).version,0);
+ assert.equal((await read()).mode,"THREE_PERSON");
+ if(two){
+  await context(maker,ws,"aal1");
+  await assert.rejects(config("CONTROL_PROPOSE",{...mode,reference:"Test",checker,revision:0}),/MFA_REQUIRED/);
+  await context(maker,id());await assert.rejects(config("CONTROL_PROPOSE",{...mode,reference:"Test",checker,revision:0}));
+  await context();await assert.rejects(config("CONTROL_PROPOSE",{...mode,reference:"Test",checker,revision:0},id(),id()),/authority_required/);
+  await assert.rejects(propose({...mode,checker:maker}),/control_pair/);
+  request=await propose(mode);
+  await assert.rejects(decide(request,"APPROVE",id(),maker),/authority_required/);
+  assert.equal((await read()).version,0);
+ }
+ await context();const submitted=await config("PROFILE_SUBMIT",{revision:profile.revision,reference:"Submit"});
+ await context(checker);
+ await config("PROFILE_APPROVE",{revision:submitted.revision,reference:"Profile approval"});
+ if(two){
+  assert.equal((await read()).version,0);
+  assert.equal((await decide(request)).decision,"APPROVE");
+  assert.equal((await read()).mode,"TWO_PERSON");
+  assert.equal((await read()).staff.length,2);
+ }
+ const expires=new Date(Date.now()+90*86400000).toISOString();
+ const grants={kind:"DUTIES",ownerDuties:["RECOGNITION_PREPARER"],approverDuties:["EVIDENCE_VERIFIER","RECOGNITION_REVIEWER","POSTING_AUTHORITY"],until:expires};
+ await assert.rejects(propose({...grants,ownerDuties:["POLICY_APPROVER"]}));
+ await assert.rejects(propose({...grants,until:"2020-01-01T00:00:00Z"}),/control_expiry/);
+ const req=await propose(grants),key=id();
+ assert.equal((await read()).staff.length,2);
+ await assert.rejects(decide(req,"APPROVE",id(),maker),/authority_required/);
+ await context(checker);
+ await assert.rejects(config("CONTROL_APPROVE",{...req,approverDuties:[],reference:"edited"}),/input_invalid/);
+ assert.equal((await read()).staff.length,2);
+ await decide(req,"APPROVE",key);await decide(req,"APPROVE",key);
+ const snapshot=await read();
+ assert.equal(snapshot.staff.length,6);
+ assert.equal(snapshot.staffed,two);
+ assert.deepEqual(snapshot.staff.filter(x=>x.mine).map(x=>x.duty).sort(),["POLICY_APPROVER",...grants.approverDuties].sort());
+ await assert.rejects(propose(grants),/control_duplicate/);
+ if(!two){
+  // The second entity keeps its untouched default, and an ordinary independent third signer.
+  await approve(await foundation("AUTHORITY_ASSIGN",id(),{user_id:poster,authority:"POSTING_AUTHORITY",effective_from:"2020-01-01T00:00:00Z",reference:"Third signer"}));
+  assert.ok((await read()).staffed);
+ }
+ console.log("PASS",label,"profile, controls, independent joint grants, immutable body, receipts",entity,snapshot.mode);
+}
+
+async function exerciseControls({config,read,propose,decide,context,maker,checker,entity,foundation,client,one,ws,service,activity,evidence,submit,evaluate,review,post,candidate,d}){
+ const snapshot=async()=>(await one("select jsonb_agg(to_jsonb(f) order by f.id) archive from recognized_revenue_facts f where reporting_entity_id=$1",[entity])).archive;
+ await context();
+ const history=await snapshot();
+ assert.ok(history.length>=2);
+ const mode=mode=>propose({kind:"MODE",mode});
+ for(const op of ["CANCEL","REJECT"]){
+  const req=await mode("THREE_PERSON");
+  assert.equal((await read()).mode,"TWO_PERSON");
+  const denied=await decide(req,op,id(),op==="CANCEL"?maker:checker);
+  assert.equal(denied.decision,op);assert.equal((await read()).version,1);
+  await assert.rejects(decide(req),/version_conflict/);
+ }
+ const day=d("2026-11-01");
+ async function prepare(key){
+  await context();
+  const source=await activity(day);
+  const x=await service(key,undefined,undefined,[source],true,undefined,{currency:"CNY",accepted:"88.00"});
+  await evidence(x,{source,day});
+  return x;
+ }
+ const approve=async x=>{
+  await context();const submitted=await submit(await evaluate(x));
+  await assert.rejects(review(submitted),/authority_required|review_invalid/);
+  await context(checker);const c=await review(submitted);
+  assert.equal(c.status,"APPROVED");
+  return c;
+ };
+ // Force the writer to commit first while the other backend is waiting on the real revenue lock.
+ const race=async(row,writer,reason,signer=checker)=>{
+  const {default:pg}=await import("pg");
+  const second=new pg.Client({...client.connectionParameters, password:client.password,statement_timeout:8000});
+  await second.connect();
+  try{
+   await context(checker,ws,"aal2","crm_app",second);
+   await context(signer);await client.query("begin");
+   await writer();
+   const waiting=assert.rejects(post(row,id(),second),reason);
+   await client.query("reset role");
+   let blocked=false;
+   for(let i=0;i<60&&!blocked;i++){
+    blocked=(await one("select pg_backend_pid()=any(pg_blocking_pids($1)) ok",[second.processID])).ok;
+    if(!blocked)await new Promise(r=>setTimeout(r,15));
+   }
+   await client.query("commit");await waiting;assert.ok(blocked,"competitor reached the serializing lock");
+  }finally{await client.query("rollback");await second.end();}
+ };
+ const x=await prepare("GOVERNED"),first=await approve(x);
+ await context(maker);await assert.rejects(post(first),/authority_required/);
+ await context(checker,ws,"aal1");await assert.rejects(post(first),/revenue_(authority|aal2)_required/);
+ const request=await mode("THREE_PERSON");
+ await race(first,()=>config("CONTROL_APPROVE",{id:request.id,revision:request.revision,reference:"Stricter policy"}),/stale_basis/);
+ const revalidate=async row=>{
+  await context();
+  const old=(await one("select public.revenue_workspace_read($1) x",[entity])).x.queue.find(c=>c.id===row.id);
+  assert.equal(old.health,"STALE");assert.ok(old.actions.includes("REVALIDATE"));
+  assert.equal((await candidate("REVALIDATE",row.id,{},row.revision)).status,"STALE");
+  const next=await approve(x);
+  assert.equal(next.predecessor_id,row.id);assert.notEqual(next.approval_reference,row.approval_reference);
+  assert.notEqual(next.basis_digest,row.basis_digest);assert.equal(next.financial_digest,row.financial_digest);
+  return next;
+ };
+ const second=await revalidate(first);
+ assert.equal(second.control_mode,"THREE_PERSON");
+ assert.equal((await read()).staffed,false);
+ await assert.rejects(post(second),/independent_poster/);
+ await decide(await mode("TWO_PERSON"));
+ await assert.rejects(post(second),/stale_basis/);
+ const third=await revalidate(second);
+ assert.equal(third.control_mode,"TWO_PERSON");
+ assert.deepEqual(await snapshot(),history);
+ const poster=(await read()).staff.find(a=>a.duty==="POSTING_AUTHORITY");
+ await race(third,()=>config("STAFF_REVOKE",{id:poster.id,revision:poster.revision,reference:"Duty withdrawn"}),/authority_required/,maker);
+ await context(checker);await assert.rejects(post(third),/authority_required/);
+ assert.deepEqual(await snapshot(),history);
+ const until=new Date(Date.now()+86400000).toISOString();
+ const duties=await propose({kind:"DUTIES",ownerDuties:["POSTING_AUTHORITY","RECOGNITION_REVIEWER"],approverDuties:["POSTING_AUTHORITY"],until});
+ await decide(duties);
+ await context(maker);await assert.rejects(post(third),/independent_poster/);
+ const another=await prepare("PERIOD");
+ const blocked=await submit(await evaluate(another));
+ await assert.rejects(review(blocked),/review_invalid/);
+ await context(checker);const ready=await review(blocked);
+ await foundation("PERIOD_CLOSE",ready.accounting_period_id,{reference:"Period closure"},1);
+ await assert.rejects(post(ready),/period_closed|stale_basis/);
+ assert.deepEqual(await snapshot(),history);
+ // Withdrawal of the first signature before the second cannot leave a partial appointment.
+ const req=await propose({kind:"DUTIES",ownerDuties:["EVIDENCE_VERIFIER"],approverDuties:[],until});
+ const owner=(await read()).staff.find(a=>a.duty==="POLICY_OWNER");
+ await context(checker);
+ await foundation("AUTHORITY_REVOKE",owner.id,{reference:"Appointment ended"},owner.revision);
+ await assert.rejects(decide(req),/control_pair/);
+ assert.equal((await read()).staff.filter(x=>x.person===maker&&x.duty==="EVIDENCE_VERIFIER").length,0);
+ await context(maker);await assert.rejects(config("CONTROL_CANCEL",{id:req.id,revision:req.revision,reference:"replay"}),/authority_required/);
+ await client.query("reset role");
+ assert.equal((await one("select count(*)::int n from revenue_joint_grants g join revenue_authority_assignments a on g.assignment_id=a.id where a.assigned_by=a.user_id")).n,0);
+ console.log("PASS switching and concurrent posting, revoked signatures, self-decision, closed period, immutable earlier facts");
 }
