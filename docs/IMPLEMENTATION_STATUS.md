@@ -1,4 +1,8 @@
-# Implementation status — v3.68.0 release candidate
+# Implementation status — v3.68.1 release candidate
+
+## v3.68.1 · [工程治理与验证](ENGINEERING_GOVERNANCE.md)
+
+测试清单、四层验证、浏览器证据和工作流已整合。未变更业务表、权限、正式政策及历史迁移。当前候选的实际结果以对应输入的回执为准。
 
 ## v3.68.0 · [发布前集中修复](V368_RELEASE_CONSOLIDATION.md)
 

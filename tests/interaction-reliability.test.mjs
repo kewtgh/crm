@@ -1,3 +1,4 @@
+import { nodeGroups } from "./suites/registry.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -36,7 +37,7 @@ test('required collection shape rejects malformed data instead of rendering zero
 });
 test('current workspace and reliability regression contracts are wired to both CI test entrypoints',()=>{
  const {scripts}=JSON.parse(fs.readFileSync('package.json','utf8'));
- for(const entry of ['test:raw','test:contracts:raw'])for(const file of ['workspace-redesign','interaction-reliability'])assert.ok(scripts[entry].includes(`tests/${file}.test.mjs`),`${entry}: ${file}`);
+ for(const entry of ['test:raw','test:contracts:raw'])for(const file of ['workspace-redesign','interaction-reliability'])assert.ok(scripts[entry] === "node scripts/run-node-suite.mjs "+entry && nodeGroups[entry].flat().includes(`tests/${file}.test.mjs`),`${entry}: ${file}`);
 });
 test('new recovery and no-match labels have bilingual parity',()=>{
  assert.deepEqual(Object.keys(reliabilityEn),Object.keys(reliabilityZh));for(const key of Object.keys(reliabilityEn)){assert.ok(reliabilityEn[key]);assert.ok(reliabilityZh[key]);}

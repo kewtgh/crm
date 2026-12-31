@@ -8,7 +8,8 @@ import { unzipSync } from "fflate";
 import test from "node:test";
 
 const require = createRequire(import.meta.url);
-const { chromium1260Path } = require("../scripts/lib/chromium-runtime-path.cjs");
+const { chromium1260Path: resolveBrowser } = require("../scripts/lib/chromium-runtime-path.cjs");
+const chromium1260Path = (env, home, exists) => resolveBrowser(env, home, exists, "win32");
 const root = path.resolve(import.meta.dirname, "..");
 const currentFiles = () => execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"],
   { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean);

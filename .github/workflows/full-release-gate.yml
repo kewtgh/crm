@@ -2,40 +2,45 @@ name: Full release gate
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "30 18 * * 1-5"
-
 permissions:
   contents: read
 
 concurrency:
-  group: full-release-gate
+  group: full-release-gate-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
   release:
     name: Business, authentication, and Chromium 1260 release QA
-    runs-on: [self-hosted, windows, chromium-1260]
-    timeout-minutes: 35
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
     env:
       CI: true
       DO_NOT_TRACK: "1"
       NEXT_TELEMETRY_DISABLED: "1"
       SUPABASE_TELEMETRY_DISABLED: "1"
       WRANGLER_WRITE_LOGS: "false"
-      APP_URL: http://localhost:3200
-      QA_BASE_URL: http://localhost:3200
 
     steps:
       - name: Mask private runner paths
-        shell: powershell
         run: |
-          foreach ($runnerPath in @($env:USERPROFILE, $env:LOCALAPPDATA, $env:GITHUB_WORKSPACE, $env:RUNNER_TEMP)) {
-            if ($runnerPath) { Write-Output "::add-mask::$runnerPath" }
-          }
+          for value in "$HOME" "$GITHUB_WORKSPACE" "$RUNNER_TEMP"; do
+            if [ -n "$value" ]; then printf '::add-mask::%s\n' "$value"; fi
+          done
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Require the exact selected candidate
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Prepare historical Bootstrap test runtime
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "24.22.1"
+          package-manager-cache: false
 
-      - name: Check out repository
-        uses: actions/checkout@v7.0.1
+      - name: Export historical Bootstrap test executable
+        run: printf 'LUMINA_LEGACY_BOOTSTRAP_NODE_PATH=%s\n' "$(node -p 'process.execPath')" >> "$GITHUB_ENV"
 
       - name: Set up Node.js
         uses: actions/setup-node@v7.2.0
@@ -50,21 +55,16 @@ jobs:
         timeout-minutes: 5
         run: npm ci --no-audit --no-fund
 
-      - name: Verify pinned browser runtime is already installed
-        shell: powershell
+      - name: Install the locked Chromium headless shell and smoke dependencies
+        timeout-minutes: 8
         run: |
-          $browserPath = node -e "process.stdout.write(require('./scripts/lib/chromium-runtime-path.cjs').chromium1260Path())"
-          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $browserPath)) {
-            throw "Pinned ms-playwright/chromium-1260 is required on this runner"
-          }
-          "PLAYWRIGHT_CHROMIUM_1260_PATH=$browserPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-
-      - name: Configure isolated local PostgreSQL release environment
-        timeout-minutes: 10
-        run: npm run ci:private-stage -- configure
+          node node_modules/playwright-core/cli.js install --with-deps chromium --only-shell
+          node scripts/verify-chromium-runtime.mjs
+          docker pull postgres:18.7-trixie
+          node scripts/prepare-compose-capability-runtime.mjs
 
       - name: Run bounded full release gate
-        timeout-minutes: 20
+        timeout-minutes: 56
         run: npm run ci:private-stage -- release
 
       - name: Prepare allowlisted public QA summary
@@ -80,8 +80,3 @@ jobs:
           path: work/public-artifacts/browser-qa-summary.json
           if-no-files-found: error
           retention-days: 14
-
-      - name: Stop local CRM PostgreSQL stack
-        if: always()
-        timeout-minutes: 3
-        run: npm run ci:private-stage -- cleanup

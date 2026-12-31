@@ -1,5 +1,5 @@
-import { spawn } from "node:child_process";
-import { boundedSeconds, runBounded, stopProcessTree } from "./lib/bounded-process.mjs";
+import { isolatedDatabase, productionServer } from "./lib/synthetic-stack.mjs";
+import { boundedSeconds, runBounded } from "./lib/bounded-process.mjs";
 import {
   assertProxyFreeEnvironment,
   directRuntimeEnvironment,
@@ -12,11 +12,11 @@ for (const key of Object.keys(process.env)) {
 assertProxyFreeEnvironment(process.env, "Release gate environment");
 process.env.DO_NOT_TRACK = "1";
 
-const appUrl = (process.env.APP_URL ?? "http://localhost:3200").replace(/\/$/, "");
+
 const npmCli = process.env.npm_execpath;
 if (!npmCli) throw new Error("npm_execpath is required; run this gate through npm run release:gate");
 
-const totalSeconds = boundedSeconds(process.env.RELEASE_GATE_TOTAL_TIMEOUT_SECONDS, 900, "RELEASE_GATE_TOTAL_TIMEOUT_SECONDS");
+const totalSeconds = boundedSeconds(process.env.RELEASE_GATE_TOTAL_TIMEOUT_SECONDS, 2200, "RELEASE_GATE_TOTAL_TIMEOUT_SECONDS");
 const defaultIdleSeconds = boundedSeconds(process.env.RELEASE_GATE_IDLE_TIMEOUT_SECONDS, 90, "RELEASE_GATE_IDLE_TIMEOUT_SECONDS");
 const gateStartedAt = Date.now();
 const gateDeadline = gateStartedAt + totalSeconds * 1_000;
@@ -54,56 +54,28 @@ const npmStage = (label, args, timeoutSeconds, idleSeconds, env) => stage(
   env,
 );
 
-function assertServerRunning(server) {
-  if (server.exitCode !== null) {
-    throw new Error(`Application server exited before smoke tests (code ${server.exitCode})`);
-  }
-}
-
-async function waitForApp(server) {
-  const deadline = Math.min(Date.now() + 90_000, gateDeadline);
-  while (Date.now() < deadline) {
-    assertServerRunning(server);
-    try {
-      const response = await fetch(`${appUrl}/api/health`, { signal: AbortSignal.timeout(3_000) });
-      if (response.ok) {
-        await new Promise((resolve) => setTimeout(resolve, 100));
-        assertServerRunning(server);
-        return;
-      }
-    } catch {}
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
-  }
-  throw new Error(`Application did not become healthy at ${appUrl} within 90s`);
-}
-
-process.stdout.write(
-  `[release-gate] bounded execution enabled: total=${totalSeconds}s, `
-  + `default idle=${defaultIdleSeconds}s\n`,
-);
-
-await npmStage("typecheck", ["run", "typecheck:raw"], 120, 60);
-await npmStage("lint", ["run", "lint:raw"], 180, 90);
-await npmStage("production build and Node contracts", ["run", "test:raw"], 360, 120);
-await npmStage("dependency audit", ["audit", "--audit-level=moderate"], 120, 60);
+// Only the isolated fixture feeds legacy smokes. Preparation, audits and contracts
+// are separate, mandatory dependencies in the release plan.
+const {env,dispose}=await isolatedDatabase();
+let stop;
+try{
+  const appUrl=env.APP_URL;
+  Object.assign(process.env,env);
+  for(const key of Object.keys(process.env))if((key.startsWith("QA_") && key!=="QA_RUN_ID") || key==="ADMIN_CREDENTIAL_OUTPUT_PATH")delete process.env[key];
+  await npmStage("bootstrap",["run","db:bootstrap"],90);
+  await npmStage("migrate",["run","db:migrate"],120);
+  await npmStage("PostgreSQL validation",["run","db:validate"],90);
+  await npmStage("administrator",["run","auth:bootstrap-admin"],90);
+  delete process.env.ADMIN_PASSWORD;
 await npmStage("PostgreSQL migration manifest", ["run", "db:migrations:verify"], 60, 30);
 await npmStage("PostgreSQL auth and RLS smoke", ["run", "db:smoke"], 120, 60);
 await npmStage("phase 2 business smoke", ["run", "smoke:phase2:raw"], 180, 90);
 await npmStage("v0.9 business smoke", ["run", "smoke:v09:raw"], 180, 90);
 
-const server = spawn(process.execPath, [npmCli, "run", "start", "--", "--port", "3200", "--hostname", "127.0.0.1"], {
-  env: { ...process.env, APP_URL: appUrl },
-  stdio: "inherit",
-  detached: process.platform !== "win32",
-  windowsHide: true,
-});
-try {
-  await waitForApp(server);
+  stop=await productionServer(process.env);
   await npmStage("production asset QA", ["run", "qa:assets:raw"], 90, 45);
   await npmStage("HTTP v0.9 smoke", ["run", "smoke:http-v09:raw"], 120, 60);
-  assertServerRunning(server);
   await npmStage("HTTP v1.0 smoke", ["run", "smoke:http-v10:raw"], 120, 60);
-  assertServerRunning(server);
   await npmStage("v1.1 business smoke", ["run", "smoke:v11:raw"], 180, 90);
   await npmStage("export artifact smoke", ["run", "smoke:exports:raw"], 180, 90);
   await npmStage(
@@ -111,16 +83,10 @@ try {
     ["run", "smoke:auth-device:raw"],
     240,
     90,
-    { ...process.env, AUTH_SMOKE_BASE_URL: appUrl },
+    { ...process.env, AUTH_SMOKE_BASE_URL: appUrl, AUTH_SMOKE_OFFLINE: "1" },
   );
-  assertServerRunning(server);
-  await npmStage("pinned Chromium 1260 UI QA", ["run", "qa:chromium-1260"], 480, 45);
-} finally {
-  stopProcessTree(server);
+  await npmStage("pinned Chromium 1260 UI QA", ["run", "qa:chromium-1260"], 1260, 65);
+ } finally {
+  try{stop?.()}finally{dispose()}
 }
-
-process.stdout.write(
-  `\nRelease gate passed in ${Math.round((Date.now() - gateStartedAt) / 1_000)}s: `
-  + "types, lint, build, dependency audit, Node, PostgreSQL migrations/auth/RLS, smokes, "
-  + "production assets, and ms-playwright/chromium-1260 UI QA.\n",
-);
+console.log("Release gate passed isolated smoke and browser stages",Date.now()-gateStartedAt);

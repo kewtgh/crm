@@ -51,7 +51,9 @@ async function submitLogin(page, username, password, remember) {
   await page.locator('input[name="identifier"]').fill(username);
   await page.locator('input[name="password"]').fill(password);
   if (remember) await page.locator('input[name="remember"]').check();
-  await page.waitForSelector(".turnstile-status.verified", { timeout: 25_000 });
+  // Both supported providers must reach an actual verified state. The login endpoint
+  // still validates the proof and the following steps require the real device code.
+  await page.waitForSelector('.turnstile-status.verified, [data-captcha-provider="altcha"] .captcha-status.verified', { timeout: 45_000 });
   const loginResponse = page.waitForResponse((response) =>
     response.url() === `${base}/api/auth/login` && response.request().method() === "POST");
   await page.locator('button[type="submit"]').click();
@@ -114,6 +116,11 @@ async function submitLogin(page, username, password, remember) {
 
     browser = await launchChromium1260(executable, { args: ["--disable-gpu"] });
     const context = await browser.newContext();
+    // In the isolated release fixture keep the external widget offline. The real
+    // local provider must issue and the application must verify both login proofs.
+    if (process.env.AUTH_SMOKE_OFFLINE === "1") {
+      await context.route("https://challenges.cloudflare.com/**", route => route.abort());
+    }
     const page = await context.newPage();
     await submitLogin(page, username, initialPassword, true);
     await page.waitForURL("**/verify-device", { timeout: 15_000 });
@@ -151,7 +158,7 @@ async function submitLogin(page, username, password, remember) {
       const response = await fetch("/api/settings/trusted-devices");
       return { status: response.status, cacheControl: response.headers.get("cache-control"), body: await response.json() };
     });
-    assert(devices.status === 200 && devices.cacheControl === "no-store", "Trusted-device settings response is invalid");
+    assert(devices.status === 200 && devices.cacheControl === "private, no-store", "Trusted-device settings response is invalid");
     assert(devices.body.devices?.some((device) => device.current), "Current trusted device was not listed");
 
     const passwordChange = await page.evaluate(async ({ currentPassword, newPassword }) => {

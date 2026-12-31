@@ -1,0 +1,1005 @@
+{
+  "infrastructure/email-delivery-worker/test/deploy-production.test.js": [
+    "mail-deploy"
+  ],
+  "infrastructure/email-delivery-worker/test/design-fixtures.js": [
+    "mail"
+  ],
+  "infrastructure/email-delivery-worker/test/email-design.test.js": [
+    "mail"
+  ],
+  "infrastructure/email-delivery-worker/test/undici-security.test.js": [
+    "mail"
+  ],
+  "infrastructure/email-delivery-worker/test/worker.test.js": [
+    "mail"
+  ],
+  "planning-source/education-intelligent-crm-planning-v1/test/contract.test.mjs": [
+    "planning"
+  ],
+  "planning-source/education-intelligent-crm-planning-v1/test/postgres.ts": [
+    "planning-db"
+  ],
+  "scripts/backup-crypto-smoke.mjs": [
+    "db:backup:crypto:smoke"
+  ],
+  "scripts/browser-qa-chromium-1260.cjs": [
+    "scripts/browser-qa-chromium-1260.mjs",
+    "qa:chromium-1260:raw"
+  ],
+  "scripts/browser-qa-chromium-1260.mjs": [
+    "qa:chromium-1260:staged"
+  ],
+  "scripts/phase10-journey.mjs": [
+    "scripts/test-customer-research-postgres.mjs"
+  ],
+  "scripts/phase10-privacy.mjs": [
+    "scripts/test-product-economics-postgres.mjs",
+    "scripts/qa-management.mjs"
+  ],
+  "scripts/phase9-archive.mjs": [],
+  "scripts/phase9-dependencies.mjs": [
+    "scripts/phase9-live.mjs"
+  ],
+  "scripts/phase9-live.mjs": [
+    "scripts/phase9-runtime.mjs"
+  ],
+  "scripts/phase9-measure.mjs": [
+    "scripts/phase9-dependencies.mjs"
+  ],
+  "scripts/phase9-runtime.mjs": [
+    "scripts/test-phase9-integrated.mjs"
+  ],
+  "scripts/qa-academic-development.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-action-review.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-admission-milestones.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-admissions-workflows.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-ai-platform.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-applications.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-approval-review.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-business-continuity.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-calendar-exports.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-channel-analytics.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-channel-commercial.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-commercial-links.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-commissions.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-communications-recovery.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-contract-documents.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-contract-extraction.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-customer-operations.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-customer-research.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-daily-work.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-education-business.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-education-journey.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-email-design.mjs": [
+    "qa:email:design"
+  ],
+  "scripts/qa-enrollments.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-family-purchasing.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-frontline-experience.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-global-discovery.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-import-sets.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-import-v2.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-interaction-reliability.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-lead-pool-activation.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-lifecycle-actions.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-management-attention.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-management-experience.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-management-overview.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-management-trends.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-management.mjs": [
+    "scripts/browser-qa-chromium-1260.mjs"
+  ],
+  "scripts/qa-operational-readiness.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-operations-repair.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-operations-usability.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-personal-governance.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-personal-settings.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-phase9-integrated.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-privacy-calendar.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-product-cohorts.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-product-improvement.cjs": [
+    "scripts/qa-customer-research.cjs"
+  ],
+  "scripts/qa-production-server.mjs": [
+    "qa:server:start",
+    "qa:server:status",
+    "qa:server:stop"
+  ],
+  "scripts/qa-quality-triage.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-record-workspaces.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-recycle-recovery.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-research-navigation.cjs": [
+    "scripts/qa-customer-research.cjs"
+  ],
+  "scripts/qa-revenue-current.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-revenue-workspace.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs",
+    "scripts/qa-revenue-current.cjs"
+  ],
+  "scripts/qa-service-continuity.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-staff-lifecycle.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-structured-inputs.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-student-360.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-student-ai.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs",
+    "scripts/qa-v4-family.cjs"
+  ],
+  "scripts/qa-student-lifecycle.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-student-progress.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-student-reports.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs",
+    "scripts/qa-v4-family.cjs"
+  ],
+  "scripts/qa-student-success-operations.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-student-success-outcomes.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-student-success.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-ui-system.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-ux-closure.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-ux-foundation.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-ux-refinements.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-v4-acceptance.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-v4-admissions.cjs": [
+    "scripts/qa-v4-acceptance.cjs"
+  ],
+  "scripts/qa-v4-capacity.cjs": [
+    "scripts/qa-v4-acceptance.cjs"
+  ],
+  "scripts/qa-v4-family.cjs": [
+    "scripts/qa-v4-acceptance.cjs"
+  ],
+  "scripts/qa-v4-next.cjs": [
+    "scripts/qa-v4-acceptance.cjs"
+  ],
+  "scripts/qa-v4-sales.cjs": [
+    "scripts/qa-v4-acceptance.cjs"
+  ],
+  "scripts/qa-v4-service.cjs": [
+    "scripts/qa-v4-acceptance.cjs"
+  ],
+  "scripts/qa-workflow-experience.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-workflow-quality.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-workflow-usability.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-workspace-density.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/qa-workspace-redesign.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs"
+  ],
+  "scripts/smoke-auth-device.cjs": [
+    "smoke:auth-device:raw"
+  ],
+  "scripts/smoke-captcha-fallback.cjs": [
+    "scripts/browser-qa-chromium-1260.cjs",
+    "qa:captcha-fallback"
+  ],
+  "scripts/smoke-export-artifacts.mjs": [
+    "smoke:exports:raw"
+  ],
+  "scripts/smoke-http-v09.mjs": [
+    "smoke:http-v09:raw"
+  ],
+  "scripts/smoke-http-v10.mjs": [
+    "smoke:http-v10:raw"
+  ],
+  "scripts/smoke-phase2.mjs": [
+    "smoke:phase2:raw"
+  ],
+  "scripts/smoke-v09.mjs": [
+    "smoke:v09:raw"
+  ],
+  "scripts/smoke-v11.mjs": [
+    "smoke:v11:raw"
+  ],
+  "scripts/test-academic-development-postgres.mjs": [
+    "test:academic-development:postgres"
+  ],
+  "scripts/test-academic-placements-postgres.mjs": [],
+  "scripts/test-admission-milestones-postgres.mjs": [
+    "test:admission-milestones:postgres"
+  ],
+  "scripts/test-admissions-release-postgres.mjs": [
+    "test:admissions-release:postgres"
+  ],
+  "scripts/test-admissions-workflows-postgres.mjs": [
+    "test:admissions-workflows:postgres"
+  ],
+  "scripts/test-applications-postgres.mjs": [
+    "test:applications:postgres"
+  ],
+  "scripts/test-approval-review-postgres.mjs": [
+    "test:approval-review:postgres"
+  ],
+  "scripts/test-business-continuity-postgres.mjs": [
+    "scripts/test-product-cohorts-postgres.mjs",
+    "test:business-continuity:postgres"
+  ],
+  "scripts/test-calendar-actions-postgres.mjs": [
+    "test:calendar-actions:postgres",
+    "test:calendar:postgres"
+  ],
+  "scripts/test-cash-application-postgres.mjs": [
+    "scripts/test-revenue-workspace-postgres.mjs"
+  ],
+  "scripts/test-channel-analytics-postgres.mjs": [
+    "scripts/test-management-intelligence-postgres.mjs"
+  ],
+  "scripts/test-channel-intelligence-postgres.mjs": [
+    "test:channel-intelligence:postgres"
+  ],
+  "scripts/test-commercial-links-postgres.mjs": [
+    "test:commercial-links:postgres"
+  ],
+  "scripts/test-commission-postgres.mjs": [
+    "scripts/test-revenue-current-postgres.mjs",
+    "scripts/test-revenue-upgrade-postgres.mjs",
+    "scripts/test-revenue-v334-current-postgres.mjs",
+    "test:commissions:postgres"
+  ],
+  "scripts/test-communication-delivery-expand.mjs": [
+    "test:db:communication-delivery:raw"
+  ],
+  "scripts/test-communication-delivery-migration-compatibility.mjs": [
+    "test:db:communication-migration:raw"
+  ],
+  "scripts/test-communication-delivery-switch.mjs": [
+    "test:db:communication-switch:raw"
+  ],
+  "scripts/test-communications-workspace-postgres.mjs": [
+    "test:communications-workspace:postgres"
+  ],
+  "scripts/test-compose-database-integration.ps1": [],
+  "scripts/test-compose-runtime-integration.ps1": [],
+  "scripts/test-contract-documents-postgres.mjs": [],
+  "scripts/test-contract-extraction-postgres.mjs": [],
+  "scripts/test-customer-email-history-postgres.mjs": [
+    "test:customer-email-history:postgres"
+  ],
+  "scripts/test-customer-operations-postgres.mjs": [
+    "test:customer-operations:postgres"
+  ],
+  "scripts/test-customer-research-postgres.mjs": [
+    "test:research:postgres"
+  ],
+  "scripts/test-deploy.mjs": [
+    "test:deploy"
+  ],
+  "scripts/test-education-business-postgres.mjs": [
+    "test:education-business:postgres"
+  ],
+  "scripts/test-education-journey-postgres.mjs": [
+    "test:education-journey:postgres"
+  ],
+  "scripts/test-enrollments-postgres.mjs": [
+    "test:enrollments:postgres"
+  ],
+  "scripts/test-financial-buyers-postgres.mjs": [
+    "test:finance:buyers:postgres"
+  ],
+  "scripts/test-import-sets-postgres.mjs": [],
+  "scripts/test-import-v2-postgres.mjs": [],
+  "scripts/test-lead-pool-postgres.mjs": [
+    "test:lead-pool:postgres"
+  ],
+  "scripts/test-management-attention-postgres.mjs": [
+    "test:management:attention:postgres"
+  ],
+  "scripts/test-management-intelligence-postgres.mjs": [
+    "scripts/test-financial-buyers-postgres.mjs",
+    "scripts/test-management-attention-postgres.mjs",
+    "scripts/test-management-release-postgres.mjs",
+    "scripts/test-management-trends-postgres.mjs",
+    "scripts/test-operations-usability-postgres.mjs",
+    "scripts/test-v333-report-postgres.mjs",
+    "scripts/test-v334-contact-access-postgres.mjs",
+    "scripts/test-v334-followup-postgres.mjs",
+    "scripts/test-v334-staff-roles-postgres.mjs",
+    "test:management:postgres"
+  ],
+  "scripts/test-management-release-postgres.mjs": [
+    "test:management:release:postgres"
+  ],
+  "scripts/test-management-trends-postgres.mjs": [
+    "test:management:trends:postgres"
+  ],
+  "scripts/test-migration-075-postgres.ps1": [
+    "test:db:migration-075:postgres"
+  ],
+  "scripts/test-migration-079-postgres.ps1": [
+    "test:db:migration-079:postgres"
+  ],
+  "scripts/test-operational-readiness-postgres.mjs": [
+    "test:operational-readiness:postgres"
+  ],
+  "scripts/test-operations-usability-postgres.mjs": [
+    "test:operations:postgres"
+  ],
+  "scripts/test-phase9-integrated.mjs": [
+    "test:phase9:integrated"
+  ],
+  "scripts/test-privacy-workspace-postgres.mjs": [
+    "test:privacy-calendar:postgres"
+  ],
+  "scripts/test-product-cohorts-postgres.mjs": [
+    "test:product-performance:postgres",
+    "test:cohorts:postgres"
+  ],
+  "scripts/test-product-costs-postgres.mjs": [
+    "tests/suites/registry.mjs"
+  ],
+  "scripts/test-product-economics-fixture.mjs": [
+    "scripts/phase10-journey.mjs",
+    "scripts/test-product-economics-postgres.mjs",
+    "scripts/qa-management.mjs"
+  ],
+  "scripts/test-product-economics-postgres.mjs": [
+    "tests/suites/registry.mjs"
+  ],
+  "scripts/test-product-improvement.mjs": [
+    "scripts/test-customer-research-postgres.mjs"
+  ],
+  "scripts/test-product-mutations-postgres.mjs": [
+    "test:products:postgres"
+  ],
+  "scripts/test-product-operations.mjs": [
+    "scripts/test-product-improvement.mjs",
+    "scripts/test-product-specifications.mjs"
+  ],
+  "scripts/test-product-planning.mjs": [
+    "scripts/test-product-improvement.mjs"
+  ],
+  "scripts/test-product-specifications.mjs": [
+    "scripts/phase10-journey.mjs",
+    "scripts/test-product-planning.mjs",
+    "scripts/qa-management.mjs"
+  ],
+  "scripts/test-quality-commands-postgres.mjs": [
+    "test:quality-triage:postgres"
+  ],
+  "scripts/test-recycle-recovery-postgres.mjs": [
+    "test:recycle-recovery:postgres"
+  ],
+  "scripts/test-revenue-api-current.mjs": [
+    "scripts/test-revenue-integrated-postgres.mjs"
+  ],
+  "scripts/test-revenue-candidate-current-compat-postgres.mjs": [
+    "scripts/test-revenue-current-postgres.mjs",
+    "scripts/test-revenue-v334-current-postgres.mjs"
+  ],
+  "scripts/test-revenue-candidate-postgres.mjs": [
+    "scripts/test-revenue-candidate-current-compat-postgres.mjs"
+  ],
+  "scripts/test-revenue-current-postgres.mjs": [
+    "test:revenue:current:postgres"
+  ],
+  "scripts/test-revenue-fact-current-compat-postgres.mjs": [],
+  "scripts/test-revenue-fact-postgres.mjs": [
+    "scripts/test-revenue-fact-current-compat-postgres.mjs",
+    "scripts/test-revenue-integrated-postgres.mjs",
+    "scripts/test-revenue-read-corrections-postgres.mjs"
+  ],
+  "scripts/test-revenue-foundation-postgres.mjs": [
+    "scripts/test-revenue-current-postgres.mjs",
+    "scripts/test-revenue-v334-current-postgres.mjs"
+  ],
+  "scripts/test-revenue-fulfillment-postgres.mjs": [
+    "scripts/test-revenue-current-postgres.mjs",
+    "scripts/test-revenue-fulfillment-v334-compat-postgres.mjs"
+  ],
+  "scripts/test-revenue-fulfillment-v334-compat-postgres.mjs": [
+    "scripts/test-revenue-v334-current-postgres.mjs"
+  ],
+  "scripts/test-revenue-integrated-postgres.mjs": [
+    "scripts/test-revenue-current-postgres.mjs",
+    "scripts/test-revenue-v334-current-postgres.mjs"
+  ],
+  "scripts/test-revenue-read-corrections-postgres.mjs": [
+    "scripts/test-revenue-current-postgres.mjs",
+    "scripts/test-revenue-v334-current-postgres.mjs"
+  ],
+  "scripts/test-revenue-upgrade-postgres.mjs": [
+    "scripts/test-revenue-current-postgres.mjs",
+    "scripts/test-revenue-v334-current-postgres.mjs"
+  ],
+  "scripts/test-revenue-v334-current-postgres.mjs": [],
+  "scripts/test-revenue-workspace-postgres.mjs": [
+    "scripts/test-revenue-current-postgres.mjs",
+    "scripts/test-revenue-v334-current-postgres.mjs"
+  ],
+  "scripts/test-schema-auth-rls-postgres.mjs": [
+    "test:schema:auth:postgres"
+  ],
+  "scripts/test-staff-create-postgres.mjs": [
+    "test:admin-users:postgres"
+  ],
+  "scripts/test-staff-invitation-rls-postgres.ps1": [
+    "test:db:staff-invitation-rls:postgres"
+  ],
+  "scripts/test-staff-invitation-rls.mjs": [
+    "scripts/test-staff-create-postgres.mjs",
+    "scripts/test-staff-invitation-rls-postgres.ps1",
+    "test:db:staff-invitation-rls:raw"
+  ],
+  "scripts/test-staff-invitation-transaction.mjs": [
+    "test:db:staff-invitation-transaction:raw"
+  ],
+  "scripts/test-staff-lifecycle-postgres.mjs": [
+    "test:staff:lifecycle:postgres"
+  ],
+  "scripts/test-student-actions-postgres.mjs": [
+    "test:student-actions:postgres"
+  ],
+  "scripts/test-student-ai-postgres.mjs": [
+    "test:student-ai:postgres"
+  ],
+  "scripts/test-student-lifecycle-postgres.mjs": [],
+  "scripts/test-student-progress-postgres.mjs": [
+    "scripts/qa-academic-development.cjs",
+    "scripts/qa-education-journey.cjs",
+    "scripts/qa-lifecycle-actions.cjs",
+    "scripts/qa-service-continuity.cjs",
+    "scripts/qa-student-360.cjs",
+    "scripts/qa-student-progress.cjs",
+    "scripts/student-ai-fixture.mjs",
+    "scripts/test-academic-development-postgres.mjs",
+    "scripts/test-education-journey-postgres.mjs",
+    "scripts/test-student-actions-postgres.mjs",
+    "scripts/test-student-service-postgres.mjs",
+    "test:student-progress:postgres"
+  ],
+  "scripts/test-student-reports-postgres.mjs": [
+    "scripts/test-v4-upgrade.mjs",
+    "test:student-reports:postgres"
+  ],
+  "scripts/test-student-service-postgres.mjs": [
+    "test:student-service:postgres"
+  ],
+  "scripts/test-student-success-operations-postgres.mjs": [
+    "test:student-success:operations:postgres"
+  ],
+  "scripts/test-student-success-outcomes-postgres.mjs": [
+    "test:student-success:outcomes:postgres"
+  ],
+  "scripts/test-student-success-postgres.mjs": [
+    "test:student-success:postgres"
+  ],
+  "scripts/test-student-success-release-postgres.mjs": [
+    "test:student-success:release:postgres"
+  ],
+  "scripts/test-task-completion-postgres.mjs": [
+    "test:task-completion:postgres"
+  ],
+  "scripts/test-v333-report-postgres.mjs": [
+    "test:management:projection:postgres"
+  ],
+  "scripts/test-v334-contact-access-postgres.mjs": [],
+  "scripts/test-v334-followup-postgres.mjs": [],
+  "scripts/test-v334-staff-roles-postgres.mjs": [],
+  "scripts/test-v4-upgrade.mjs": [
+    "scripts/test-student-reports-postgres.mjs",
+    "test:v4:upgrade"
+  ],
+  "scripts/test-workflow-experience-postgres.mjs": [],
+  "scripts/verify-chromium-runtime.mjs": [
+    ".github/workflows/full-release-gate.yml"
+  ],
+  "scripts/verify-migration-input.mjs": [
+    "tests/suites/registry.mjs"
+  ],
+  "scripts/verify-product-performance.mjs": [
+    "scripts/test-product-cohorts-postgres.mjs"
+  ],
+  "scripts/verify-research-browser.mjs": [
+    "scripts/test-customer-research-postgres.mjs"
+  ],
+  "tests/backup-admission-compose.test.sh": [],
+  "tests/cash-application-runtime.test.mjs": [],
+  "tests/compose-capabilities-integration.test.mjs": [
+    "scripts/test-deploy.mjs"
+  ],
+  "tests/contract-document-engine.test.mjs": [],
+  "tests/contract-document-worker.test.mjs": [],
+  "tests/contract-extraction-worker.test.mjs": [],
+  "tests/contract-extraction.test.mjs": [],
+  "tests/contract-template-dependencies.test.mjs": [],
+  "tests/contract-template-governance.test.mjs": [],
+  "tests/contract-upload-storage.test.mjs": [],
+  "tests/contract_template_test.py": [],
+  "tests/fixtures/action-review-qa.tsx": [
+    "scripts/qa-action-review.cjs"
+  ],
+  "tests/fixtures/admission-milestones-qa.tsx": [
+    "scripts/qa-admission-milestones.cjs"
+  ],
+  "tests/fixtures/admissions-workflows-qa.tsx": [
+    "scripts/qa-admissions-workflows.cjs"
+  ],
+  "tests/fixtures/analytics-finance.ts": [
+    "scripts/qa-global-discovery.cjs",
+    "scripts/qa-workspace-density.cjs"
+  ],
+  "tests/fixtures/applications-qa.tsx": [
+    "scripts/qa-applications.cjs"
+  ],
+  "tests/fixtures/approval-review-data.ts": [
+    "scripts/qa-approval-review.cjs",
+    "scripts/qa-personal-governance.cjs"
+  ],
+  "tests/fixtures/approval-review-qa.tsx": [
+    "scripts/qa-approval-review.cjs"
+  ],
+  "tests/fixtures/calendar-exports-qa-data.cjs": [
+    "scripts/qa-calendar-exports.cjs"
+  ],
+  "tests/fixtures/calendar-exports-qa.tsx": [
+    "scripts/qa-calendar-exports.cjs"
+  ],
+  "tests/fixtures/channel-analytics-qa.tsx": [
+    "scripts/qa-channel-analytics.cjs"
+  ],
+  "tests/fixtures/channel-commercial-qa.tsx": [
+    "scripts/qa-channel-commercial.cjs"
+  ],
+  "tests/fixtures/commercial-links-data.mjs": [
+    "scripts/qa-commercial-links.cjs",
+    "scripts/qa-operational-readiness.cjs"
+  ],
+  "tests/fixtures/commercial-links-qa.tsx": [
+    "scripts/qa-commercial-links.cjs"
+  ],
+  "tests/fixtures/commission-qa.tsx": [
+    "scripts/qa-commissions.cjs"
+  ],
+  "tests/fixtures/communications-recovery-data.ts": [
+    "scripts/qa-communications-recovery.cjs"
+  ],
+  "tests/fixtures/communications-recovery-qa.tsx": [
+    "scripts/qa-communications-recovery.cjs"
+  ],
+  "tests/fixtures/contract-documents-qa.tsx": [
+    "scripts/qa-contract-documents.cjs",
+    "scripts/qa-contract-extraction.cjs"
+  ],
+  "tests/fixtures/customer-operations-qa.tsx": [
+    "scripts/qa-customer-operations.cjs"
+  ],
+  "tests/fixtures/daily-work-data.ts": [],
+  "tests/fixtures/daily-work-qa.tsx": [
+    "scripts/qa-daily-work.cjs"
+  ],
+  "tests/fixtures/education-business-qa.tsx": [
+    "scripts/qa-education-business.cjs"
+  ],
+  "tests/fixtures/enrollments-qa.tsx": [
+    "scripts/qa-enrollments.cjs"
+  ],
+  "tests/fixtures/family-purchasing-qa.tsx": [
+    "scripts/qa-family-purchasing.cjs"
+  ],
+  "tests/fixtures/frontline-qa.tsx": [
+    "scripts/qa-frontline-experience.cjs"
+  ],
+  "tests/fixtures/frontline.ts": [
+    "scripts/qa-frontline-experience.cjs",
+    "scripts/qa-interaction-reliability.cjs",
+    "scripts/qa-operations-usability.cjs",
+    "scripts/qa-workspace-density.cjs",
+    "scripts/qa-workspace-redesign.cjs"
+  ],
+  "tests/fixtures/global-discovery-data.ts": [
+    "scripts/qa-global-discovery.cjs"
+  ],
+  "tests/fixtures/global-discovery-qa.tsx": [
+    "scripts/qa-global-discovery.cjs"
+  ],
+  "tests/fixtures/import-v2-qa.tsx": [
+    "scripts/qa-import-sets.cjs",
+    "scripts/qa-import-v2.cjs"
+  ],
+  "tests/fixtures/interaction-reliability-qa.tsx": [
+    "scripts/qa-interaction-reliability.cjs"
+  ],
+  "tests/fixtures/lead-pool-qa.tsx": [
+    "scripts/qa-lead-pool-activation.cjs"
+  ],
+  "tests/fixtures/legacy-bootstrap-process.mjs": [
+    "tests/host-cross-commit.test.mjs"
+  ],
+  "tests/fixtures/management-attention-qa.tsx": [
+    "scripts/qa-management-attention.cjs"
+  ],
+  "tests/fixtures/management-drill-data.ts": [
+    "scripts/qa-management-trends.cjs"
+  ],
+  "tests/fixtures/management-experience-qa.tsx": [
+    "scripts/qa-management-experience.cjs"
+  ],
+  "tests/fixtures/management-experience.ts": [
+    "scripts/qa-management-experience.cjs",
+    "scripts/qa-operations-usability.cjs",
+    "scripts/qa-workspace-density.cjs"
+  ],
+  "tests/fixtures/management-overview-qa.tsx": [
+    "scripts/qa-management-overview.cjs"
+  ],
+  "tests/fixtures/management-overview.ts": [
+    "scripts/qa-management-attention.cjs",
+    "scripts/qa-management-overview.cjs",
+    "scripts/qa-management-trends.cjs",
+    "scripts/qa-operations-usability.cjs",
+    "scripts/qa-workspace-density.cjs"
+  ],
+  "tests/fixtures/management-trends-qa.tsx": [
+    "scripts/qa-management-trends.cjs"
+  ],
+  "tests/fixtures/operational-readiness-qa.tsx": [
+    "scripts/qa-operational-readiness.cjs"
+  ],
+  "tests/fixtures/operations-repair-data.ts": [
+    "scripts/qa-operations-repair.cjs",
+    "scripts/qa-operations-usability.cjs",
+    "scripts/qa-workspace-density.cjs",
+    "scripts/qa-workspace-redesign.cjs"
+  ],
+  "tests/fixtures/operations-repair-qa.tsx": [
+    "scripts/qa-operations-repair.cjs"
+  ],
+  "tests/fixtures/operations-usability-qa.tsx": [
+    "scripts/qa-operations-usability.cjs"
+  ],
+  "tests/fixtures/personal-settings-data.ts": [
+    "scripts/qa-personal-settings.cjs"
+  ],
+  "tests/fixtures/personal-settings-qa.tsx": [
+    "scripts/qa-personal-settings.cjs"
+  ],
+  "tests/fixtures/privacy-calendar-data.ts": [
+    "scripts/qa-privacy-calendar.cjs"
+  ],
+  "tests/fixtures/privacy-calendar-qa.tsx": [
+    "scripts/qa-privacy-calendar.cjs"
+  ],
+  "tests/fixtures/product-cohorts-qa.tsx": [
+    "scripts/qa-product-cohorts.cjs"
+  ],
+  "tests/fixtures/qa-channel-navigation.ts": [
+    "scripts/qa-channel-commercial.cjs",
+    "scripts/qa-lead-pool-activation.cjs"
+  ],
+  "tests/fixtures/qa-link.tsx": [
+    "scripts/qa-admission-milestones.cjs",
+    "scripts/qa-admissions-workflows.cjs",
+    "scripts/qa-applications.cjs",
+    "scripts/qa-approval-review.cjs",
+    "scripts/qa-calendar-exports.cjs",
+    "scripts/qa-channel-analytics.cjs",
+    "scripts/qa-channel-commercial.cjs",
+    "scripts/qa-commercial-links.cjs",
+    "scripts/qa-commissions.cjs",
+    "scripts/qa-communications-recovery.cjs",
+    "scripts/qa-customer-operations.cjs",
+    "scripts/qa-daily-work.cjs",
+    "scripts/qa-education-business.cjs",
+    "scripts/qa-enrollments.cjs",
+    "scripts/qa-family-purchasing.cjs",
+    "scripts/qa-global-discovery.cjs",
+    "scripts/qa-lead-pool-activation.cjs",
+    "scripts/qa-management-attention.cjs",
+    "scripts/qa-management-overview.cjs",
+    "scripts/qa-management-trends.cjs",
+    "scripts/qa-operational-readiness.cjs",
+    "scripts/qa-personal-settings.cjs",
+    "scripts/qa-privacy-calendar.cjs",
+    "scripts/qa-product-cohorts.cjs",
+    "scripts/qa-quality-triage.cjs",
+    "scripts/qa-recycle-recovery.cjs",
+    "scripts/qa-student-success-operations.cjs",
+    "scripts/qa-student-success-outcomes.cjs",
+    "scripts/qa-student-success.cjs",
+    "scripts/qa-ui-system.cjs",
+    "scripts/qa-ux-refinements.cjs",
+    "scripts/qa-workflow-experience.cjs",
+    "scripts/qa-workflow-quality.cjs",
+    "scripts/qa-workflow-usability.cjs"
+  ],
+  "tests/fixtures/qa-navigation.ts": [
+    "scripts/qa-admission-milestones.cjs",
+    "scripts/qa-admissions-workflows.cjs",
+    "scripts/qa-applications.cjs",
+    "scripts/qa-commercial-links.cjs",
+    "scripts/qa-customer-operations.cjs",
+    "scripts/qa-education-business.cjs",
+    "scripts/qa-enrollments.cjs",
+    "scripts/qa-family-purchasing.cjs",
+    "scripts/qa-operational-readiness.cjs",
+    "scripts/qa-product-cohorts.cjs",
+    "scripts/qa-ui-system.cjs",
+    "scripts/qa-ux-refinements.cjs",
+    "scripts/qa-workflow-experience.cjs",
+    "scripts/qa-workflow-usability.cjs"
+  ],
+  "tests/fixtures/quality-triage-qa.tsx": [
+    "scripts/qa-quality-triage.cjs"
+  ],
+  "tests/fixtures/record-workspaces-qa.tsx": [
+    "scripts/qa-record-workspaces.cjs"
+  ],
+  "tests/fixtures/record-workspaces.ts": [
+    "scripts/qa-operations-repair.cjs",
+    "scripts/qa-operations-usability.cjs",
+    "scripts/qa-record-workspaces.cjs",
+    "scripts/qa-workspace-density.cjs",
+    "scripts/qa-workspace-redesign.cjs"
+  ],
+  "tests/fixtures/recycle-recovery-data.ts": [
+    "scripts/qa-recycle-recovery.cjs"
+  ],
+  "tests/fixtures/recycle-recovery-qa.tsx": [
+    "scripts/qa-recycle-recovery.cjs"
+  ],
+  "tests/fixtures/revenue-workspace-qa.tsx": [
+    "scripts/qa-revenue-workspace.cjs"
+  ],
+  "tests/fixtures/staff-lifecycle-qa.tsx": [
+    "scripts/qa-staff-lifecycle.cjs"
+  ],
+  "tests/fixtures/structured-inputs-qa.tsx": [
+    "scripts/qa-structured-inputs.cjs"
+  ],
+  "tests/fixtures/student-success-qa.tsx": [
+    "scripts/qa-student-success-operations.cjs",
+    "scripts/qa-student-success-outcomes.cjs",
+    "scripts/qa-student-success.cjs"
+  ],
+  "tests/fixtures/ui-system-qa.tsx": [
+    "scripts/qa-ui-system.cjs"
+  ],
+  "tests/fixtures/ux-closure-qa.tsx": [
+    "scripts/qa-ux-closure.cjs"
+  ],
+  "tests/fixtures/ux-foundation-image.tsx": [
+    "scripts/qa-approval-review.cjs",
+    "scripts/qa-communications-recovery.cjs",
+    "scripts/qa-daily-work.cjs",
+    "scripts/qa-frontline-experience.cjs",
+    "scripts/qa-global-discovery.cjs",
+    "scripts/qa-interaction-reliability.cjs",
+    "scripts/qa-management-experience.cjs",
+    "scripts/qa-operations-repair.cjs",
+    "scripts/qa-operations-usability.cjs",
+    "scripts/qa-personal-governance.cjs",
+    "scripts/qa-personal-settings.cjs",
+    "scripts/qa-record-workspaces.cjs",
+    "scripts/qa-recycle-recovery.cjs",
+    "scripts/qa-staff-lifecycle.cjs",
+    "scripts/qa-ux-closure.cjs",
+    "scripts/qa-ux-foundation.cjs",
+    "scripts/qa-workspace-density.cjs",
+    "scripts/qa-workspace-redesign.cjs"
+  ],
+  "tests/fixtures/ux-foundation-link.tsx": [
+    "scripts/qa-action-review.cjs",
+    "scripts/qa-frontline-experience.cjs",
+    "scripts/qa-interaction-reliability.cjs",
+    "scripts/qa-management-experience.cjs",
+    "scripts/qa-operations-repair.cjs",
+    "scripts/qa-operations-usability.cjs",
+    "scripts/qa-personal-governance.cjs",
+    "scripts/qa-record-workspaces.cjs",
+    "scripts/qa-revenue-workspace.cjs",
+    "scripts/qa-staff-lifecycle.cjs",
+    "scripts/qa-ux-closure.cjs",
+    "scripts/qa-ux-foundation.cjs",
+    "scripts/qa-workspace-density.cjs",
+    "scripts/qa-workspace-redesign.cjs"
+  ],
+  "tests/fixtures/ux-foundation-navigation.ts": [
+    "scripts/qa-action-review.cjs",
+    "scripts/qa-approval-review.cjs",
+    "scripts/qa-communications-recovery.cjs",
+    "scripts/qa-daily-work.cjs",
+    "scripts/qa-frontline-experience.cjs",
+    "scripts/qa-global-discovery.cjs",
+    "scripts/qa-interaction-reliability.cjs",
+    "scripts/qa-management-experience.cjs",
+    "scripts/qa-operations-repair.cjs",
+    "scripts/qa-operations-usability.cjs",
+    "scripts/qa-personal-governance.cjs",
+    "scripts/qa-personal-settings.cjs",
+    "scripts/qa-privacy-calendar.cjs",
+    "scripts/qa-quality-triage.cjs",
+    "scripts/qa-record-workspaces.cjs",
+    "scripts/qa-recycle-recovery.cjs",
+    "scripts/qa-revenue-workspace.cjs",
+    "scripts/qa-staff-lifecycle.cjs",
+    "scripts/qa-ux-closure.cjs",
+    "scripts/qa-ux-foundation.cjs",
+    "scripts/qa-workflow-quality.cjs",
+    "scripts/qa-workspace-density.cjs",
+    "scripts/qa-workspace-redesign.cjs"
+  ],
+  "tests/fixtures/ux-foundation-qa.tsx": [
+    "scripts/qa-personal-governance.cjs",
+    "scripts/qa-ux-foundation.cjs"
+  ],
+  "tests/fixtures/ux-organization-rows.ts": [
+    "scripts/qa-interaction-reliability.cjs",
+    "scripts/qa-record-workspaces.cjs",
+    "scripts/qa-ux-foundation.cjs"
+  ],
+  "tests/fixtures/ux-refinements-qa.tsx": [
+    "scripts/qa-ux-refinements.cjs"
+  ],
+  "tests/fixtures/workflow-experience-qa.tsx": [
+    "scripts/qa-workflow-experience.cjs"
+  ],
+  "tests/fixtures/workflow-quality-qa.tsx": [
+    "scripts/qa-workflow-quality.cjs"
+  ],
+  "tests/fixtures/workflow-usability-qa.tsx": [
+    "scripts/qa-workflow-usability.cjs"
+  ],
+  "tests/fixtures/workspace-density-qa.tsx": [
+    "scripts/qa-workspace-density.cjs"
+  ],
+  "tests/fixtures/workspace-redesign-qa.tsx": [
+    "scripts/qa-workspace-redesign.cjs"
+  ],
+  "tests/fixtures/workspace-redesign.ts": [
+    "scripts/qa-operations-usability.cjs",
+    "scripts/qa-workspace-density.cjs",
+    "scripts/qa-workspace-redesign.cjs"
+  ],
+  "tests/helpers/global-search-hook-harness.mjs": [],
+  "tests/host-cross-commit.test.mjs": [
+    "scripts/test-deploy.mjs"
+  ],
+  "tests/host-linux-integration.test.mjs": [],
+  "tests/lead-pool.test.mjs": [],
+  "tests/postgres-collation-volume.test.sh": [],
+  "tests/postgres-collation.test.sh": [],
+  "tests/postgres-maintenance.test.sh": [
+    ".github/workflows/ci.yml"
+  ],
+  "tests/production-bash-release.test.sh": [
+    ".github/workflows/ci.yml"
+  ],
+  "tests/production-cleanup.test.sh": [
+    ".github/workflows/ci.yml"
+  ],
+  "tests/production-pty.test.py": [
+    ".github/workflows/ci.yml"
+  ],
+  "tests/production-storage-containerd.sh": [],
+  "tests/revenue-candidate-runtime.test.mjs": [],
+  "tests/revenue-fact-runtime.test.mjs": [],
+  "tests/revenue-foundation-runtime.test.mjs": [],
+  "tests/revenue-fulfillment-runtime.test.mjs": [],
+  "tests/revenue-workspace-r5f.test.mjs": []
+}

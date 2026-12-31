@@ -3,25 +3,17 @@ const fs=require("node:fs");
 const path=require("node:path");
 const crypto=require("node:crypto");
 const assert=require("node:assert/strict");
-const {spawnSync}=require("node:child_process");
+
 const pg=require("pg");
 const argon2=require("argon2");
 
-const { chromium1260Path, launchChromium1260, playwrightCoreVersion } = require("./lib/chromium-runtime-path.cjs");
+const { chromium1260Path, launchChromium1260 } = require("./lib/chromium-runtime-path.cjs");
 const executable = chromium1260Path();
 const base=(process.env.QA_BASE_URL||process.env.APP_URL||"http://localhost:3200").replace(/\/$/,"");
 const output=path.resolve(process.env.QA_OUTPUT_DIR||"work/browser-qa-chromium-1260");
 fs.mkdirSync(output,{recursive:true});
 
-function commandValue(command,args){const result=spawnSync(command,args,{encoding:"utf8",timeout:10_000});return result.status===0?result.stdout.trim():"unavailable";}
-function buildHash(){const root=[path.resolve("dist"),path.resolve(".next")].find(candidate=>fs.existsSync(candidate));if(!root)return"unavailable";const files=[];const visit=(directory)=>{for(const entry of fs.readdirSync(directory,{withFileTypes:true})){const target=path.join(directory,entry.name);if(entry.isDirectory())visit(target);else if(entry.isFile())files.push(target);}};visit(root);const hash=crypto.createHash("sha256");for(const file of files.sort()){hash.update(path.relative(root,file).replaceAll("\\","/"));hash.update(fs.readFileSync(file));}return hash.digest("hex");}
-function sourceFingerprint(){const listed=spawnSync("git",["ls-files","--cached","--others","--exclude-standard","-z"],{encoding:"utf8",timeout:10_000});if(listed.status!==0)return"unavailable";const hash=crypto.createHash("sha256");const sourceFiles=listed.stdout.split("\0").filter(Boolean).map(relative=>relative.replaceAll("\\","/")).filter(relative=>!relative.startsWith("docs/")&&!relative.endsWith(".md")).sort();for(const relative of sourceFiles){const file=path.resolve(relative);hash.update(relative);hash.update(fs.existsSync(file)&&fs.statSync(file).isFile()?fs.readFileSync(file):"MISSING");}return hash.digest("hex");}
-const migrationHead=fs.readdirSync(path.resolve("db/migrations")).filter(name=>name.endsWith(".sql")).sort().at(-1)?.replace(/\.sql$/,'')||"unavailable";
-const appVersion=JSON.parse(fs.readFileSync(path.resolve("package.json"),"utf8")).version;
-const gitStatus=commandValue("git",["status","--porcelain=v1","--untracked-files=all"]);
-const gitState=gitStatus==="unavailable"?"unavailable":gitStatus?"dirty":"clean";
-if(process.env.CI==="true"&&gitState!=="clean")throw new Error(`CI browser evidence requires a clean worktree (state: ${gitState})`);
-
+const {candidate}=require("./lib/qa-identity.cjs");
 function envFile(){
   const values={};
   if(["customer-research","student-progress","student-360","education-journey","service-continuity","lifecycle-actions","academic-development","product-acceptance","business-continuity","student-reports","student-ai","ai-platform"].includes(process.env.QA_SCOPE))return values;
@@ -51,7 +43,7 @@ async function qaQuery(text,values=[]){
   try{return await client.query(text,values);}finally{await client.end();}
 }
 const actionTimeoutMs=12_000;
-const report={runAt:new Date().toISOString(),browser:"ms-playwright/chromium-1260",executable,browserVersion:"",evidence:{baseUrl:base,appVersion,playwrightCoreVersion,actionTimeoutMs,gitSha:commandValue("git",["rev-parse","HEAD"]),gitState,gitStatusDigest:gitStatus==="unavailable"?"unavailable":crypto.createHash("sha256").update(gitStatus).digest("hex"),sourceFingerprint:sourceFingerprint(),migrationHead,buildHash:buildHash()},pages:[],errors:[],warnings:[],identity:{created:0,cleaned:0}};
+const report={runId:process.env.QA_RUN_ID,phase:process.env.QA_RUN_PHASE,runAt:new Date().toISOString(),browser:"ms-playwright/chromium-1260",executable,browserVersion:"",evidence:candidate(base,actionTimeoutMs),pages:[],errors:[],warnings:[],identity:{created:0,cleaned:0}};
 
 function observe(page){
   page.on("pageerror",error=>report.errors.push({kind:"pageerror",url:page.url(),message:error.message.slice(0,300)}));
@@ -332,9 +324,9 @@ delete from public.lead_conversions where lead_id='${scenario.leadId}';
 delete from public.opportunity_stage_history where opportunity_id in(select id from public.opportunities where household_id='${scenario.householdId}');
 delete from public.opportunities where household_id='${scenario.householdId}';
 delete from public.leads where id='${scenario.leadId}';
+delete from public.student_academic_records where student_id='${scenario.studentId}';
 delete from public.progression_batch_items where student_id='${scenario.studentId}';
 delete from public.progression_batches where created_by='${identity.id}';
-delete from public.student_academic_records where student_id='${scenario.studentId}';
 delete from public.student_guardian_relationships where student_id='${scenario.studentId}';
 delete from public.students where id='${scenario.studentId}';
 delete from public.household_members where household_id='${scenario.householdId}';
@@ -360,19 +352,20 @@ async function exerciseV210Workflows(page,scenario){
   }
   await globalSearch.fill("");
   await globalSearch.fill(scenario.householdName);
-  const householdResult=page.locator(`.global-results a[href="/households?focus=${scenario.householdId}"]`);
+  const householdResult=page.locator(`.global-results a[href="/households?tab=families&focus=${scenario.householdId}"]`);
   await householdResult.waitFor({state:"visible",timeout:8_000});
   await householdResult.click();
-  const householdDrawer=page.locator("[role='dialog'].record-drawer");
+  const householdDrawer=page.getByTestId("household-workspace");
   await householdDrawer.waitFor({state:"visible",timeout:8_000});
-  await householdDrawer.getByRole("button",{name:"家庭成员联系人"}).click();
-  await householdDrawer.getByRole("combobox",{name:"家庭成员联系人"}).fill(scenario.parentName);
+  await householdDrawer.getByRole("tab",{name:/家庭成员/}).click();
+  await householdDrawer.getByRole("button",{name:/关联已有人员/}).click();
+  await householdDrawer.getByRole("combobox",{name:/关联已有人员/}).fill(scenario.parentName);
   const memberOption=householdDrawer.getByRole("option").filter({hasText:scenario.parentName});
   await memberOption.waitFor({state:"visible",timeout:8_000});
   await memberOption.click();
   await householdDrawer.getByLabel("主要联系人").check();
   await householdDrawer.getByRole("button",{name:"保存家庭成员"}).click();
-  await householdDrawer.getByText(scenario.parentName).waitFor({state:"visible",timeout:8_000});
+  await householdDrawer.locator("article").filter({hasText:scenario.parentName}).waitFor({state:"visible",timeout:8_000});
   const removeMemberButton=householdDrawer.getByRole("button",{name:"移除家庭成员"});
   await removeMemberButton.click();
   const confirmDialog=page.getByRole("alertdialog");
@@ -383,11 +376,12 @@ async function exerciseV210Workflows(page,scenario){
     const element=document.querySelector('button[aria-label="移除家庭成员"]');
     return element===document.activeElement&&!element?.closest("[inert],[aria-hidden='true']");
   },null,{timeout:5_000}).catch(()=>{throw new Error("Destructive confirmation did not restore focus after Escape");});
-  await householdDrawer.getByRole("button",{name:"关闭"}).click();
+  await householdDrawer.getByRole("button",{name:"返回家庭列表"}).click();
 
   process.stdout.write("Chromium v2.1 workflow: student guardian...\n");
   await page.goto(`${base}/students?focus=${scenario.studentId}`,{waitUntil:"networkidle"});
-  const studentDrawer=page.locator("[role='dialog'].record-drawer");
+  const studentDrawer=page.getByTestId("student-workspace");
+  await studentDrawer.getByRole("tab",{name:"家庭与联系人"}).click();
   await studentDrawer.waitFor({state:"visible",timeout:8_000});
   await studentDrawer.getByRole("button",{name:"监护人联系人"}).click();
   await studentDrawer.getByRole("combobox",{name:"监护人联系人"}).fill(scenario.parentName);
@@ -396,14 +390,22 @@ async function exerciseV210Workflows(page,scenario){
   await guardianOption.click();
   await studentDrawer.getByLabel("主要监护人").check();
   await studentDrawer.getByRole("button",{name:"保存监护关系"}).click();
-  await studentDrawer.getByText("主要监护人").waitFor({state:"visible",timeout:8_000});
-  await studentDrawer.getByRole("button",{name:"关闭"}).click();
+  await studentDrawer.locator("article").filter({hasText:scenario.parentName}).getByText(/主要监护人/).waitFor({state:"visible",timeout:8_000});
+  await studentDrawer.getByRole("button",{name:"返回学生列表"}).click();
 
   process.stdout.write("Chromium v2.1 workflow: progression preview and apply...\n");
   await page.goto(`${base}/progression`,{waitUntil:"networkidle"});
-  await page.getByLabel("来源学年").fill("2025-2026");
-  await page.getByLabel("目标学年").fill("2026-2027");
+  await page.locator("details").filter({has:page.getByLabel("来源学年")}).locator("summary").click();
+  await page.getByLabel("来源学年").selectOption({value:"2025-2026"});
+  await page.getByLabel("目标学年").selectOption({value:"2026-2027"});
+  const preview=page.waitForResponse(resp=>resp.url().includes("/api/education")&&resp.request().method()==="POST",{timeout:8000}).catch(()=>null);
   await page.getByRole("button",{name:"生成预览"}).click();
+  const result=await preview;
+  if(!result?.ok()){
+    const form=page.locator(".v200-action-form");
+    const fields=await form.locator("select").evaluateAll(options=>options.map(node=>[node.value,node.validity.valid]));
+    throw Error("Progression preview failed "+(result?.status()??"no POST")+" fields "+JSON.stringify(fields));
+  }
   const batch=page.locator(".v200-list article").filter({hasText:"2025-2026"});
   await batch.getByRole("button",{name:"复核明细"}).waitFor({state:"visible",timeout:8_000});
   await batch.getByRole("button",{name:"复核明细"}).click();
@@ -415,13 +417,17 @@ async function exerciseV210Workflows(page,scenario){
 
   process.stdout.write("Chromium v2.1 workflow: household lead conversion...\n");
   await page.goto(`${base}/leads`,{waitUntil:"networkidle"});
-  const lead=page.locator(".v200-list article").filter({hasText:scenario.leadName});
-  await lead.getByRole("button",{name:"转为商机"}).click();
+  const lead=page.locator(".ux-lead-items article").filter({hasText:scenario.householdName});
+  await lead.getByRole("button",{name:/创建商机/}).click();
   const leadDrawer=page.locator("[role='dialog'].record-drawer");
+  await leadDrawer.locator('input[name="nameZh"]').fill(scenario.leadName+"商机");
+  await leadDrawer.getByRole("button",{name:/^产品/}).first().click();
+  await leadDrawer.getByRole("combobox",{name:/产品/}).fill("夏令营");
+  await leadDrawer.getByRole("option").filter({hasText:"夏令营"}).click();
   await leadDrawer.getByLabel("预计金额").fill("12000");
-  await leadDrawer.getByRole("button",{name:"转为商机"}).click();
+  await leadDrawer.locator('button[type="submit"]').click();
   await leadDrawer.waitFor({state:"hidden",timeout:8_000});
-  await page.getByText("线索已转为商机。").waitFor({state:"visible",timeout:8_000});
+  await lead.locator('a[href^="/opportunities?focus="]').waitFor({state:"visible",timeout:8_000});
 
   process.stdout.write("Chromium v2.6 workflow: cross-device locale preference...\n");
   await page.goto(`${base}/dashboard`,{waitUntil:"networkidle"});
@@ -435,13 +441,13 @@ async function exerciseV210Workflows(page,scenario){
   await page.waitForFunction(()=>document.documentElement.lang==="zh-CN",null,{timeout:8_000});
   process.stdout.write("Chromium v2.9 workflow: list history restoration...\n");
   await page.goto(`${base}/schools`,{waitUntil:"networkidle"});
-  const statusFilter=page.locator(".table-toolbar .compact-select select");
+  const statusFilter=page.locator("select:has(option[value=UNVERIFIED])");
   await statusFilter.selectOption("UNVERIFIED");
   await page.waitForURL(url=>url.searchParams.get("status")==="UNVERIFIED",{timeout:8_000});
   await page.goBack({waitUntil:"domcontentloaded"});
-  await page.waitForFunction(()=>document.querySelector(".table-toolbar .compact-select select")?.value==="all",null,{timeout:8_000});
+  await page.waitForFunction(()=>document.querySelector("select:has(option[value=UNVERIFIED])")?.value==="all",null,{timeout:8_000});
   await page.goForward({waitUntil:"domcontentloaded"});
-  await page.waitForFunction(()=>document.querySelector(".table-toolbar .compact-select select")?.value==="UNVERIFIED",null,{timeout:8_000});
+  await page.waitForFunction(()=>document.querySelector("select:has(option[value=UNVERIFIED])")?.value==="UNVERIFIED",null,{timeout:8_000});
   process.stdout.write("Chromium v2.1 workflow interactions passed.\n");
 }
 async function main(){
@@ -604,8 +610,13 @@ async function main(){
       if(role==="SUPER_ADMIN"&&env.QA_LABEL==="admin"){
         await page.setViewportSize({width:1440,height:900});
         await page.goto(`${base}/dashboard`,{waitUntil:"networkidle"});
-        await page.getByRole("button",{name:"管理后台"}).click();
-        const coldAdminLink=page.locator('#main-navigation .nav-children a[href="/admin/operations"]');
+        const adminGroup=page.locator("#main-navigation").getByRole("button",{name:"系统管理",exact:true});
+        if(await adminGroup.getAttribute("aria-expanded")!=="true")await adminGroup.click();
+        const landing=page.locator('#main-navigation .nav-group a[href="/admin"]');
+        if(await landing.getAttribute("data-navigation")!=="document")throw new Error("Admin landing must reload the document");
+        await landing.click();
+        await page.waitForURL(url=>url.pathname==="/admin");
+        const coldAdminLink=page.locator('a[href="/admin/operations"][data-navigation="document"]').first();
         if(await coldAdminLink.getAttribute("data-navigation")!=="document"){
           report.errors.push({kind:"navigation-contract",url:"/admin/operations",message:"Admin submenu is missing its document-navigation boundary"});
         }
@@ -671,7 +682,7 @@ async function main(){
         await page.setViewportSize({width:1440,height:900});
         await page.goto(`${base}/admin/users`,{waitUntil:"networkidle"});
         await page.getByRole("button",{name:"创建员工账号"}).click();
-        const staffDialog=page.locator("dialog.staff-dialog");
+        const staffDialog=page.locator('dialog.staff-dialog[aria-labelledby="create-staff-title"]');
         await staffDialog.waitFor({state:"visible",timeout:5_000});
         const box=await staffDialog.boundingBox();
         if(!box||Math.abs(box.x+box.width/2-720)>3||Math.abs(box.y+box.height/2-450)>3){
@@ -719,13 +730,13 @@ async function main(){
           statusFilter.selectOption("ALL"),
         ]);
         process.stdout.write("[QA] pass staff lifecycle/role filters and keyboard action menu\n");
-        const activeAdminLinks=page.locator("#main-navigation .nav-children a.active");
-        if(await activeAdminLinks.count()!==1||await activeAdminLinks.first().getAttribute("href")!=="/admin/users"){
+        const activeAdminLinks=page.locator("#main-navigation .nav-group a.active");
+        if(await activeAdminLinks.count()!==1||await activeAdminLinks.first().getAttribute("href")!=="/admin/workspace"||await page.locator('a[href="/admin/users"][aria-current="page"]').count()!==1){
           report.errors.push({kind:"navigation-active",url:"/admin/users",message:"Admin navigation must highlight only the current child entry"});
         }
         const profileBackground=await page.locator(".profile-trigger > span:first-child").evaluate(element=>getComputedStyle(element).backgroundImage);
-        if(!profileBackground.includes("rgb(114, 80, 200)")||!profileBackground.includes("rgb(50, 32, 120)")){
-          report.errors.push({kind:"brand-color",url:"/admin/users",message:`Administrator avatar is not using the Weiai purple palette: ${profileBackground}`});
+        if(!profileBackground.includes("rgb(68, 111, 145)")||!profileBackground.includes("rgb(22, 70, 83)")){
+          report.errors.push({kind:"brand-color",url:"/admin/users",message:`Administrator avatar is not using the Professional Teal palette: ${profileBackground}`});
         }
         await page.getByRole("button",{name:"收起导航"}).click();
         await page.locator(".app-frame.sidebar-collapsed").waitFor({state:"visible",timeout:5_000});
@@ -793,6 +804,7 @@ async function main(){
         if(response.status()!==204)report.errors.push({kind:"interaction",url:"/api/auth/logout",message:`Secure sign-out returned ${response.status()} instead of 204`});
         await page.waitForURL(url=>url.pathname==="/login",{timeout:8_000}).catch(()=>report.errors.push({kind:"interaction",url:"/api/auth/logout",message:"Secure sign-out did not navigate to login"}));
       }
+      report.pages.push({label:"security-channel-and-signout",route:"/settings/notifications",viewport:page.viewportSize()});
       process.stdout.write("[QA] pass CSRF-authenticated secure sign-out\n");
       await context.close();
     }else if(env.QA_SCOPE==="workflows"){
@@ -815,6 +827,7 @@ async function main(){
         await page.keyboard.press("Escape");await dialog.waitFor({state:"hidden",timeout:5_000});
         if(!await drawerTrigger.evaluate(element=>document.activeElement===element))report.errors.push({kind:"keyboard",url:"/schools",message:"Drawer trigger focus was not restored"});
       }
+      report.pages.push({label:"workflow-and-keyboard",route:"/schools",viewport:page.viewportSize()});
       process.stdout.write("[QA] pass workflow and keyboard interactions\n");
       await context.close();
     }else if(env.QA_SCOPE==="support"){
@@ -939,6 +952,7 @@ async function main(){
     for(const identity of identities){
       try{
         await cleanupV210Scenario(identity,scenarios.get(identity.id));
+        if(scenarios.has(identity.id))await qaQuery("delete from public.mutation_receipts where workspace_id=$1 and created_by=$2",[env.CRM_WORKSPACE_ID,identity.id]);
         await qaQuery("update public.audit_events set actor_id=null where actor_id=$1",[identity.id]);
         await qaQuery("delete from app_auth.accounts where id=$1",[identity.id]);
         report.identity.cleaned+=1;

@@ -1,5 +1,7 @@
 # Production candidate verification
 
+Use the [L4 release plan](REGRESSION_TESTING.md) and [UI review](UI_ACCEPTANCE_STANDARD.md) for formal candidate acceptance. The items below remain mandatory. Automatic CI and a successful targeted run cannot authorize a release.
+
 Feature-specific tests and browser checks establish a feature's behavior. They do not establish that
 all historical contracts still accept the candidate. A production candidate must satisfy both.
 

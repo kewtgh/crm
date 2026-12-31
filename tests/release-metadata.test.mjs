@@ -1,3 +1,4 @@
+import { nodeGroups } from "./suites/registry.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
@@ -21,7 +22,7 @@ test("repository metadata is aligned and CI runs preflight before npm ci",async(
   assert.equal(checkReleaseMetadata({packageText,lockText,versionSource,readmeSource,statusSource}),JSON.parse(packageText).version);
   const preflight = ci.indexOf("node scripts/check-release-metadata.mjs && node scripts/check-host-runtime-contract.mjs");
   assert.ok(preflight >= 0 && preflight < ci.indexOf("npm ci --no-audit --no-fund"));
-  for(const command of ['test:raw','test:contracts:raw'])assert.match(JSON.parse(packageText).scripts[command],/tests\/structured-inputs.test.mjs tests\/release-metadata.test.mjs/);
+  for(const command of ['test:raw','test:contracts:raw']){ assert.equal(JSON.parse(packageText).scripts[command], 'node scripts/run-node-suite.mjs '+command); assert.match(nodeGroups[command].flat().join(' '),/tests\/structured-inputs.test.mjs tests\/release-metadata.test.mjs/); }
 });
 
 test("the CI host preflight checks the active Docker Node image and npm archive pins", async () => {

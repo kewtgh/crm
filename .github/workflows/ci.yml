@@ -21,7 +21,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  security:
+    name: Dependency security (three lockfiles)
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm install --global npm@12.2.3 && npm --version
+      - name: Audit dependencies
+        timeout-minutes: 3
+        run: |
+          npm audit --audit-level=moderate
+          npm --prefix infrastructure/email-delivery-worker audit --audit-level=moderate
+          npm --prefix planning-source/education-intelligent-crm-planning-v1 audit --audit-level=moderate
+
   candidate-verification:
+    needs: security
     name: Production candidate Docker verification
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -33,6 +51,7 @@ jobs:
         run: docker build --progress=plain --target verification .
 
   quality:
+    needs: security
     name: Typecheck, lint, test, and audit
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -87,6 +106,9 @@ jobs:
         timeout-minutes: 8
         run: npm test
 
+      - name: Check test registration, coverage and failure paths
+        run: npm run verify:domain -- registry
+
       - name: Check deployment host control plane
         timeout-minutes: 3
         run: |
@@ -121,14 +143,8 @@ jobs:
           npm test
           npm run test:postgres
 
-      - name: Audit dependencies
-        timeout-minutes: 3
-        run: |
-          npm audit --audit-level=moderate
-          npm --prefix infrastructure/email-delivery-worker audit --audit-level=moderate
-          npm --prefix planning-source/education-intelligent-crm-planning-v1 audit --audit-level=moderate
-
   database:
+    needs: security
     name: PostgreSQL migrations and auth/RLS smoke
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -190,3 +206,19 @@ jobs:
         if: always()
         timeout-minutes: 3
         run: docker compose -f compose.postgres.yml down
+
+  journeys:
+    name: Synthetic Phase 9 and 10 journeys
+    needs: security
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm install --global npm@12.2.3 && npm --version
+      - run: npm ci --no-audit --no-fund
+      - run: docker pull postgres:18.7-trixie
+      - run: npm run verify:integration

@@ -23,7 +23,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     }
   }
   assertDockerToolchainAlignment(readFileSync("Dockerfile", "utf8"));
-  for (const file of ["ci.yml", "full-release-gate.yml", "public-privacy.yml"]) {
+  for (const file of ["ci.yml", "full-release-gate.yml", "public-privacy.yml", "security.yml"]) {
     const workflow = readFileSync(`.github/workflows/${file}`, "utf8");
     const pins = [...workflow.matchAll(/npm install --global npm@([\d.]+)/g)];
     if (!workflow.includes("node-version-file: .nvmrc") || !pins.length || pins.some(match => match[1] !== npm.recommended)) {

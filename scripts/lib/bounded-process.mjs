@@ -39,6 +39,7 @@ export function runBounded({
   cwd = process.cwd(),
   spawnProcess = spawn,
   stopProcess = stopProcessTree,
+  drainOutput = false,
   stdout = process.stdout,
   stderr = process.stderr,
 }) {
@@ -99,7 +100,7 @@ export function runBounded({
     heartbeat.unref();
 
     child.once("error", (error) => finish(error));
-    child.once("exit", (code, signal) => {
+    child.once(drainOutput ? "close" : "exit", (code, signal) => {
       if (code === 0) finish(undefined, { code, elapsedMs: Date.now() - startedAt });
       else finish(new Error(
         `${label} exited with ${code ?? `signal ${signal ?? "unknown"}`} `

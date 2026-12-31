@@ -1,6 +1,12 @@
 # ewaya CRM
 
-Current release candidate: **v3.68.0**
+Current release candidate: **v3.68.1**
+
+Start with the [authority index](docs/INDEX.md), [regression commands](docs/REGRESSION_TESTING.md)
+and [UI evidence standard](docs/UI_ACCEPTANCE_STANDARD.md). Preview the plan with
+`npm run verify:affected -- --dry-run`. Run `npm run verify:fast` for daily checks,
+`npm run verify:integration` for the continuous synthetic journeys and `npm run verify:release`
+for a local candidate in a disposable, byte-exact checkout. A local pass grants no production access.
 
 [Phase 9 integrated acceptance](docs/PHASE_9_INTEGRATED_ACCEPTANCE.md) covers cross-role operations, evidence, migration and recovery for Phase 9. See [Product Design](docs/PRODUCT_DESIGN_AND_SPECIFICATION.md) for v3.64.0.
 
@@ -821,7 +827,7 @@ build of revision 1260; an explicit
 `PLAYWRIGHT_CHROMIUM_1260_PATH` overrides discovery. Run a relevant phase with
 `$env:QA_PHASE="01-public"; npm run qa:chromium-1260` (PowerShell), or omit `QA_PHASE` for an
 authorized full staged matrix. Private evidence stays under `work/browser-qa-chromium-1260/`.
-CI runners must carry the `chromium-1260` label and have the pinned runtime installed.
+The manual Ubuntu workflow installs the matching headless shell from locked Playwright Core. Windows can reuse an existing pinned cache. See [the run and merge contract](docs/REGRESSION_TESTING.md).
 
 On a new Linux VPS, first run the explicit persistent initialization mode. It adds repeat-safe
 database role/extension and initial-admin bootstrap around the forward-only migration, then records
