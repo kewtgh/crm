@@ -49,8 +49,8 @@ export function EconomicPolicy({entity,name,actor}:{entity:string;name:string;ac
  };
  const action=(op:string)=>op==="WITHDRAW"?t("撤回","Withdraw"):t("启用","Activate");
  const period=(r:Instrument)=>[r.instrument,r.approval,new Date(r.starts).toLocaleString(locale)+" — "+new Date(r.expires).toLocaleString(locale)].join(" · ");
- return <details className="surface finance-advanced" onToggle={e=>{toggle(e.currentTarget.open);if(e.currentTarget.open)void load()}}>
- <summary>{t("主体职责与佣金归属政策","Entity responsibilities and commission attribution")} · {name}</summary>
+ return <details className="finance-advanced" onToggle={e=>{toggle(e.currentTarget.open);if(e.currentTarget.open)void load()}}>
+ <summary>{t("佣金归属政策与主体职责","Commission attribution and duties")}</summary>
  {open&&<><p>{t("仅适用于显式应计及对应冲回。政策允许逐笔提案和独立审批，不更改费率或回填历史。","Explicit accruals and linked reversals only. Enables individual proposals and review. Rates and historical assignments stay unchanged.")}</p>
  <button type="button" className="secondary-button" disabled={busy} onClick={()=>{show("");void load()}}>{t("刷新","Refresh")}</button>
  {error&&<p role="alert">{error} <VerificationLink error={denial}/></p>}{receipt&&<p role="status">{t("操作回执","Receipt")} · {receipt}</p>}

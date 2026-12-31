@@ -8,7 +8,7 @@ const json=file=>JSON.parse(fs.readFileSync(file,"utf8"));
 export const write=(file,value)=>fs.writeFileSync(file,JSON.stringify(value,null,2),{flag:"wx",mode:0o600});
 import { releasePhases } from "../../tests/suites/browser.mjs";
 export { releasePhases };
-export const financeActions=["upgrade","mfa","empty","fields","uncertain","draft","review","active","periods","scope","pagination","controls","joint","mandate","posting","third-poster","revocation"];
+export const financeActions=["upgrade","mfa","empty","fields","uncertain","revision","draft","review","active","periods","scope","pagination","controls","joint","mandate","posting","third-poster","workspace","maintenance","revocation"];
 export const managementActions=["nav","research","revenue","strategy","quote","admin","policy","commission","links","export","delete","contract","allocation","compare"];
 
 export function checkIdentity(input) {

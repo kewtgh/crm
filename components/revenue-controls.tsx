@@ -36,6 +36,7 @@ export function RevenueControls({controls:c,name,active,entity,mutation,reload,c
 }){
  const {locale,t}=useI18n(),en=locale==="en",tr=(zh:string,english:string)=>en?english:zh;
  const {timezone,localDateTimeToIso}=useUserPreferences();
+ const [governance,setGovernance]=useState(false);
  const [tab,select]=useState("MODE"),[checker,setChecker]=useState("");
  const [saved,save]=useState(""),[refreshing,refresh]=useState(false);
  const [issue,mark]=useState<{path:string;message:string}>();
@@ -62,6 +63,7 @@ export function RevenueControls({controls:c,name,active,entity,mutation,reload,c
   STAFF_APPROVE:tr("批准指派","Approve assignment"),STAFF_REJECT:tr("拒绝指派","Reject assignment"),STAFF_REVOKE:tr("撤回职责","Revoke duty")
  };
  const failures:Record<string,string>={
+  REVENUE_LAST_GOVERNOR:tr("请先完成长期政策负责人和独立审批人交接。","Appoint continuing independent policy signers before revocation."),
   REVENUE_CONTROL_EXPIRY:tr("请选择未来的截止时间。","Choose a future expiry."),
   REVENUE_CONTROL_PAIR:tr("双方职责必须有效，至少一位为超级管理员。","Both signatories need current roles and one must be a super administrator."),
   REVENUE_CONTROL_DUPLICATE:tr("已存在有效或待审的同一职责。请刷新后只选择新增项。","An assignment already exists or is under review. Reload and select only new duties."),
@@ -101,7 +103,7 @@ export function RevenueControls({controls:c,name,active,entity,mutation,reload,c
   if(tab!=="STAFF")Object.assign(data,{revision:newest?.revision??0,checker,kind:tab});
   if(tab==="MODE")data.mode=value("mode");
   else{
-   try{data.until=localDateTimeToIso(value("until"));}
+   try{data.until=tab==="STAFF"&&governance&&!value("until")?null:localDateTimeToIso(value("until"));}
    catch{return error("until",tr("请核对截止时间和时区。","Check the expiry and timezone."));}
    if(tab==="STAFF")Object.assign(data,{username:value("username"),duty:value("duty")});
    else{
@@ -183,26 +185,26 @@ export function RevenueControls({controls:c,name,active,entity,mutation,reload,c
     {c.staff.map(person=><article key={person.id} className={styles.row}>
      <strong>{person.name||"—"} · {duty(person.duty)} · {labels[person.state]}</strong>
      <p>{person.basis} · {date(person.effective_from)} — {person.effective_to?date(person.effective_to):tr("长期","Open-ended")}</p>
-     {active&&revenueDuties.some(role=>role===person.duty)&&person.state==="ACTIVE"&&person.revocable&&
+     {active&&person.duty in titles&&person.state==="ACTIVE"&&person.revocable&&
       <details><summary>{words.STAFF_REVOKE}</summary><form onSubmit={submit}>{target(person)}{ref}{action("STAFF_REVOKE")}</form></details>}
     </article>)}
    </details>
    {c.staff.filter(m=>m.state==="IN_REVIEW").map(m=><form onSubmit={submit} key={m.id} className={styles.stack}>
     <strong>{tr("单项指派待审核","Pending duty")} · {m.name||"—"} · {duty(m.duty)}</strong>
     <p>{m.basis} · {date(m.effective_from)} — {m.effective_to?date(m.effective_to):"—"}</p>
-    {c.checker&&m.independent&&revenueDuties.some(x=>x===m.duty)?<>
+    {c.checker&&m.independent&&m.duty in titles?<>
      {target(m)}{ref}<div className={styles.actions}>{action("STAFF_REJECT")}{action("STAFF_APPROVE",true)}</div>
     </>:<p>{tr("等待另一位非受任人的政策审批人审核。","Requires a policy approver other than the requester and recipient.")}</p>}
    </form>)}
    {!pending&&c.maker&&<>
     <div className={styles.actions}>{(active?["MODE","DUTIES","STAFF"]:["MODE"]).map(key=>
-     <button type="button" key={key} className="secondary-button" aria-pressed={tab===key} data-tab={key} onClick={()=>{select(key);changed();}}>{words[key]}</button>
+     <button type="button" key={key} className="secondary-button" aria-pressed={tab===key} data-tab={key} onClick={()=>{select(key);setGovernance(false);changed();}}>{words[key]}</button>
     )}</div>
     {!entitled.length&&tab!=="STAFF"?<p>{tr("需要一位独立政策审批人，双方至少一位为超级管理员。","A separate policy approver is required. At least one signer must be a super administrator.")}</p>:
     <form onSubmit={submit} className={styles.stack} key={tab}>
      <p>{tab==="MODE"?tr("模式不授予职责。变更获批后，未过账候选须重新核验和审批。","A mode grants no duties. Once changed, unposted candidates need revalidation and new approval."):
       tab==="DUTIES"?tr("仅勾选新增项。双方确认同一方案，各自授权给对方，批准时一并生效。","Select additions only. Each signer authorizes the other’s duties. All take effect together on approval."):
-       tr("为第三人或本人申请单项职责。审批人不能批准授予自己的职责。","Request a single assignment for yourself or a third person. The approver cannot be the recipient.")}</p>
+       tr("审批人不能批准授予自己的职责。交接政策职责须先指派另一位管理员并独立批准，再撤回旧职责。最后一对长期负责人和审批人受保护。","Approvers cannot approve their own appointment. Appoint a successor with independent approval before revoking a policy duty. Keep a continuing pair of independent signers.")}</p>
      {tab!=="STAFF"&&<label className="field">{tr("独立审批人 · 至少一方须为超级管理员","Independent approver · one signer must be a super administrator")}
       <select name="checker" required value={checker} {...attrs("checker")} onChange={e=>setChecker(e.target.value)}>
        <option value="">{tr("选择人员","Choose a person")}</option>{entitled.map(m=><option key={m.person} value={m.person}>{m.name}</option>)}
@@ -212,9 +214,9 @@ export function RevenueControls({controls:c,name,active,entity,mutation,reload,c
      </select></label>:<>
       {tab==="DUTIES"?<div key={checker} className={styles.grid}>{checklist("ownerDuties",maker)}{checklist("approverDuties",approver)}</div>:<>
        <label className="field">{tr("管理员账号","Administrator username")}<input required maxLength={200} name="username" {...attrs("username")}/></label>
-       <label className="field">{tr("新增职责","New duty")}<select name="duty" {...attrs("duty")}>{revenueDuties.map(k=><option key={k} value={k}>{duty(k)}</option>)}</select></label>
+       <label className="field">{tr("新增职责","New duty")}<select name="duty" onChange={e=>setGovernance(e.target.value.startsWith("POLICY_"))} {...attrs("duty")}>{([...revenueDuties,"POLICY_OWNER","POLICY_APPROVER"] as Duty[]).map(k=><option key={k} value={k}>{duty(k)}</option>)}</select></label>
       </>}
-      <label className="field">{tr("授权截止","Assignment expiry")} · {timezone}<DateInput required type="datetime-local" name="until" {...attrs("until")}/></label>
+      <label className="field">{tr("授权截止","Assignment expiry")} · {timezone} {governance&&tr("留空表示长期","Leave empty for a continuing appointment")}<DateInput required={!governance} type="datetime-local" name="until" {...attrs("until")}/></label>
      </>}
      {ref}<label className={styles.confirm}><input required type="checkbox" name="confirmed"/>{tr("我已核对主体、人员、方案和依据","I verified the entity, people, terms and reference")}</label>
      {action(tab==="STAFF"?"STAFF_ASSIGN":"CONTROL_PROPOSE",true)}

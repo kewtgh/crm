@@ -214,7 +214,7 @@ try{
    });
    await check("policy",async()=>{
     await nav(p,"/finance/revenue?entity="+A.entity);
-    await p.getByText(/主体职责与佣金归属政策/).first().click();await p.locator('[name=instrument]').waitFor();await p.locator('[name=operation]').selectOption("WITHDRAW");
+    await p.locator("details.finance-advanced > summary").filter({hasText:"佣金归属政策与主体职责"}).click();await p.locator('[name=instrument]').waitFor();await p.locator('[name=operation]').selectOption("WITHDRAW");
     const pane=p.locator("details.finance-advanced");
     await pane.locator('[name=approval]').fill("SYNTHETIC-REVIEW-001");
     await pane.locator('[name=reviewer]').selectOption(admin.authorization.userId);
@@ -230,7 +230,7 @@ try{
     await post(p,policy,()=>button(p,"预演成功，提交独立审核").click());
     assert.ok(await status());
     const ap=await (await session(admin)).newPage();ap.setDefaultTimeout(9000);
-    await nav(ap,"/finance/revenue?entity="+A.entity);await ap.getByText(/主体职责与佣金归属政策/).first().click();
+    await nav(ap,"/finance/revenue?entity="+A.entity);await ap.locator("details.finance-advanced > summary").filter({hasText:"佣金归属政策与主体职责"}).click();
     await button(ap,"批准并执行").waitFor();
     await screenshot(ap,passName+"/mandate-approval",1440);
     await post(ap,policy,()=>button(ap,"批准并执行").click());assert.equal(await status(),false);

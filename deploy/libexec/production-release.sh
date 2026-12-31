@@ -563,7 +563,9 @@ release() {
   durable_write "$accepted" "$receipt"
   finish_release SUCCESS
   phase "Accepted $target after database, runtime and public health read-back."
-  if ! run_release_cleanup postrelease; then
-    printf 'CRM release: WARNING: cleanup did not complete. The release remains accepted.\n' >&2
+  local cleanup_exit=0
+  run_release_cleanup postrelease || cleanup_exit=$?
+  if (( cleanup_exit )); then
+    printf 'CRM release: WARNING: cleanup did not complete. The release remains accepted. Cleanup exit=%s. Check status and deployment log for %s.\n' "$cleanup_exit" "$deployment_id" >&2
   fi
 }

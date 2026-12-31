@@ -1,4 +1,8 @@
-# Implementation status — v3.68.3 release candidate
+# Implementation status — v3.68.4 release candidate
+
+## v3.68.4 · 收入设置与清理回执
+
+收入工作区统一主体、筛选、记录及空状态。迁移 187 扩展[配置维护](REVENUE_CONFIGURATION.md)，保留历史制度、职责与已确认事实。[发布后清理](PRODUCTION_STORAGE.md)独立记录处理结果，不修改发布接受状态。
 
 ## v3.68.3 · 报告主体内部控制
 

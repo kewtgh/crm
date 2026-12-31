@@ -12,6 +12,7 @@ function databaseFailure(error:unknown,period=false):never {
  if(!(error instanceof DatabaseRequestError))throw error;
  const {code}=error;
  switch(code){
+  case "REVENUE_PERIOD_IN_USE":case "REVENUE_LAST_GOVERNOR":case "REVENUE_INPUT_INVALID":return rejected(code,409);
   case "REVENUE_CONTROL_PAIR":return rejected(code,409,[{path:"data.checker",reason:"pair"}]);
   case "REVENUE_CONTROL_EXPIRY":return rejected(code,409,[{path:"data.until",reason:"expiry"}]);
   case "REVENUE_CONTROL_STAFF":return rejected(code,409,[{path:"data.username",reason:"membership"}]);
@@ -51,7 +52,7 @@ async function post(request:Request){
  try{
   await databaseJson("/db/rpc/revenue_admin_configuration_command",{method:"POST",body:JSON.stringify({command,entity,data,request_key:requestKey})});
   return NextResponse.json({accepted:true});
- }catch(error){databaseFailure(error,command==="PERIOD_CREATE");}
+ }catch(error){databaseFailure(error,command==="PERIOD_CREATE"||command==="PERIOD_EDIT");}
 }
 export const GET=apiRoute(get,"REVENUE_LOAD_FAILED");
 export const POST=apiRoute(post,"REVENUE_OPERATION_FAILED");

@@ -331,6 +331,8 @@ events build,migration-verify,backup,stop,migrate,switch,cleanup
 
 prepare cleanup-failure
 expect 0 update cleanup
+jq -e '.status=="FAILED" and .phase=="postrelease" and .reason=="PRUNE_FAILED"' "$fixture/last-cleanup.json"
+jq -e '.result=="SUCCESS" and .applicationAccepted and .requestArchived' "$fixture/latest.json"
 events build,migration-verify,backup,stop,migrate,switch,cleanup
 accepted "$new"
 [[ ! -e "$fixture/request.json" ]]

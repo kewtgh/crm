@@ -8,7 +8,8 @@ export DOCKER_HOST=unix:///var/run/docker.sock
 [[ "$(docker version -f '{{.Server.Version}}')" == 29.* &&
    "$(docker info -f '{{json .DriverStatus}}')" == *io.containerd.snapshotter.v1* &&
    -z "$(docker image ls -aq)" && -z "$(docker ps -aq)" ]]
-source deploy/libexec/production-cleanup.sh
+library=$PWD/deploy/libexec/production-cleanup.sh
+source "$library"
 state=$(mktemp -d)
 log_root=$state pending=$state/request.json
 mkdir "$state/build"
@@ -64,9 +65,13 @@ docker tag "lumina-crm:$(printf %040x 6)" legacy:unknown
 docker image inspect "$unknown" --format '{{json .RepoTags}}'
 action=cleanup-status cleanup_release
 cleanup_release prebuild
+jq -e '.status=="COMPLETED" and .removedPairs==1 and .removedSingles==1 and
+  ([.images[]|select(.result=="REMOVED")]|length)==3 and any(.images[];.result=="CONTAINER") and
+  any(.images[];.result=="SHARED") and (.prune|length)==1' "$state/last-cleanup.json"
 for n in 1 2 4 5 6; do docker image inspect "lumina-crm:$(printf %040x "$n")" >/dev/null; done
 for n in 3 7; do ! docker image inspect "lumina-crm:$(printf %040x "$n")" >/dev/null 2>&1 || exit 1; done
 cleanup_release
+jq -e '.removedPairs==0 and .removedSingles==0 and (.images|all(.result!="REMOVED"))' "$state/last-cleanup.json"
 docker image inspect "$unknown" >/dev/null
 goal=8
 cleanup_cache_usage recent
@@ -75,3 +80,17 @@ docker buildx prune --force --all --max-used-space 1MB
 cleanup_cache_usage emergency
 (( total < before ))
 df -B1 /var/lib/docker
+
+# Exercise the live df/inode check on the deliberately small private tmpfs.
+(
+ source "$library"
+ cleanup_paths() { paths=(/var/lib/docker); }
+ code=0
+ cleanup_release prebuild || code=$?
+ [[ $code == 3 ]]
+ jq -e '.status=="CRITICAL" and .mode=="PRESSURE" and (.buildAdmitted|not) and
+  (.devices|length)==2 and all(.devices[];.freeBytes<.requiredBytes)' "$state/last-cleanup.json"
+)
+docker image inspect "$unknown" >/dev/null
+for n in 1 2 5 6; do docker image inspect "lumina-crm:$(printf %040x "$n")" >/dev/null; done
+echo 'PASS real inventory, retained identities, repeat cleanup and disk admission'

@@ -43,7 +43,10 @@ docker() {
     'container inspect --format {{.Image}}|{{.Name}} '*)
       [[ ! -e "$fixture/inspect-failure" ]] || return 1
       printf '%s|/fixture-stopped\n' "$(image 16)" ;;
-    'image ls --all --quiet --no-trunc') return 0 ;;
+    'image ls --all --quiet --no-trunc')
+      if [[ ${fault_rm:-} == unreadable && -e "$fixture/removed" ]]; then return 19; fi
+      if [[ ${fault_rm:-} == partial && -e "$fixture/removed" ]]; then image 12; fi
+      return 0 ;;
     'image ls --filter label=com.lumina.crm.repository=kewtgh/crm --format {{.Repository}}:{{.Tag}}')
       local i
       for i in {1..9}; do
@@ -65,8 +68,10 @@ docker() {
     'image rm --no-prune '*)
       [[ "$*" == "image rm --no-prune $(image 2) $(image 12)" ]] || return 98
       touch "$fixture/removed"
+      if [[ -n ${fault_rm:-} ]]; then return 17; fi
       printf 'removed-pair\n' >>"$events" ;;
     'buildx du --builder lumina-crm-buildkit --format=json') printf '{"Size":"%sGB","Reclaimable":true}\n' "${used:-3}" ;;
+    'system df') return 0 ;;
     'buildx inspect '*) return 0 ;;
     'buildx prune --builder lumina-crm-buildkit --force '*)
       [[ ${broken:-} != yes ]] || return 124
@@ -75,8 +80,14 @@ docker() {
   esac
 }
 
+report=$state/last-cleanup.json
 receipt=$(sha256sum "$state/last-success.json")
 cleanup_release >"$fixture/first"
+jq -e '.status=="COMPLETED" and .removedPairs==1 and (.devices|length)==2 and
+  ([.images[]|select(.result=="REMOVED")]|length)==2 and any(.images[];.result=="CONTAINER")' "$report"
+before=$(sha256sum "$report")
+action=cleanup-status cleanup_release >"$fixture/preview"
+[[ "$before" == "$(sha256sum "$report")" ]]
 grep -Fq 'Removed 1 historical release pair(s) and 1 ordinary log(s)' "$fixture/first"
 [[ -e "$fixture/removed" && -e "$state/request-$(deployment 3).json" && -e "$state/$(deployment 3).json" ]]
 [[ ! -e "$log_root/$(deployment 3).log" && -e "$log_root/$(deployment 4).log" ]]
@@ -85,10 +96,24 @@ grep -Fq 'Removed 0 historical release pair(s) and 0 ordinary log(s)' "$fixture/
 [[ "$receipt" == "$(sha256sum "$state/last-success.json")" ]]
 
 if used=28 cleanup_release >"$fixture/over"; then exit 1; fi
+jq -e '.status=="PARTIAL" and .exitCode==2 and .buildAdmitted and (.prune|length)==2' "$report"
 grep -q PARTIAL "$fixture/over"
 if target=$(commit 7) space=100 cleanup_release prebuild >"$fixture/low"; then exit 1; fi
+jq -e '.status=="CRITICAL" and .exitCode==3 and (.buildAdmitted|not)' "$report"
 grep -q CRITICAL "$fixture/low"
 if broken=yes cleanup_release >"$fixture/failed"; then exit 1; fi
+jq -e '.status=="FAILED" and .commandExitCode==124 and .reason=="PRUNE_TIMEOUT" and (.prune|length)==1' "$report"
+if used='invalid' cleanup_release >"$fixture/format" 2>&1; then exit 1; fi
+jq -e '.reason=="BUILDX_FORMAT" and (.prune|length)==0' "$report"
+rm -- "$fixture/removed"
+if fault_rm=unreadable cleanup_release >"$fixture/unreadable"; then exit 1; fi
+jq -e '.reason=="IMAGE_READBACK" and .commandExitCode==19 and .removals[0].exitCode==17 and
+  ([.images[]|select(.result=="UNKNOWN")]|length)==2' "$report"
+rm -- "$fixture/removed"
+if fault_rm=partial cleanup_release >"$fixture/rm"; then exit 1; fi
+jq -e '.commandExitCode==17 and .reason=="IMAGE_RM" and .removedPairs==0 and
+ any(.images[];.result=="REMOVED") and any(.images[];.result=="RETAINED")' "$report"
+[[ "$receipt" == "$(sha256sum "$state/last-success.json")" ]]
 grep -q FAILED "$fixture/failed"
 event_snapshot=$(cat "$events")
 touch "$pending"
@@ -100,6 +125,7 @@ if cleanup_release >"$fixture/recovery"; then exit 1; fi
 [[ "$event_snapshot" == "$(cat "$events")" && -e "$state/fixture.recovery.env" ]]
 rm -- "$state/fixture.recovery.env"
 touch "$fixture/inspect-failure"
+jq -e '.status=="BLOCKED" and .reason=="RECOVERY"' "$report"
 if cleanup_release >"$fixture/inspect"; then exit 1; fi
 grep -Fq 'Image cleanup skipped' "$fixture/inspect"
 [[ $(grep -c '^removed-pair$' "$events") == 1 ]]
@@ -111,6 +137,11 @@ for lock in request-admission deploy maintenance; do touch "$fixture/$lock.lock"
 sed -e "s@/var/lib/lumina-crm@$fixture@g" -e "s@\$(id -un) == lumina-crm@\$(id -un) == $(id -un)@" \
   deploy/production.sh >"$fixture/entrypoint"
 mkdir -p "$fixture/deployments"
+cp "$state/last-success.json" "$report" "$fixture/deployments/"
+bash "$fixture/entrypoint" status | jq -se 'length==1 and .[0].lastCleanup.status=="FAILED" and .[0].commit!=null'
+printf 'unreadable' >"$fixture/deployments/last-cleanup.json"
+bash "$fixture/entrypoint" status 2>"$fixture/warning" | jq -e '.lastCleanup==null and .commit!=null'
+grep -q 'receipt unreadable' "$fixture/warning"
 touch "$fixture/deployments/request.json"
 exec 10<>"$fixture/maintenance.lock"
 flock -n 10

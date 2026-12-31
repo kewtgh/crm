@@ -226,7 +226,7 @@ export async function seedEconomics({db:client,ws,owner,reviewer,staff,journey,c
    const ready=await approved(await evaluate(x));await context(poster);await post(ready);
    await client.query("reset role");
   }
-  const exercise=async()=>{await exerciseControls({config,read,propose,decide,context,maker,checker,entity,att,foundation,client,one,ws,service,activity,evidence,submit,evaluate,review,post,candidate,d,poster});await verifyLoss();};
+  const exercise=async()=>{await exerciseControls({staff,approve,config,read,propose,decide,context,maker,checker,entity,att,foundation,client,one,ws,service,activity,evidence,submit,evaluate,review,post,candidate,d,poster});await verifyLoss();};
   return {entity,contract,recognize,configure,signedPeriods,mixed,exercise};
  }
  if(browserEntity)return revenue("A");
@@ -390,7 +390,7 @@ async function configureControls({label,config,read,propose,decide,context,maker
  console.log("PASS",label,"profile, controls, independent joint grants, immutable body, receipts",entity,snapshot.mode);
 }
 
-async function exerciseControls({config,read,propose,decide,context,maker,checker,entity,foundation,client,one,ws,service,activity,evidence,submit,evaluate,review,post,candidate,d}){
+async function exerciseControls({staff,approve:approveDuty,config,read,propose,decide,context,maker,checker,entity,foundation,client,one,ws,service,activity,evidence,submit,evaluate,review,post,candidate,d}){
  const snapshot=async()=>(await one("select jsonb_agg(to_jsonb(f) order by f.id) archive from recognized_revenue_facts f where reporting_entity_id=$1",[entity])).archive;
  await context();
  const history=await snapshot();
@@ -479,6 +479,12 @@ async function exerciseControls({config,read,propose,decide,context,maker,checke
  // Withdrawal of the first signature before the second cannot leave a partial appointment.
  const req=await propose({kind:"DUTIES",ownerDuties:["EVIDENCE_VERIFIER"],approverDuties:[],until});
  const owner=(await read()).staff.find(a=>a.duty==="POLICY_OWNER");
+ await context(checker);
+ await assert.rejects(foundation("AUTHORITY_REVOKE",owner.id,{reference:"No successor"},owner.revision),/last_governor/);
+ await client.query("reset role");
+ const successor=(await staff("ADMIN")).authorization.userId;
+ await context(maker);
+ await approveDuty(await foundation("AUTHORITY_ASSIGN",id(),{user_id:successor,authority:"POLICY_OWNER",effective_from:"2020-01-01T00:00:00Z",reference:"Example successor"}));
  await context(checker);
  await foundation("AUTHORITY_REVOKE",owner.id,{reference:"Appointment ended"},owner.revision);
  await assert.rejects(decide(req),/control_pair/);

@@ -86,6 +86,11 @@ cleanup_images() {
     rank=$((rank + 1))
     if (( rank <= keep )) || [[ "$commit" == "${target:-${head:-}}" || "$commit" == "$current_commit" || "$commit" == "$rollback_commit" ||
       "$pair" != exclusive || -n "${referenced_images[$app_id]:-}${referenced_images[$ops_id]:-}" ]]; then
+      local protection=RETENTION
+      if [[ "$pair" != exclusive ]]; then protection=SHARED; fi
+      if [[ "$commit" == "$current_commit" || "$commit" == "$rollback_commit" || "$commit" == "${target:-${head:-}}" ]]; then protection=DEPLOYMENT; fi
+      if [[ -n "${referenced_images[$app_id]:-}${referenced_images[$ops_id]:-}" ]]; then protection=CONTAINER; fi
+      events_recorded+=("image $app_id $protection" "image $ops_id $protection")
       cleanup_note "Protected commit=$commit rank=$rank tags=$pair references=${referenced_images[$app_id]:-0}/${referenced_images[$ops_id]:-0}"
       continue
     fi
@@ -95,12 +100,7 @@ cleanup_images() {
       [[ "$(cleanup_image_pair "$commit" "$app" "$app_id" "$ops_id")" == exclusive ]] || return 1
     cleanup_note "Removing accepted application and operations images for $commit"
     # IDs bind deletion to inspected content. Docker also checks container references at removal.
-    if ! docker image rm --no-prune "$app_id" "$ops_id"; then
-      cleanup_note "WARNING: image pair removal did not complete for $commit"
-      return 1
-    fi
-    removed_ids[$app_id]=1
-    removed_ids[$ops_id]=1
+    cleanup_remove "$app_id" "$ops_id" || return 1
     removed_pairs=$((removed_pairs + 1))
   done
   cleanup_orphans
@@ -160,17 +160,19 @@ cleanup_orphans() {
   while read -r id; do
     [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]] || return 1
     if [[ -n ${accepted_ids[$id]:-} ]]; then
+      events_recorded+=("image $id ACCEPTED")
       cleanup_note "Retained accepted ID $id (protected, shared or incomplete group)"
     elif [[ -n ${referenced_images[$id]:-} ]]; then
+      events_recorded+=("image $id CONTAINER")
       cleanup_note "Container protects $id"
     elif cleanup_single "$id"; then
       cleanup_note "Eligible expired unaccepted or reviewed ID $id"
       (( preview )) && continue
       cleanup_container_images && [[ -z ${referenced_images[$id]:-} ]] && cleanup_single "$id" || return 1
-      docker image rm --no-prune "$id" || return 1
-      removed_ids[$id]=1
+      cleanup_remove "$id" || return 1
       removed_single=$((removed_single+1))
     else
+      events_recorded+=("image $id REVIEW")
       cleanup_note "Review $id retained (missing proof, protected revision, age or ownership/reference mismatch)"
     fi
   done <<<"$inventory"
@@ -201,6 +203,7 @@ cleanup_space() {
     measured[$dev]=1
     read -r free nodes < <(df -B1 --output=avail,iavail -- "$path" | awk 'NR==2 {print $1,$2}') || return 1
     [[ "$free" =~ ^[0-9]{1,18}$ && "$nodes" =~ ^[0-9]{1,18}$ ]] || return 1
+    events_recorded+=("fs $1 $dev $free $nodes $need")
     cleanup_note "$1 $path device=$dev bytes=$free required=$need inodes=$nodes minimum=10000"
     if (( free < need || nodes < 10000 )); then admitted=no; fi
     need=1073741824
@@ -208,36 +211,80 @@ cleanup_space() {
 }
 
 cleanup_cache_usage() {
-  local summary
-  summary=$(docker buildx du --builder lumina-crm-buildkit --format=json | jq -sr '
+  local raw summary
+  raw=$(docker buildx du --builder lumina-crm-buildkit --format=json) || {
+    command_rc=$?; reason=BUILDX_DU; return 1;
+  }
+  summary=$(jq -sr '
     def bytes:
-      if type=="number" then . else
+      if type=="number" and .>=0 then .
+      elif type=="string" then
         (capture("^(?<n>[0-9]+(?:[.][0-9]+)?) *(?<u>[kKMGT]?B)$") // error("unknown cache units"))
         | (.n | tonumber) * ({"B":1,"kB":1000,"KB":1000,"MB":1e6,"GB":1e9,"TB":1e12}[.u])
-      end;
-    reduce .[] as $r ([0,0];
+      else error("invalid cache size") end;
+    reduce (.[]|if type=="array" then .[] else . end) as $r ([0,0];
       if ($r.Reclaimable|type)!="boolean" then error("invalid cache record") else
         ($r.Size|bytes) as $b | .[0]+=$b | if $r.Reclaimable then .[1]+=$b else . end end)
-    | map(ceil) | @tsv') || return 1
+    | map(ceil) | @tsv' <<<"$raw") || { command_rc=$?; reason=BUILDX_FORMAT; return 1; }
   read -r total reclaimable <<<"$summary" || return 1
+  [[ $total =~ ^[0-9]{1,18}$ && $reclaimable =~ ^[0-9]{1,18}$ ]] || { reason=BUILDX_FORMAT; return 1; }
+  events_recorded+=("du $1 $total $reclaimable $goal")
   cleanup_note "BuildKit $1 estimated record bytes=$total reclaimable=$reclaimable goal=${goal}GB"
 }
 
 cleanup_prune() {
+  local step=$1 code=0
+  shift
+  stage=prune-$step
   cleanup_note "Pruning lumina-crm-buildkit $* timeout=600s"
-  if ! docker buildx prune --builder lumina-crm-buildkit --force --max-used-space "${goal}GB" --reserved-space 2GB "$@"; then
+  docker buildx prune --builder lumina-crm-buildkit --force --max-used-space "${goal}GB" --reserved-space 2GB "$@" || code=$?
+  events_recorded+=("prune $step $code")
+  if (( code )); then
     cleanup_note 'Prune failed or timed out. No retry. Verify builder activity before another release.'
     docker buildx inspect lumina-crm-buildkit || :
     cleanup_cache_usage failure || :
+    command_rc=$code
+    reason=PRUNE_FAILED
+    if (( code==124 || code==137 )); then reason=PRUNE_TIMEOUT; fi
     return 1
   fi
+  stage=cache-after-$step
   cleanup_cache_usage after
 }
 
+# An image pair is not a transaction. Account for both IDs even if only the
+# first was removed. Never retry the second deletion on an uncertain result.
+cleanup_remove() {
+  local id code=0 read_code=0 remaining
+  stage=image-removal reason=IMAGE_RM
+  docker image rm --no-prune "$@" || code=$?
+  remaining=$(docker image ls --all --quiet --no-trunc) || read_code=$?
+  events_recorded+=("rm $code $read_code")
+  if (( read_code )); then
+    for id in "$@"; do events_recorded+=("image $id UNKNOWN"); done
+    reason=IMAGE_READBACK
+    command_rc=$read_code
+    return 1
+  fi
+  local retained=0
+  for id in "$@"; do
+    if grep -Fxq "$id" <<<"$remaining"; then
+      retained=1
+      events_recorded+=("image $id RETAINED")
+    else
+      events_recorded+=("image $id REMOVED")
+      removed_ids[$id]=1
+    fi
+  done
+  if (( code )); then command_rc=$code; return 1; fi
+  if (( retained )); then reason=IMAGE_STILL_PRESENT; return 1; fi
+  stage=images reason=INVENTORY
+}
+
 cleanup_policy() {
-  local phase=${1:-manual} preview=0 keep=3 goal=8 budget=20 hours=48 admitted=no mode=NORMAL
-  local total reclaimable value result=COMPLETED removed_single=0
-  local -a paths=()
+  local preview=0 keep=3 goal=8 hours=48
+  stage=settings reason=SETTINGS mode=NORMAL
+  local total reclaimable value result=COMPLETED
   local -A removed_ids=()
   local id inventory
   [[ ${action:-} != cleanup-status ]] || preview=1
@@ -249,14 +296,20 @@ cleanup_policy() {
   fi
   [[ "$budget" =~ ^[1-9][0-9]{0,2}$ && "$hours" =~ ^[1-9][0-9]{0,2}$ ]] &&
     (( budget >= 10 && budget <= 256 && hours >= 24 && hours <= 720 )) || return 1
+  stage=space-before reason=PATHS_OR_SPACE
   cleanup_paths && cleanup_space before || return 1
   if [[ $admitted == no ]]; then mode=PRESSURE; keep=2; goal=3; fi
   cleanup_note "mode=$mode phase=$phase preview=$preview accepted=$current_commit rollback=$rollback_commit candidate=${target:-${head:-none}}"
+  stage=cache-before reason=CACHE_USAGE
   cleanup_cache_usage before || return 1
   if (( preview )); then docker system df || return 1; fi
-  cleanup_images && cleanup_logs || return 1
+  stage=images reason=INVENTORY
+  cleanup_images || return 1
+  stage=logs reason=LOG_RETENTION
+  cleanup_logs || return 1
+  stage=image-verification reason=IMAGE_READBACK
   if (( ${#removed_ids[@]} )); then
-    inventory=$(docker image ls --all --quiet --no-trunc) || return 1
+    inventory=$(docker image ls --all --quiet --no-trunc) || { command_rc=$?; return 1; }
     for id in "${!removed_ids[@]}"; do
       if grep -Fxq "$id" <<<"$inventory"; then
         cleanup_note "Removal not verified for $id"
@@ -265,30 +318,34 @@ cleanup_policy() {
     done
   fi
   if (( !preview )); then
-    cleanup_prune --filter until=24h --filter 'type!=exec.cachemount' || return 1
+    cleanup_prune recent --filter until=24h --filter 'type!=exec.cachemount' || return 1
     if (( total > goal*1000000000 && reclaimable )); then
-      cleanup_prune --filter 'type!=exec.cachemount' || return 1
+      cleanup_prune regular --filter 'type!=exec.cachemount' || return 1
     fi
     if [[ $mode == PRESSURE ]] && (( total > goal*1000000000 && reclaimable )); then
-      cleanup_prune --all || return 1
+      cleanup_prune pressure --all || return 1
     fi
     if (( total > goal*1000000000 && reclaimable )); then
       result=PARTIAL
       cleanup_note 'Still over target. Check shared layers, cache mounts, internal records and active leases.'
     fi
   fi
+  stage=space-after reason=MEASUREMENT
   cleanup_space after || return 1
   cleanup_note "Removed $removed_pairs historical release pair(s) and $removed_logs ordinary log(s), singles=$removed_single"
   if (( preview )); then cleanup_note "PREVIEW build-admission=$admitted"; return 0; fi
   if [[ $admitted == no ]]; then
+    outcome=CRITICAL reason=INSUFFICIENT_CAPACITY
     cleanup_note 'CRITICAL BLOCKED build-admission=no'
     return 3
   fi
+  outcome=$result stage=complete reason=NONE
+  if [[ $result == PARTIAL ]]; then reason=CACHE_OVER_TARGET; fi
   cleanup_note "$result build-admission=yes"
   [[ $result != PARTIAL || $phase == prebuild ]] || return 2
 }
 
-cleanup_release() {
+cleanup_run() {
   local LC_ALL=C
   set -o pipefail
   shopt -s nullglob
@@ -298,10 +355,12 @@ cleanup_release() {
   fi
   local -a recovery=("$state"/*.candidate.env "$state"/*.recovery.env "$state"/*.rollback.env)
   if (( ${#recovery[@]} )); then
+    reason=RECOVERY
     cleanup_note 'BLOCKED recovery environments are present. Cleanup skipped.'
     return 1
   fi
-  local receipt current_commit rollback_commit current_deployment rollback_deployment latest_deployment=
+  local receipt rollback_commit rollback_deployment latest_deployment=
+  stage=history outcome=FAILED reason=ACCEPTED_RECEIPT
   if ! receipt=$(jq -ce 'select((.commit | test("^[0-9a-f]{40}$")) and
     ((.rollbackCommit // "") | test("^([0-9a-f]{40})?$")))' "$state/last-success.json" 2>/dev/null); then
     cleanup_note 'FAILED accepted release could not be verified. Cleanup skipped.'
@@ -314,13 +373,14 @@ cleanup_release() {
   if [[ -e "$state/latest.json" || -L "$state/latest.json" ]]; then
     if ! latest_deployment=$(jq -er 'select(.finalizationComplete == true and .requestArchived == true) |
       .deploymentId' "$state/latest.json" 2>/dev/null); then
+      outcome=BLOCKED reason=NOT_FINALIZED
       cleanup_note 'BLOCKED latest deployment is not finalized. Cleanup skipped.'
       return 1
     fi
   fi
 
   local deployment_id_pattern='^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}$'
-  local i id result removed_pairs=0 removed_logs=0
+  local i id result
   local -a records=("$state"/*.json) completed_ids=()
   local -A completed=()
   cleanup_note 'Checking accepted release history and available space'
@@ -337,5 +397,55 @@ cleanup_release() {
   if (( rc == 1 )); then
     cleanup_note "FAILED inventory, removal or verification. Build not admitted. Pairs=$removed_pairs logs=$removed_logs"
   fi
+  return "$rc"
+}
+
+# Last attempted cleanup is independent of last-success/latest. Only normalized
+# identities, classifications and counters cross the receipt boundary.
+cleanup_receipt() {
+  local tmp json
+  json=$(printf '%s\n' "${events_recorded[@]}" | jq -Rnce \
+    --arg phase "$phase" --arg started "$started" --arg commit "$current_commit" \
+    --arg deployment "$current_deployment" --arg target "${target:-${head:-}}" \
+    --arg status "$outcome" --arg stage "$stage" --arg reason "$reason" \
+    --arg mode "$mode" --arg admission "$admitted" --argjson rc "$rc" --argjson command "$command_rc" \
+    --argjson pairs "$removed_pairs" --argjson singles "$removed_single" --argjson logs "$removed_logs" '
+    [inputs | select(length>0) | split(" ")] as $events |
+    {schema:1, startedAt:$started, finishedAt:(now|todateiso8601),phase:$phase,commit:$commit,
+     target:$target,deploymentId:$deployment,status:$status,stage:$stage,reason:$reason,
+     exitCode:$rc,commandExitCode:$command,mode:$mode,
+     buildAdmitted:($admission=="yes" and ($status=="COMPLETED" or $status=="PARTIAL")),
+     devices:[$events[]|select(.[0]=="fs")|{sample:.[1],device:.[2],freeBytes:(.[3]|tonumber),
+       freeInodes:(.[4]|tonumber),requiredBytes:(.[5]|tonumber)}],
+     cache:[$events[]|select(.[0]=="du")|{sample:.[1],estimatedBytes:(.[2]|tonumber),
+       reclaimableEstimate:(.[3]|tonumber),goalGB:(.[4]|tonumber)}],
+     prune:[$events[]|select(.[0]=="prune")|{step:.[1],exitCode:(.[2]|tonumber)}],
+     removedPairs:$pairs,removedSingles:$singles,removedLogs:$logs,
+     removals:[$events[]|select(.[0]=="rm")|{exitCode:(.[1]|tonumber),readbackCode:(.[2]|tonumber)}],
+     images:(reduce ($events[]|select(.[0]=="image")) as $e ({}; .[$e[1]] //= {id:$e[1],result:$e[2]})|[.[]]),
+     nextAction:(if $reason=="PRUNE_TIMEOUT" then "VERIFY_BUILDER_IDLE"
+       elif $status=="CRITICAL" then "RESTORE_CAPACITY"
+       elif $status=="PARTIAL" then "CHECK_SHARED_CACHE_AND_LEASES"
+       elif $status=="BLOCKED" then "RESOLVE_DEPLOYMENT"
+       elif $status=="FAILED" then "INSPECT_STAGE_AND_INVENTORY" else "NONE" end)}') || return 1
+  # cleanup can be called from an if/|| context, where errexit is ineffective.
+  tmp=$(mktemp "$state/.cleanup.XXXXXX") || return 1
+  printf '%s\n' "$json" >"$tmp" && chmod 0640 "$tmp" && sync "$tmp" &&
+    mv -fT -- "$tmp" "$state/last-cleanup.json" && sync "$state"
+}
+
+cleanup_release() {
+  local phase=${1:-manual} rc=0 started stage=protection reason=PENDING outcome=BLOCKED command_rc=null
+  local current_commit='' current_deployment='' mode=UNKNOWN admitted=no removed_pairs=0 removed_single=0 removed_logs=0
+  local -a events_recorded=() paths=()
+  local budget=20
+  started=$(date -u +%FT%TZ) || return 1
+  cleanup_run "$@" || rc=$?
+  [[ ${action:-} != cleanup-status ]] || return "$rc"
+  if (( rc == 1 )) && [[ $outcome == FAILED && ${#paths[@]} -gt 0 && $stage != space-* ]]; then
+    cleanup_space after || admitted=no
+  fi
+  cleanup_note "$outcome phase=$phase stage=$stage reason=$reason exit=$rc command=$command_rc"
+  cleanup_receipt || { cleanup_note 'FAILED cleanup receipt unavailable. Inspect the deployment log.'; return 1; }
   return "$rc"
 }

@@ -17,7 +17,8 @@ test('CURRENT_SCHEMA has exactly the approved persistent foundation owners',()=>
  assert.equal(migrations[124],'202610080120_revenue_workspace_reads.sql');
  for(const name of migrations.slice(125)){
   const additions=[...read('db/migrations/'+name).matchAll(/create\s+table\s+(?:if not exists\s+)?public\.((?:revenue_\w+|recognized_revenue_facts|cash_applications|contract_specified_services|\w*journal))\b/gi)].map(x=>x[1]);
-  assert.deepEqual(additions,name==='202612310186_revenue_controls.sql'?['revenue_control_requests','revenue_joint_grants']:[],name);
+  assert.deepEqual(additions,name==='202612310186_revenue_controls.sql'?['revenue_control_requests','revenue_joint_grants']:
+   name==='202612310187_revenue_maintenance.sql'?['revenue_configuration_events']:[],name);
  }
  const tables=[...chain.matchAll(/create table public\.(\w+)/g)].map(m=>m[1]);
  assert.deepEqual(tables,['revenue_reporting_profiles','revenue_authority_assignments','revenue_accounting_periods','revenue_policy_versions','contract_specified_services','revenue_service_bindings','revenue_fulfillment_attestations','revenue_recognition_candidates','recognized_revenue_facts','cash_applications']);

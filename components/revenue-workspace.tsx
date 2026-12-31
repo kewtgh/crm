@@ -1,4 +1,6 @@
 "use client";
+import {EmptyState} from "./data-state";
+import {RevenueOverview,RevenueStatus} from "./revenue-overview";
 import {EconomicPolicy} from "./economic-policy";
 import { PageHeader } from "./workspace-heading";
 
@@ -28,8 +30,11 @@ export function RevenueWorkspaceView({initial,contractId}:{initial:RevenueWorksp
  const actor=useAppUser();const [administration,setAdministration]=useState(false);
  const {locale}=useI18n();const l=(key:string)=>revenueLabel(locale,key);const params=useSearchParams();
  const readGeneration=useRef(0);const sourceGeneration=useRef(0);
- const [data,setData]=useState(initial);const [tab,setTab]=useState(params.get('tab')??(contractId?'contracts':'queue'));
+ const [data,setData]=useState(initial);const [requestedTab,setTab]=useState(params.get('tab')??(contractId?'contracts':'queue'));
+ const tabs=['queue','contracts','services','evidence','history','configuration',...(data.authorities?.includes('CASH_APPLICATION_MANAGER')?['cash']:[])];
+ const tab=tabs.includes(requestedTab)?requestedTab:contractId?'contracts':'queue';
  const [filter,setFilter]=useState({q:params.get('q')??'',status:params.get('status')??'',currency:params.get('currency')??'',page:params.get('page')??'1'});
+ const [criteria,setCriteria]=useState(filter),[readFailed,setReadFailed]=useState(false),[loading,setLoading]=useState(false);
  const [detail,setDetail]=useState<{row:RevenueRow;fields:string[];title:string}|null>(null);
  const [action,setAction]=useState<Action|null>(null);const [pending,setPending]=useState(false);const [notice,setNotice]=useState('');const [error,setError]=useState('');const [retry,setRetry]=useState<RevenueRow|null>(null);const [refreshOnly,setRefreshOnly]=useState(false);
  const [form,setForm]=useState<Record<string,string>>({});const [schedule,setSchedule]=useState([{key:'DELIVERY',units:'1',from:'',to:''}]);const [sourceOptions,setSourceOptions]=useState<RevenueRow[]>([]);
@@ -44,11 +49,26 @@ export function RevenueWorkspaceView({initial,contractId}:{initial:RevenueWorksp
  }
  const receiptStorage=`revenue-pending:${data.actor??''}:${data.entity??''}`;
  useEffect(()=>{try{const saved=sessionStorage.getItem(receiptStorage);if(saved){const record=JSON.parse(saved) as {payload:RevenueRow;accepted?:boolean};if(record.accepted){setRefreshOnly(true);setNotice(revenueLabel(locale,'refreshFailed'));}else{setRetry(record.payload);setError(revenueLabel(locale,'uncertain'));}}}catch{/* An unavailable browser store never authorizes a replay. */}},[receiptStorage,locale]);
- const load=useCallback(async(next=filter,entity=data.entity)=>{const generation=++readGeneration.current;const search=new URLSearchParams(Object.entries({...next,entity:entity??'',contract:contractId??''}).filter(([,v])=>v));const value=await apiFetch<RevenueWorkspace>(`/api/revenue?${search}`);if(generation===readGeneration.current)setData(value);return value;},[filter,data.entity,contractId]);
+ const load=useCallback(async(next=filter,entity=data.entity)=>{const generation=++readGeneration.current;const search=new URLSearchParams(Object.entries({...next,entity:entity??'',contract:contractId??''}).filter(([,v])=>v));setLoading(true);setReadFailed(false);try{const value=await apiFetch<RevenueWorkspace>(`/api/revenue?${search}`);if(generation===readGeneration.current)setData(value);return value;
+ }catch(e){
+  if(generation!==readGeneration.current)return;
+  setReadFailed(true);
+  if(e instanceof ApiClientError&&e.status===403)setData({state:"NO_DESIGNATION",entities:[]});
+  throw e;
+ }finally{if(generation===readGeneration.current)setLoading(false);}},[filter,data.entity,contractId]);
+ useEffect(()=>{
+  if(new URLSearchParams(location.search).get('expand')==='commission'){
+   const panel=document.querySelector<HTMLDetailsElement>('[data-income-context] details.finance-advanced');
+   if(panel){panel.open=true;panel.querySelector('summary')?.focus();}
+  }
+  const n=document.querySelector<HTMLElement>('[data-income-tabs] [aria-current]');
+  if(n){const parent=n.parentElement!;const x=n.getBoundingClientRect(),bar=parent.getBoundingClientRect();
+   if(x.left<bar.left||x.right>bar.right)parent.scrollLeft+=x.left-bar.left-8;}
+ },[tab,data.state]);
  const refresh=()=>{setError('');void load().then(()=>{setRefreshOnly(false);if(!retry){try{sessionStorage.removeItem(receiptStorage);}catch{}}}).catch(()=>setError(l('failed')));};
  // URL state survives refresh and browser back/forward without changing financial state.
- useEffect(()=>{const listener=()=>{const s=new URLSearchParams(window.location.search);const next={q:s.get('q')??'',status:s.get('status')??'',currency:s.get('currency')??'',page:s.get('page')??'1'};setTab(s.get('tab')??'queue');setFilter(next);void load(next).catch(()=>setError(revenueLabel(locale,'failed')));};window.addEventListener('popstate',listener);return()=>window.removeEventListener('popstate',listener);},[load,locale]);
- const navigate=(nextTab:string,next=nextTab===tab?filter:{...filter,page:'1'})=>{setTab(nextTab);setFilter(next);const s=new URLSearchParams(Object.entries({...next,tab:nextTab,entity:data.entity??'',contract:contractId??''}).filter(([,v])=>v));window.history.pushState(null,'',`${window.location.pathname}?${s}`);void load(next).catch(()=>setError(l('failed')));};
+ useEffect(()=>{const listener=()=>{const s=new URLSearchParams(window.location.search);const next={q:s.get('q')??'',status:s.get('status')??'',currency:s.get('currency')??'',page:s.get('page')??'1'};setTab(s.get('tab')??(contractId?'contracts':'queue'));setFilter(next);setCriteria(next);setError("");void load(next).catch(()=>setError(revenueLabel(locale,'failed')));};window.addEventListener('popstate',listener);return()=>window.removeEventListener('popstate',listener);},[load,locale,contractId]);
+ const navigate=(nextTab:string,next=nextTab===tab?filter:{...filter,page:'1'})=>{setTab(nextTab);setFilter(next);setCriteria(next);setError("");const s=new URLSearchParams(Object.entries({...next,tab:nextTab,entity:data.entity??'',contract:contractId??''}).filter(([,v])=>v));window.history.pushState(null,'',`${window.location.pathname}?${s}`);void load(next).catch(()=>setError(l('failed')));};
  function value(v:unknown):React.ReactNode{if(v==null||v==='')return '—';if(typeof v==='boolean')return l(v?'yes':'no');if(Array.isArray(v))return <ul>{v.map((x,i)=><li key={i}>{value(x)}</li>)}</ul>;if(typeof v==='object')return <dl className={styles.nested}>{Object.entries(v as RevenueRow).map(([k,x])=><div key={k}><dt>{l(k)}</dt><dd>{value(x)}</dd></div>)}</dl>;return l(String(v));}
  const basis=(row:RevenueRow,fields:string[])=><dl className={styles.basis}>{fields.filter(k=>row[k]!=null&&row[k]!=='').map(k=><div key={k}><dt>{l(k)}</dt><dd>{value(row[k])}</dd></div>)}</dl>;
  const peek=(row:RevenueRow,fields:string[],title:string)=>setDetail({row,fields,title});
@@ -82,31 +102,132 @@ export function RevenueWorkspaceView({initial,contractId}:{initial:RevenueWorksp
  const field=(name:string,type='text',required=true)=><label key={name}>{l(name)}<input name={name} type={type} required={required} value={form[name]??''} onChange={e=>setForm({...form,[name]:e.target.value})} maxLength={type==='text'?200:undefined}/></label>;
  const select=(name:string,options:{id:string;label:string}[],required=true)=><label key={name}>{l(name)}<select name={name} aria-label={l(name)} required={required} value={form[name]??''} onChange={e=>setForm({...form,[name]:e.target.value})}><option value="">{l('unknown')}</option>{options.map(o=><option key={o.id} value={o.id}>{o.label}</option>)}</select></label>;
  const enumSelect=(name:string,options:string[])=>select(name,options.map(id=>({id,label:l(id)})));
- const table=(items:RevenueRow[],fields:string[],title:string,renderActions?:(r:RevenueRow)=>React.ReactNode)=><div className={styles.records}>{items.length===0?<p className="empty-state">{l('noRows')}</p>:items.map((r,i)=><article className={styles.record} key={text(r,'id')||i}><div className={styles.recordFields}>{fields.map(k=><div key={k}><span>{l(k)}</span><strong>{value(r[k])}</strong></div>)}</div><div className={styles.actions}><button type="button" className="secondary-button" onClick={()=>peek(r,title==='candidate'?[...candidateFields,'amount_basis_snapshot','evidence_references','source_fact_references','revised_entitlement_snapshot']:title==='services'?(r.policy_version_id||r.policy_key?bindingFields:serviceFields):title==='evidence'?evidenceFields:title==='history'?factFields:title==='configuration'?policyFields:Object.keys(r).filter(k=>!k.startsWith('can_')&&!['actions','source_options','workspace_id','targets'].includes(k)),title)}>{l('details')}</button>{renderActions?.(r)}</div></article>)}</div>;
- return <section className={styles.workspace}>
-  <PageHeader eyebrow={locale==="en"?"Contracts & Finance":"合同与财务"} title={contractId?l('contracts'):l('title')} description={l('subtitle')} actions={<div className={styles.actions}>{["ADMIN","SUPER_ADMIN"].includes(actor.role)&&<button className="primary-button" type="button" onClick={()=>setAdministration(true)}><UiIcon name="settings" size={16}/>{locale==="en"?"Revenue configuration":"收入配置"}</button>}<button className="secondary-button" type="button" onClick={refresh}>{l('refresh')}</button></div>}/>{administration&&<RevenueAdministration onClose={()=>{setAdministration(false);refresh();}}/>}
-  {error&&<div role="alert" className="inline-message error">{error}{error===l('aal')&&<Link href="/mfa-challenge" target="_blank" rel="noreferrer">{l('security')}</Link>}</div>}
+ const en=locale==="en",tr=(zh:string,english:string)=>en?english:zh;
+ const profile=data.profile??{},globalSettings=!contractId&&["ADMIN","SUPER_ADMIN"].includes(actor.role);
+ const authorized=data.authorities??[];
+ const canSeeQueue=authorized.some(x=>['RECOGNITION_PREPARER','RECOGNITION_REVIEWER','POSTING_AUTHORITY'].includes(x));
+ const active=profile.status==='ACTIVE';
+ const applied=[filter.q,filter.currency,filter.status].some(Boolean);
+ const reset=()=>navigate('queue',{q:'',status:'',currency:'',page:'1'});
+ const page=Number(filter.page);
+ const locked=pending||!!retry||refreshOnly;
+ const amounts=['contracted','receivable','collected','refunded','outstanding','applied_cash','reserved','applied','available','amount','accepted_amount'];
+ const blank=(title:string)=>{
+  const queue=title==='candidate',noAccess=(queue||title==='history')&&!canSeeQueue;
+  const nothing=queue&&applied;
+  const state=!active?'INACTIVE':noAccess?'RESTRICTED':nothing?'FILTERED':queue?'CONFIGURED_NO_CANDIDATES':'EMPTY';
+  const back=page>1&&(queue||title==='history');
+  return <div className={styles.emptyContext} data-income-empty="" data-state={state}>
+   <EmptyState icon="finance" headingLevel={3}
+    message={!active?tr('报告主体尚未启用','Reporting entity is not active'):noAccess?tr("当前职责无法查看此列表","This list requires recognition duties"):
+     nothing?l('noMatches'):back?tr("本页没有可见记录","No visible records on this page"):queue?tr("尚无收入确认候选","No recognition candidates yet"):l('noRows')}
+    description={!active?tr('可查阅已保存的配置和授权范围内的历史记录。','You can view saved settings and authorized history.'):
+     noAccess?tr('请向政策负责人核对当前主体下的收入职责。','Check your entity assignments with the policy owner.'):
+     nothing?tr("请核对搜索条件、状态或币种。","Check the search, status and currency filters."):
+     queue?tr('先核对已批准的服务绑定和履约证据，再评估候选。收款不会自动确认收入。','Check approved service bindings and fulfillment evidence before evaluating candidates. Receipts do not trigger recognition.'):undefined}
+    action={back||nothing?<button type="button" className="secondary-button" onClick={()=>nothing?reset():navigate(tab,{...filter,page:"1"})}>
+      {nothing?tr("清除筛选","Clear filters"):tr("返回首页","First page")}</button>:
+      active&&queue&&canSeeQueue?<button type="button" className="secondary-button" onClick={()=>navigate("services")}>{l("services")}</button>:undefined}/>
+  </div>;
+ };
+ const table=(items:RevenueRow[],fields:string[],title:string,renderActions?:(r:RevenueRow)=>React.ReactNode)=>
+  !items.length?blank(title):<div className={styles.records}>{items.map((r,i)=>{
+   const heading=['contract_number','description_snapshot','period_key','authority','policy_key','evidence_type','purpose'].find(k=>r[k]);
+   const details=title==='candidate'?[...candidateFields,'amount_basis_snapshot','evidence_references','source_fact_references','revised_entitlement_snapshot']:
+    title==='services'?(r.policy_version_id||r.policy_key?bindingFields:serviceFields):title==='evidence'?evidenceFields:
+    title==='history'?factFields:title==='configuration'?policyFields:fields;
+   const columns=fields.filter(k=>k!==heading&&r[k]!=null&&
+    !['id','status','health','control_revision','posted_by','closed_by','payment','contract_id','user_id','stable_service_key',
+      'contract_version_id','supersedes_service_id','source_quote_version_id','source_quote_line_reference','accepted_price_reference','accepted_price_snapshot_digest',
+      'description_snapshot','recognition_unit_key'].includes(k)&&!(k==='currency'&&fields.some(f=>amounts.includes(f)&&r[f]!=null)));
+   const status=text(r,"status");
+   return <article className={styles.record} key={text(r,'id')||text(r,'payment')||text(r,'contract_id')+i}>
+    <div className={styles.recordTitle}>
+     <strong>{heading?value(r[heading]):l(title)}</strong>
+     {heading!=='description_snapshot'&&!!r.description_snapshot&&<span>{text(r,'description_snapshot')}</span>}
+     {status&&<RevenueStatus status={status}/>}
+     {!!r.health&&r.health!=='CURRENT'&&<RevenueStatus status={text(r,'health')}/>}
+    </div>
+    <dl className={styles.recordFields}>{columns.map(k=><div key={k} className={amounts.includes(k)?styles.amount:undefined}>
+     <dt>{l(k)}</dt><dd>{value(r[k])}{amounts.includes(k)&&r.currency!=null&&<small> {text(r,'currency')}</small>}</dd></div>)}</dl>
+    <div className={styles.actions}><button type="button" className="secondary-button" onClick={()=>peek(r,
+      [...new Set([...fields,...details,...Object.keys(r).filter(k=>!k.startsWith('can_')&&!['actions','source_options','workspace_id','targets'].includes(k))])],title)}>{l('details')}</button>
+     {renderActions?.(r)}</div>
+   </article>;
+  })}</div>;
+ const pages=(count:number,limit:number)=>count>0&&(page>1||count===limit)?<nav aria-label={l(tab)} className={styles.pager}>
+  <button className="secondary-button" disabled={page<=1} onClick={()=>navigate(tab,{...filter,page:String(page-1)})}>{l('previous')}</button>
+  <span>{tr('第 '+page+' 页','Page '+page)}</span>
+  <button className="secondary-button" disabled={page>=100000||count<limit} onClick={()=>navigate(tab,{...filter,page:String(page+1)})}>{l('next')}</button>
+ </nav>:null;
+ const aggregates=[...(data.recognized??[]).map(r=>({...r,caption:l('recognized')})),
+  ...(data.candidate_totals??[]).map(r=>({...r,caption:tr('本页候选','Candidates on this page')+' · '+l(text(r,'status'))}))] as (RevenueRow&{caption:string})[];
+ const jump=(next:string,entity?:string)=>{
+  setAdministration(false);
+  if(entity&&(entity!==data.entity||!!contractId)){
+   window.location.assign('/finance/revenue?'+new URLSearchParams(next==='commission'?{entity,expand:'commission'}:{entity,tab:next}));return;
+  }
+  if(next==='commission'){
+   const box=document.querySelector<HTMLDetailsElement>('[data-income-context] details.finance-advanced');
+   if(box){box.open=true;box.scrollIntoView({block:'start'});box.querySelector('summary')?.focus();}
+  }else navigate(next);
+ };
+ return <section className={styles.workspace} data-revenue-workspace="">
+  <PageHeader eyebrow={tr("合同与财务","Contracts & Finance")} title={contractId?l('contracts'):l('title')} description={l('subtitle')}
+   actions={<div className={styles.actions}>{["ADMIN","SUPER_ADMIN"].includes(actor.role)&&
+    <button className="primary-button" type="button" disabled={locked} onClick={()=>setAdministration(true)}><UiIcon name="settings" size={16}/>{tr('收入配置','Revenue configuration')}</button>}
+    <button className="secondary-button" type="button" onClick={refresh}>{l('refresh')}</button></div>}/>
+  {administration&&<RevenueAdministration initialEntity={data.entity} jump={jump} onClose={(id)=>{
+   setAdministration(false);
+   if(id&&id!==data.entity)window.location.assign('/finance/revenue?entity='+id);
+   else refresh();
+  }}/>}
+  {error&&!action&&<div role="alert" className="inline-message error">{error}{error===l('aal')&&<Link href="/mfa-challenge" target="_blank" rel="noreferrer">{l('security')}</Link>}</div>}
   {notice&&<p role="status">{notice}</p>}
-  {retry&&<button className="primary-button" type="button" disabled={pending} onClick={()=>void execute(retry)}>{l('retry')}</button>}
-  {data.state==='SELECT_ENTITY'?<section className={styles.emptyContext} data-state={data.state}>
-   <h2>{locale==='en'?'Select reporting entity':'选择报告主体'}</h2>
-   <div className={styles.actions}>{data.entities.map(e=><a key={text(e,'id')} className="secondary-button" href={"?"+new URLSearchParams({...Object.fromEntries(params),entity:text(e,'id'),page:"1"})}>{text(e,'name')}</a>)}</div>
-  </section>:data.state!=='READY'?<section className={styles.emptyContext} role="status" data-state={data.state}><h2>{l(data.state)}</h2>{data.state==='NO_CONFIGURATION'&&<><p>{locale==='en'?'Revenue has not been configured for this workspace.':'本工作区尚未配置收入管理。'}</p><details><summary>{locale==='en'?'View configuration requirements':'查看配置要求'}</summary><ul>{(locale==='en'?['Reporting entity','Designated business authorities','Accounting periods','Approved policies']:['报告主体','指定业务授权','会计期间','已批准政策']).map(item=><li key={item}>{item}</li>)}</ul><p>{l('provisioning')}</p></details><p>{locale==='en'?'Administrators can start configuration using Revenue configuration above.':'管理员和超级管理员可通过上方“收入配置”入口开始配置。'}</p></>}</section>:<>
-   <div className={styles.context}><strong>{text(data.profile??{},'legal_name')}</strong><span>{l(text(data.profile??{},'status'))}</span>{data.entities.length>1&&<form action="/finance/revenue"><input type="hidden" name="tab" value={tab}/><select name="entity" aria-label={l('reporting_entity_id')} defaultValue={data.entity} disabled={!!action||pending||!!retry} onChange={e=>e.currentTarget.form?.requestSubmit()}>{data.entities.map(e=><option key={text(e,'id')} value={text(e,'id')}>{text(e,'name')}</option>)}</select></form>}<span>{l('governance')}</span></div>
-   {data.entity&&!contractId&&["SUPER_ADMIN","ADMIN"].includes(actor.role)&&<EconomicPolicy key={data.entity} name={text(data.profile??{},"legal_name")} actor={data.actor??""} entity={data.entity}/>}
-   {data.profile?.status!=='ACTIVE'&&<p role="status">{l('configurationInactive')}</p>}
-   <div className={styles.summary}>{(data.recognized??[]).map(r=><div key={text(r,'currency')}><span>{l('recognized')} · {text(r,'currency')}</span><strong>{text(r,'amount')}</strong></div>)}{(data.candidate_totals??[]).map((r,i)=><div key={i}><span>{l('candidate')} · {l(text(r,'status'))} · {text(r,'currency')}</span><strong>{text(r,'amount')}</strong></div>)}</div>
-   <nav className={styles.tabs} aria-label={l('title')}>{['queue','contracts','services','evidence','history','configuration',...(data.authorities?.includes('CASH_APPLICATION_MANAGER')?['cash']:[])].map(key=><button type="button" key={key} aria-current={tab===key?'page':undefined} onClick={()=>navigate(key)}>{l(key)}</button>)}</nav>
-   <p className={styles.muted}>{l('pageScope')}</p>
-   {tab==='queue'&&<><form className={styles.filters} onSubmit={e=>{e.preventDefault();navigate(tab,{...filter,page:'1'});}}><label>{l('search')}<input value={filter.q} onChange={e=>setFilter({...filter,q:e.target.value})}/></label><label>{l('status')}<select value={filter.status} onChange={e=>setFilter({...filter,status:e.target.value})}><option value="">{l('all')}</option>{['DRAFT','READY_FOR_REVIEW','APPROVED','STALE','REJECTED'].map(s=><option key={s} value={s}>{l(s)}</option>)}</select></label><label>{l('currency')}<select value={filter.currency} onChange={e=>setFilter({...filter,currency:e.target.value})}><option value="">{l('all')}</option>{(data.profile?.allowed_currencies as string[]??[]).map(c=><option key={c}>{c}</option>)}</select></label><button className="secondary-button">{l('search')}</button></form>
-    {(data.queue??[]).length===0?<section className={styles.emptyContext} data-state="CONFIGURED_NO_CANDIDATES"><h2>{filter.q||filter.status||filter.currency?l('noMatches'):locale==='en'?'No recognition candidates yet':'尚无收入确认候选'}</h2><p>{locale==='en'?'Qualifying fulfillment evidence and an approved service binding are required before evaluation. Cash receipt does not create Revenue.':'评估前需要符合要求的履约证据及已批准的服务绑定。收款不会自动产生收入。'}</p></section>:table(data.queue??[],['contract_number','description_snapshot','recognition_unit_key','business_date','amount','currency','status','health','control_mode','control_revision'],'candidate',r=><>{r.reason&&<span>{l(text(r,'reason'))}</span>}{r.status==='APPROVED'&&<span>{postingLimit(r)}</span>}{Array.isArray(r.actions)&&r.actions.map(command=>act({operation:command==='POST'?'post':'candidate',command,row:r,label:command}))}</>)}
-    <div className={styles.actions}><button type="button" className="secondary-button" disabled={Number(filter.page)<=1} onClick={()=>navigate(tab,{...filter,page:String(Number(filter.page)-1)})}>{l('previous')}</button><span>{filter.page}</span><button type="button" className="secondary-button" disabled={(data.queue??[]).length<25} onClick={()=>navigate(tab,{...filter,page:String(Number(filter.page)+1)})}>{l('next')}</button></div></>}
-   {tab==='contracts'&&<>{table(data.contracts??[],['contract_number','currency','contracted','receivable','collected','applied_cash','outstanding','refunded'],'contracts',r=><Link href={`/finance/revenue?contract=${r.contract_id}&tab=services`}>{l('services')}</Link>)}<h2>{l('commission')}</h2>{table(data.commissions??[],['contract_id','currency','amount'],'commission')}{table(data.services??[],serviceFields,'services')}</>}
+  {retry&&!action&&<div><button className="primary-button" type="button" disabled={pending} onClick={()=>void execute(retry)}>{l('retry')}</button></div>}
+  {data.state!=='READY'?<section className={styles.emptyContext} data-state={data.state}>
+   <EmptyState icon="finance" headingLevel={2} message={data.state==='SELECT_ENTITY'?tr("选择报告主体","Select reporting entity"):l(data.state)}
+    description={data.state==='NO_CONFIGURATION'?tr("请先在收入配置中保存报告主体、指定政策负责人和独立审批人。","Save an entity and appoint a policy owner and independent approver in Revenue configuration."):
+     data.state==="NO_DESIGNATION"?tr("请联系授权负责人核对你的主体职责。","Ask the policy owner to check your entity assignments."):undefined}
+    action={data.state==='SELECT_ENTITY'?<div className={styles.actions}>{data.entities.map(e=><a key={text(e,'id')} className="secondary-button"
+     href={"?"+new URLSearchParams({...Object.fromEntries(params),entity:text(e,'id'),page:"1"})}>{text(e,'name')}</a>)}</div>:undefined}/>
+  </section>:<>
+   <RevenueOverview data={data} locked={locked} configure={()=>setAdministration(true)} policies={()=>navigate("configuration")} contractId={contractId}>
+    {data.entity&&globalSettings&&data.aal2&&active&&authorized.some(d=>d==='POLICY_OWNER'||d==='POLICY_APPROVER')&&
+     <EconomicPolicy key={data.entity} name={text(profile,"legal_name")} actor={data.actor??""} entity={data.entity}/>}
+   </RevenueOverview>
+   {aggregates.length>0&&<dl className={styles.summary}>{aggregates.map(r=><div key={r.caption+text(r,"currency")}>
+    <dt>{r.caption}</dt><dd>{text(r,"amount")} <small>{text(r,"currency")}</small></dd></div>)}</dl>}
+   <nav className={styles.tabs} data-income-tabs="" aria-label={l('title')}>{tabs.map(key=>
+    <button type="button" key={key} aria-current={tab===key?'page':undefined} onClick={()=>navigate(key)}>{l(key)}</button>)}</nav>
+   {loading?<p role="status">{l('loading')}</p>:readFailed?<div className={styles.emptyContext}><EmptyState message={l('failed')}
+    action={<button type="button" onClick={refresh} className="secondary-button">{l('retry')}</button>}/></div>:<>
+   {tab==='queue'&&<>
+    <form className={styles.filters} data-income-filters="" onSubmit={e=>{e.preventDefault();navigate(tab,{...criteria,page:'1'});}}>
+     <label>{l('search')}<input type="search" maxLength={80} placeholder={tr("合同编号或服务名称","Contract number or service name")} value={criteria.q} onChange={e=>setCriteria({...criteria,q:e.target.value})}/></label>
+     <label>{l('status')}<select value={criteria.status} onChange={e=>setCriteria({...criteria,status:e.target.value})}>
+      <option value="">{l('all')}</option>{['DRAFT','READY_FOR_REVIEW','APPROVED','STALE','REJECTED'].map(s=><option key={s} value={s}>{l(s)}</option>)}</select></label>
+     <label>{l('currency')}<select value={criteria.currency} onChange={e=>setCriteria({...criteria,currency:e.target.value})}>
+      <option value="">{l('all')}</option>{[...new Set([...(profile.allowed_currencies as string[]??[]),...(data.recognized??[]).map(r=>text(r,'currency')),criteria.currency].filter(Boolean))].map(c=><option key={c}>{c}</option>)}</select></label>
+     <button className="primary-button">{tr("查询","Search")}</button>
+     <button type="button" className="secondary-button" onClick={reset}>{tr("重置","Reset")}</button>
+    </form>
+    {table(data.queue??[],['contract_number','description_snapshot','recognition_unit_key','business_date','amount','currency','status','health','control_mode','control_revision'],'candidate',r=><>{r.reason&&<span>{l(text(r,'reason'))}</span>}{r.status==='APPROVED'&&postingLimit(r)&&<span>{postingLimit(r)}</span>}{Array.isArray(r.actions)&&r.actions.map(command=>act({operation:command==='POST'?'post':'candidate',command,row:r,label:command}))}</>)}
+    {pages(data.queue?.length??0,25)}</>}
+   {tab==='contracts'&&<>{table(data.contracts??[],['contract_number','currency','contracted','receivable','collected','applied_cash','outstanding','refunded'],'contracts',r=><Link href={`/finance/revenue?entity=${data.entity}&contract=${r.contract_id}&tab=services`}>{l('services')}</Link>)}<h2 className={styles.section}>{l('commission')}</h2>{table(data.commissions??[],['contract_id','currency','amount'],'commission')}<h2 className={styles.section}>{l('services')}</h2>{table(data.services??[],serviceFields,'services')}</>}
    {tab==='services'&&<>{data.can_create_binding&&act({operation:'binding',row:{},label:'bindingCreate'})}{table(data.bindings??[],['description_snapshot','version','policy_key','principal_agent_role','presentation','status'],'services',r=><>{r.can_submit&&act({operation:'foundation',command:'BINDING_SUBMIT',row:r,label:'BINDING_SUBMIT'})}{r.can_review&&act({operation:'approval',row:r,label:'approval'})}{r.can_configure&&act({operation:'requirements',row:r,label:'requirements'})}{r.can_evaluate&&act({operation:'evaluate',row:r,label:'EVALUATE'})}{r.can_attest===true&&act({operation:'evidence',command:'CREATE',row:r,label:'CREATE'})}</>)}</>}
    {tab==='evidence'&&<><p>{l('noSourceDetail')}</p>{table(data.evidence??[],['source_domain','evidence_type','recognition_unit_key','business_date','verified_units','status','health'],'evidence',r=><>{typeof r.source_href==='string'&&<Link href={r.source_href}>{l('openSource')}</Link>}{r.can_submit&&act({operation:'evidence',command:'SUBMIT',row:r,label:'SUBMIT'})}{r.can_review&&<>{r.health==='CURRENT'&&act({operation:'evidence',command:'ACCEPT',row:r,label:'ACCEPT'})}{act({operation:'evidence',command:'REJECT',row:r,label:'REJECT'})}</>}{r.can_withdraw&&act({operation:'evidence',command:'WITHDRAW',row:r,label:'WITHDRAW'})}</>)}</>}
-   {tab==='history'&&<><p>{l('immutable')}</p>{table(data.facts??[],['business_date','contract_number','fact_kind','amount','currency','stable_service_key','recognition_unit_key','posted_by'],'history',r=>data.can_prepare_correction&&act({operation:'correction',row:r,label:'correction'}))}<div className={styles.actions}><button type="button" className="secondary-button" disabled={Number(filter.page)<=1} onClick={()=>navigate(tab,{...filter,page:String(Number(filter.page)-1)})}>{l('previous')}</button><span>{filter.page}</span><button type="button" className="secondary-button" disabled={(data.facts??[]).length<100} onClick={()=>navigate(tab,{...filter,page:String(Number(filter.page)+1)})}>{l('next')}</button></div></>}
-   {tab==='configuration'&&<><p>{l('provisioning')}</p>{basis(data.profile??{},['legal_name','accounting_framework','business_timezone','allowed_currencies','status','maker_checker_required'])}{table(data.designations??[],['user_id','authority','status','effective_from','effective_to'],'authority')}{table(data.periods??[],['period_key','start_on','end_on','status','closed_by','closed_at'],'period_key',r=>r.can_close===true&&act({operation:'foundation',command:'PERIOD_CLOSE',row:r,label:'PERIOD_CLOSE'}))}{data.can_create_policy&&act({operation:'policy',row:{},label:'policyCreate'})}{table(data.policies??[],['policy_key','version','recognition_strategy','amount_strategy','status','test_only'],'configuration',r=><>{r.can_submit&&<>{act({operation:'foundation',command:'POLICY_SUBMIT',row:r,label:'POLICY_SUBMIT'})}{act({operation:'correctionRule',row:r,label:'correctionRule'})}</>}{r.can_review&&act({operation:'approval',row:r,label:'approval'})}{data.can_create_policy&&act({operation:'policy',row:r,label:'policyCreate'})}</>)}</>}
+   {tab==='history'&&<><p>{l('immutable')}</p>{table(data.facts??[],['business_date','contract_number','fact_kind','amount','currency','stable_service_key','recognition_unit_key','posted_by'],'history',r=>data.can_prepare_correction&&act({operation:'correction',row:r,label:'correction'}))}{pages(data.facts?.length??0,100)}</>}
+   {tab==='configuration'&&<>
+    <h2 className={styles.section}>{tr('收入确认与更正规则','Recognition and correction rules')}</h2>
+    {data.can_create_policy&&<div className={styles.actions}>{act({operation:'policy',row:{},label:'policyCreate'})}</div>}{table(data.policies??[],['policy_key','version','recognition_strategy','amount_strategy','status','test_only'],'configuration',r=><>{r.can_submit&&<>{act({operation:'foundation',command:'POLICY_SUBMIT',row:r,label:'POLICY_SUBMIT'})}{act({operation:'correctionRule',row:r,label:'correctionRule'})}</>}{r.can_review&&act({operation:'approval',row:r,label:'approval'})}{data.can_create_policy&&act({operation:'policy',row:r,label:'policyCreate'})}</>)}
+    <h2 className={styles.section}>{tr('会计期间','Accounting periods')}</h2>
+    {table(data.periods??[],['period_key','start_on','end_on','status','closed_by','closed_at'],'period_key',r=>r.can_close===true&&act({operation:'foundation',command:'PERIOD_CLOSE',row:r,label:'PERIOD_CLOSE'}))}
+    <h2 className={styles.section}>{tr('职责记录','Assignment records')}</h2>
+    {table(data.designations??[],['user_id','authority','status','effective_from','effective_to'],'authority')}
+   </>}
    {tab==='cash'&&<><p>{l('cashBoundary')}</p>{table(data.cash??[],['payment','purpose','currency','amount','reserved','applied','available','refunded'],'cash',r=>r.can_manage===true&&<>{r.can_apply===true&&act({operation:'cash',command:'APPLY',row:r,label:'apply'})}{r.can_reverse===true&&act({operation:'cash',command:'REVERSE',row:r,label:'reverse'})}</>)}</>}
+   <p className={styles.muted}>{l("pageScope")}</p></>}
   </>}
   {detail&&<AccessibleDrawer title={l(detail.title)} onClose={()=>setDetail(null)}>{basis(detail.row,detail.fields)}</AccessibleDrawer>}
   {action&&<AccessibleDrawer title={l(action.label)} onClose={()=>setAction(null)} pending={pending}><form className={styles.form} onSubmit={submit}>
@@ -124,7 +245,7 @@ export function RevenueWorkspaceView({initial,contractId}:{initial:RevenueWorksp
    {action.operation==='approval'&&select('decision',[{id:'APPROVED',label:l('APPROVED')},{id:'REJECTED',label:l('REJECTED')}])}
    {action.operation==='cash'&&<>{basis(action.row,['payment','purpose','currency','amount','reserved','applied','available','refunded'])}{action.command==='APPLY'?select('target',rows(action.row.targets).map(t=>({id:`${t.service}:${t.receivable}`,label:`${t.receivable} · ${t.currency} · ${l('outstanding')} ${t.outstanding}`}))):select('application',rows(action.row.reversible_applications).filter(h=>h.available_to_release!=='0.00').map(h=>({id:text(h,'id'),label:`${h.id} · ${h.currency} ${h.available_to_release}`})))}{field('amount')}<p>{l('cashBoundary')}</p></>}
    {!['evaluate','policy','requirements'].includes(action.operation)&&!(action.operation==='evidence'&&action.command==='CREATE')&&field('reference','text',!['SUBMIT','REVALIDATE','POLICY_SUBMIT','BINDING_SUBMIT'].includes(action.command??''))}
-   {error&&<p role="alert">{error}</p>}{retry?<button type="button" className="primary-button" disabled={pending} onClick={()=>void execute(retry)}>{l('retry')}</button>:<button type="submit" className="primary-button" disabled={pending}>{pending?l('saving'):l(action.operation==='post'?'postConfirm':'confirm')}</button>}
+   {error&&<p role="alert">{error} {error===l('aal')&&<Link href="/mfa-challenge" target="_blank" rel="noreferrer">{l('security')}</Link>}</p>}{retry?<button type="button" className="primary-button" disabled={pending} onClick={()=>void execute(retry)}>{l('retry')}</button>:<button type="submit" className="primary-button" disabled={pending}>{pending?l('saving'):l(action.operation==='post'?'postConfirm':'confirm')}</button>}
   </form></AccessibleDrawer>}
  </section>;
 }

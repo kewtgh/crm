@@ -1,6 +1,6 @@
 # ewaya CRM
 
-Current release candidate: **v3.68.3**
+Current release candidate: **v3.68.4**
 
 Start with the [authority index](docs/INDEX.md), [regression commands](docs/REGRESSION_TESTING.md)
 and [UI evidence standard](docs/UI_ACCEPTANCE_STANDARD.md). Preview the plan with

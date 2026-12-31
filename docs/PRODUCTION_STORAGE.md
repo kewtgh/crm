@@ -35,6 +35,20 @@ sudo -Hu lumina-crm bash /opt/lumina-crm/source/deploy/production.sh cleanup-sta
 
 COMPLETED 表示达到目标或无可回收记录。PARTIAL 表示仍超标且存在可回收记录，手动返回 2，预构建仅在空间达标时放行。BLOCKED 表示保护或容量门禁阻断。FAILED 表示命令或核实失败。发布后异常保留接受状态。预览 PREVIEW 不承诺可释放字节。du 记录大小为估算，可能包含共享层和舍入。分别核对 prune 输出、镜像库存和 df，禁止相加。自动发布结果写入该次部署日志。
 
+## v3.68.4 清理回执与排查
+
+获授权的管理员先运行 `production.sh status`。顶层保留待处理请求或最近一次发布接受记录，`lastCleanup` 单独显示最近清理摘要。核对 `phase`、`deploymentId`、`commit`、`target` 和时间。预构建时 commit 指已接受的版本，target 指候选。完整 `deployments/last-cleanup.json` 在同一组锁下原子替换。后续手动执行也会更新它，请先保留相关回执和发布日志。只读预览、锁冲突及入口前置拒绝不覆盖回执，旧版本也可能没有回执。若写入失败、回执损坏或与当次部署不符，依据对应日志核查，切勿推定清理成功。
+
+| 现象 | 核查及操作 |
+|---|---|
+| BLOCKED，退出 1 | 先核查 pending、终态归档及恢复保护。保留全部请求和恢复文件。 |
+| FAILED，退出 1 | 核对 stage、reason、commandExitCode。检查指定 Buildx 的命令和 du 格式、Docker 库存及引用。空闲后再做只读预览。 |
+| PRUNE_TIMEOUT，命令返回 124 或 137 | 不自动重试。保留命令前后的 du、inspect 及日志，由管理员确认服务端 GC、构建和租约均已停止。 |
+| PARTIAL | 仍有估计可回收记录且超出目标。手动及发布后返回 2。核查共享缓存和租约，预构建只有再次实测容量合格才可继续。 |
+| CRITICAL，退出 3 | 清理后任一受检设备容量或 inode 仍不足。先恢复容量，再次执行准入检查。 |
+
+`devices` 记录设备级实测值，`cache` 与 `prune` 记录估算和各次命令结果。`images` 按 ID 分类，`removals` 区分删除及复查的退出码。部分删除时只有已核实移除的 ID 标为 REMOVED，复查失败标为 UNKNOWN。不要强删剩余镜像。后置清理异常不会撤销已接受发布。`buildAdmitted` 仅适用于本次测量，每次发布仍重新核查。日志、回执及原始库存仅限本机获授权维护使用。
+
 ## 可选每日维护
 
 先检查现有两个兼容服务的反向依赖和本地定时任务，避免重复安排。管理员审核安装文件后执行。定时任务按主机时间 03:30 起随机延迟最多 15 分钟，锁冲突或 pending 返回 73 安全跳过。

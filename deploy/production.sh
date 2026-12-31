@@ -36,12 +36,21 @@ fi
 command -v jq >/dev/null || die 'Install jq on the CRM host before running this command.'
 
 if [[ "$action" == status ]]; then
+  cleanup_info='{}'
+  if [[ -f "$state/last-cleanup.json" && ! -L "$state/last-cleanup.json" ]]; then
+    cleanup_info=$(jq -cse 'select(length==1) | .[0] | select(.schema==1 and (.status|type)=="string") |
+      {lastCleanup:{deploymentId,commit,target,phase,finishedAt,status,stage,reason,exitCode,commandExitCode,
+        removedPairs,removedSingles,removedLogs,buildAdmitted,devices,cache,nextAction}}' "$state/last-cleanup.json") || {
+      printf 'WARNING: last cleanup receipt unreadable. Inspect the deployment log.\n' >&2
+      cleanup_info='{"lastCleanup":null}'
+    }
+  fi
   if [[ -e "$pending" ]]; then
-    jq '{requestId, mode, stage, targetCommit} +
+    jq --argjson cleanup "$cleanup_info" '{requestId, mode, stage, targetCommit} + $cleanup +
       (if (.mode // "" | startswith("postgres-")) then
         {failure,beforeBackup,afterBackup,logPath} | with_entries(select(.value != null)) else {} end)' "$pending"
   else
-    jq '{deploymentId, commit, version, acceptedAt, releaseHealth}' "$state/last-success.json"
+    jq --argjson cleanup "$cleanup_info" '{deploymentId, commit, version, acceptedAt, releaseHealth} + $cleanup' "$state/last-success.json"
   fi
   exit
 fi

@@ -442,12 +442,24 @@ async function exerciseV210Workflows(page,scenario){
   process.stdout.write("Chromium v2.9 workflow: list history restoration...\n");
   await page.goto(`${base}/schools`,{waitUntil:"networkidle"});
   const statusFilter=page.locator("select:has(option[value=UNVERIFIED])");
+  // App Router can publish the URL before the list has restored its query.
+  // Check the URL and the rendered filter together before moving through history.
+  const expectSchoolStatus=async value=>{
+    await page.waitForFunction(expected=>{
+      const list=document.querySelector("#record-list");
+      return (new URL(location.href).searchParams.get("status")??"all")===expected
+        && list?.querySelector("select:has(option[value=UNVERIFIED])")?.value===expected
+        && list.getAttribute("aria-busy")==="false";
+    },value,{timeout:8_000});
+    await page.waitForLoadState("networkidle",{timeout:8_000});
+  };
   await statusFilter.selectOption("UNVERIFIED");
   await page.waitForURL(url=>url.searchParams.get("status")==="UNVERIFIED",{timeout:8_000});
+  await expectSchoolStatus("UNVERIFIED");
   await page.goBack({waitUntil:"domcontentloaded"});
-  await page.waitForFunction(()=>document.querySelector("select:has(option[value=UNVERIFIED])")?.value==="all",null,{timeout:8_000});
+  await expectSchoolStatus("all");
   await page.goForward({waitUntil:"domcontentloaded"});
-  await page.waitForFunction(()=>document.querySelector("select:has(option[value=UNVERIFIED])")?.value==="UNVERIFIED",null,{timeout:8_000});
+  await expectSchoolStatus("UNVERIFIED");
   process.stdout.write("Chromium v2.1 workflow interactions passed.\n");
 }
 async function main(){
@@ -712,6 +724,12 @@ async function main(){
           const actionMenu=filteredRows.first().locator("[role='menu']");
           await actionMenu.waitFor({state:"visible",timeout:5_000});
           const enabledItem=actionMenu.locator("[role='menuitem']:not(:disabled)").first();
+          // StaffActionMenu moves focus on the next animation frame. Visibility can
+          // precede that frame. Observe the exact target without setting focus.
+          await page.waitForFunction(
+            element=>element.isConnected && document.activeElement===element,
+            await enabledItem.elementHandle(),{timeout:1_000,polling:"raf"}
+          ).catch(error=>{if(error.name!=="TimeoutError")throw error;});
           if(!await enabledItem.evaluate(element=>document.activeElement===element)){
             report.errors.push({kind:"keyboard",url:"/admin/users",message:"Staff action menu did not focus its first enabled item"});
           }

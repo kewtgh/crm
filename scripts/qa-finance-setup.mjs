@@ -28,8 +28,8 @@ try {
  // Use the real migrator twice. Temporary copies are owned and removed by the isolated stack.
  const oldRoot=path.dirname(env.OBJECT_STORAGE_LOCAL_ROOT);
  const files=readdirSync('db/migrations').filter(f=>f.endsWith('.sql')).sort();
- const old=files.filter(name=>name<'202612310186');
- assert.equal(old.length,190);
+ const old=files.filter(name=>name<'202612310187');
+ assert.equal(old.length,191);
  mkdirSync(path.join(oldRoot,'db/migrations'),{recursive:true});
  mkdirSync(path.join(oldRoot,'scripts'));
  for(const name of old)copyFileSync('db/migrations/'+name,path.join(oldRoot,'db/migrations',name));
@@ -151,6 +151,7 @@ try {
  // An already open workspace can outlive its elevated session. Switch only the
  // same synthetic user's browser cookies, retaining the real AAL1 session.
  await p.goto(base+'/finance/revenue');
+ await shot(p,'income-empty');
  const elevated=await p.context().cookies();
  await p.context().addCookies(await challenge.context().cookies());
  await p.getByRole('button',{name:'收入配置',exact:true}).first().click();
@@ -242,6 +243,38 @@ try {
   assert.deepEqual(list.map(x=>[x.reporting_entity_id,x.status]),[[entity,value]]);
   console.log('profile',value,list[0].revision);
  };
+ const capture=async(tab,key,width=1920,height=946,view="queue")=>{
+  const t=await tab.context().newPage();
+  t.setDefaultTimeout(12000);
+  await t.setViewportSize({width,height});
+  await t.goto(base+'/finance/revenue?entity='+entity+'&tab='+view);
+  await t.locator('button[aria-current="page"],[data-income-tabs] [aria-current="page"],[data-revenue-tab][aria-selected="true"]').first().waitFor();
+  await t.evaluate(()=>document.fonts.ready);
+  await t.waitForTimeout(480);
+  const geometry=await t.evaluate(()=>{
+   const box=n=>{if(!n)return null;const {x,y,width,height}=n.getBoundingClientRect();return [x,y,width,height].map(Math.round)};
+   const root=document.querySelector('[data-revenue-workspace],section[class*="workspace"]:has(form[class*="filters"]),section[class*="workspace"]:has([aria-current="page"])');
+   return Object.fromEntries(Object.entries({workspace:root,heading:root?.firstElementChild,entity:root?.querySelector('[data-income-context]'),tabs:root?.querySelector('nav,[data-income-tabs]'),empty:root?.querySelector('[class*="emptyContext"],[data-income-empty]'),filters:root?.querySelector('form[class*="filters"],[data-income-filters]'),...Object.fromEntries([...(root?.querySelectorAll('form[class*="filters"] :is(input,select,button),[data-income-filters] :is(input,select,button)')??[])].map((n,i)=>['control'+i,n]))}).map(([k,n])=>[k,box(n)]));
+  });
+  writeFileSync(out+'/income-'+key+'.json',JSON.stringify(geometry));
+  for(const field of ["heading","entity","tabs","filters","empty"]){
+   if(!geometry[field])continue;
+   assert.deepEqual(geometry[field].filter((_,i)=>i%2===0),geometry.workspace.filter((_,i)=>i%2===0),key+' '+field);
+  }
+  if(view==="queue"){
+   assert.ok(geometry.filters&&geometry.tabs&&geometry.entity&&geometry.heading);
+   if(width>=1280)for(const k of [1,2,3,4])assert.deepEqual(
+    [geometry["control"+k][1],geometry["control"+k][3]],[geometry.control0[1],geometry.control0[3]],key+' control '+k);
+   if(key!=='posted'){
+    assert.ok(geometry.empty);
+    assert.equal(await t.locator('[data-revenue-workspace] nav:not([data-income-tabs]),[data-revenue-workspace] dl[class*="summary"]').count(),0);
+   }
+  }
+  await shot(t,'income-'+key);
+  await t.close();
+ };
+ await capture(p,"draft");
+ await capture(p,"mobile",390,870);
  await status(p,'DRAFT');
  const controls=tab=>tab.locator('[data-controls]');
  const openControls=async(tab,mode)=>{
@@ -275,15 +308,36 @@ try {
  await shot(p,'mode-pending');
  await drawer(p).getByRole('button',{name:'返回主体配置'}).click();
 
+ // Edit, withdraw, return and resubmit the same entity. The mode proposal remains pending.
+ const edit=async name=>{
+  await p.locator('[data-edit-profile]').click();
+  await p.fill('[name=legal_name]',name);await p.locator('[name=sameEntity]').check();
+  await p.fill('[name=reference]','TEST-SAME-ENTITY');
+  await post(p);await status(p,'DRAFT');
+  assert.equal((await request(p,endpoint)).json.profiles[0].legal_name,name);
+ };
+ const change=async(tab,op)=>{
+  await drawer(tab).locator('[data-decision='+op+']').click();
+  await drawer(tab).locator('[name=reference]').fill('TEST-'+op);
+  const {input}=await post(tab);assert.equal(input.command,op);
+ };
+ await edit('示例教学中心 · 待校对');
+ await p.fill('[name=reference]','EX-W');await post(p);await status(p,'IN_REVIEW');
+ await change(p,'PROFILE_WITHDRAW');await status(p,'DRAFT');
+ await p.fill('[name=reference]','EX-R');await post(p);await status(p,'IN_REVIEW');
+ await config(r);await status(r,'IN_REVIEW');await change(r,'PROFILE_RETURN');await status(r,'DRAFT');
+ await config(p);await edit('示例教学中心');
+ await p.setViewportSize({width:1440,height:990});
+ passed('revision');
  await scope(r,'product-costs','DRAFT','draft-cost',768);
  await p.fill('[name=reference]','管理决定 EX-01');const submission=await post(p);
  await status(p,'IN_REVIEW');passed('draft');
  await scope(p,'product-economics','IN_REVIEW','pending-economics',390);
- const self=await request(p,endpoint,{command:'PROFILE_APPROVE',entity,requestKey:id(),data:{revision:2,reference:'EX-02'}});
+ const self=await request(p,endpoint,{command:'PROFILE_APPROVE',entity,requestKey:id(),data:{revision:(await rows())[0].revision,reference:'EX-02'}});
  assert.equal(self.code,403);
  await r.setViewportSize({width:1440,height:990});await config(r);await status(r,'IN_REVIEW');
  assert.ok((await drawer(r).innerText()).includes(owner.name));
- await shot(r,'independent-review');passed('review');
+ await capture(r,'review',1440,990);await shot(r,'independent-review');passed('review');
  // Fail just the subsequent GET. The retry must read, never approve again.
  let approvals=0,drop=true;
  const observe=async route=>{
@@ -308,7 +362,8 @@ try {
  ]);
  assert.equal((await query('select id from product_duties where workspace_id=$1',[ws])).length,0);
  assert.equal((await query('select entity_id from economic_mandates where workspace_id=$1',[ws])).length,0);
- await shot(r,'active-configuration');passed('active');
+ await capture(r,'active',1280,900);await capture(r,'tablet',768,1024);
+ await shot(r,'active-configuration');await drawer(r).locator('[data-periods]').click();passed('active');
  const dates=async(from,to)=>{
   await r.fill('[name=period_key]','FY 01');
   await r.fill('[name=start_on]',from);await r.fill('[name=end_on]',to);
@@ -322,6 +377,11 @@ try {
  assert.equal((await post(r,409)).body.code,'REVENUE_PERIOD_OVERLAP');
  await r.waitForSelector('[name=start_on]:focus[aria-invalid=true]');
  await shot(r,'overlap');passed('periods');
+ await config(p);await drawer(p).locator('[data-periods]').click();
+ await drawer(p).locator('[data-edit-period]').click();
+ await p.fill('[name=period_key]','FY revised');await p.fill('[name=reference]','TEST-PERIOD');await post(p);
+ await drawer(p).getByText('FY revised').waitFor();
+ await shot(p,'income-periods');
  for(const tab of [p,r]){
   const actor=tab===p?'owner':'admin';
   for(const route of ['product-costs','product-economics']){
@@ -403,6 +463,7 @@ try {
  assert.equal(activated.staff.length,6);assert.ok(activated.staffed);
  await shot(r,'joint-active');
  passed('joint');
+ await capture(r,'authorized-empty',1280,900);
 
  const policy='/api/revenue/economic-policy';
  const policyPane=async tab=>{
@@ -449,6 +510,11 @@ try {
  const posted=await facts();assert.equal(posted.length,1);
  assert.equal(posted[0].posted_by,admin.uid);assert.equal(posted[0].amount,'10000.00');
  await r.reload();await shot(r,'posted');
+ await capture(r,'posted',1440,990);
+ for(const k of ['history','services','contracts','evidence','configuration'])await capture(p,k,1440,990,k);
+ await r.getByRole('button',{name:'View lineage',exact:true}).first().click();
+ await drawer(r).getByText('10000.00',{exact:true}).first().waitFor();
+ await shot(r,'income-details');await r.keyboard.press('Escape');
  passed('posting');
  // A separate poster joins only AFTER the two-account journey has closed.
  const third=await staff("ADMIN","lab-poster");
@@ -487,16 +553,71 @@ try {
  assert.deepEqual(await query('select posted_by from recognized_revenue_facts where candidate_id=$1',[separate.id]),[{posted_by:third.uid}]);
  assert.deepEqual(await facts(),posted);
  passed("third-poster");
+ // Full page of authorized candidates followed by a second page. Only the source
+ // setup uses DB commands. Results, filter, paging and history are read in Chromium.
+ for(let i=0;i<25;i++)await prepare('EXTRA'+i);
+ await r.goto(base+'/finance/revenue?entity='+entity);
+ const screen=r.locator('[data-revenue-workspace]');
+ const list=screen.locator("article");
+ await list.nth(24).waitFor();
+ await screen.getByRole('button',{name:'Next page',exact:true}).click();
+ await r.waitForURL(/page=2/);await list.nth(1).waitFor();
+ assert.equal(await list.count(),2);
+ await shot(r,'income-next');
+ await screen.locator('input[type=search]').fill('no matching service in lab');
+ await screen.getByRole('button',{name:'Search',exact:true}).click();
+ await screen.locator('[data-state=FILTERED]').waitFor();assert.match(r.url(),/page=1/);
+ await shot(r,'income-filtered');
+ await r.goBack();await list.nth(1).waitFor();assert.equal(await list.count(),2);
+ await screen.getByRole('button',{name:'Recognized history',exact:true}).click();
+ await screen.getByRole('button',{name:'View lineage',exact:true}).first().waitFor();
+ await r.reload();await screen.locator('button[aria-current=page]').getByText(/Recognized history/).or(screen.locator('[aria-current=page]').filter({hasText:'Recognized history'})).first().waitFor();
+ await r.setViewportSize({width:390,height:870});await shot(r,'income-history-mobile');
+ await r.setViewportSize({width:1440,height:990});
+ passed('workspace');
+ await config(p);await p.locator('[data-edit-profile]').click();
+ await p.fill('[name=retention_reference]','EX-RETENTION-V2');await p.locator('[name=sameEntity]').check();
+ await p.fill('[name=reference]','EX-NEW-REF');await post(p);
+ await drawer(p).locator('[data-decision=CHANGE_CANCEL]').waitFor();
+ assert.equal((await request(p,endpoint)).json.profiles[0].retention_reference,valid.data.profile.retention_reference);
+ const checkProfile=(await request(r,endpoint)).json.profiles.find(x=>x.reporting_entity_id===entity);
+ assert.equal(checkProfile.changes.find(x=>x.pending).mine,false);
+ assert.equal(checkProfile.controls.checker,true);
+ await config(r);await drawer(r).locator('[data-decision=CHANGE_APPROVE]').waitFor();await shot(r,'income-amendment');
+ await change(r,'CHANGE_APPROVE');
+ await drawer(r).locator('[data-decision=CHANGE_APPROVE]').waitFor({state:"hidden"});
+ assert.equal((await request(r,endpoint)).json.profiles[0].retention_reference,'EX-RETENTION-V2');
+ await drawer(r).getByRole('button',{name:'Decisions',exact:true}).click();await shot(r,'income-changes');
+ assert.deepEqual(await facts(),posted);
+ const [fact]=await query('select accounting_period_id from recognized_revenue_facts where candidate_id=$1',[row.id]);
+ const periodRead=(await request(p,endpoint)).json.periods.find(x=>x.id===fact.accounting_period_id);
+ assert.equal(periodRead.editable,false);
+ const blocked=await request(p,endpoint,{command:"PERIOD_EDIT",entity,requestKey:id(),data:{
+  id:periodRead.id,revision:periodRead.revision,period_key:'No change',start_on:periodRead.start_on,end_on:periodRead.end_on,reference:'EX-USED'}});
+ assert.equal(blocked.json.code,'REVENUE_PERIOD_IN_USE');
+ passed('maintenance');
  await query("select set_config('app.user_id',$1,false),set_config('app.workspace_id',$2,false),set_config('app.aal','aal2',false)",[admin.uid,ws]);
  await query('set role crm_app');
  const prep=activated.staff.find(m=>m.duty==='RECOGNITION_PREPARER');
  await query("select public.revenue_foundation_command($1,'AUTHORITY_REVOKE',$2,$3,$4,$5)",[entity,prep.id,prep.revision,{reference:'TEST-END'},id()]);
  await query('reset role');
 
+ const originalOwner=(await readControl()).staff.find(x=>x.duty==='POLICY_OWNER');
+ const denied=await request(r,endpoint,{command:"STAFF_REVOKE",entity,requestKey:id(),data:{id:originalOwner.id,revision:originalOwner.revision,reference:'NO-SUCCESSOR'}});
+ assert.equal(denied.json.code,'REVENUE_LAST_GOVERNOR');
+ await config(p);await openControls(p,'THREE_PERSON');
+ await pane.locator('[data-tab=STAFF]').click();
+ await pane.locator('[name=username]').fill(third.name);
+ await pane.locator('[name=duty]').selectOption('POLICY_OWNER');
+ await pane.locator('[name=confirmed]').check();await confirm(p,"STAFF_ASSIGN");
+ await config(r);await openControls(r,'THREE_PERSON');
+ await individual.locator('[name=reference]').fill('EX-HANDOVER');
+ await shot(r,'income-handover');await apiAction(r,individual.locator('[value=STAFF_APPROVE]'));
+ await individual.waitFor({state:'hidden'});
  // The independent approver revokes the former owner's assignment through the domain command.
  await query("select set_config('app.user_id',$1,false),set_config('app.workspace_id',$2,false),set_config('app.aal','aal2',false)",[admin.uid,ws]);
  await query('set role crm_app');
- const [assignment]=await query("select id,revision from revenue_authority_assignments where workspace_id=$1 and reporting_entity_id=$2 and authority='POLICY_OWNER'",[ws,entity]);
+ const [assignment]=await query("select id,revision from revenue_authority_assignments where workspace_id=$1 and reporting_entity_id=$2 and authority='POLICY_OWNER' and user_id=$3",[ws,entity,owner.uid]);
  await query("select public.revenue_foundation_command($1,'AUTHORITY_REVOKE',$2,$3,$4,$5)",[entity,assignment.id,assignment.revision,{reference:'EX-03'},id()]);
  await query('reset role');
  assert.equal((await request(p,endpoint,input)).code,403);
@@ -512,7 +633,36 @@ try {
   assert.deepEqual(old.json.error.details,unknown.json.error.details);
   assert.ok(!JSON.stringify(old.json).includes(entity));
  }
+ await p.goto(base+'/finance/revenue');await p.locator('[data-state=NO_DESIGNATION]').waitFor();await shot(p,'income-restricted');
  passed('revocation');
+ await config(t);await t.locator('[data-add-profile]').click();
+ assert.equal(await t.inputValue('[name=owner]'),third.uid);
+ await t.fill('[name=legal_name]','Example Second Centre');
+ await t.selectOption('[name=accounting_framework]','CASSBE');
+ for(const ref of refs)await t.fill('[name='+ref+']','EX-SECOND-REF');
+ await t.selectOption('[name=approver]',admin.uid);
+ await t.locator('.revenue-currency input').fill('USD');
+ await t.getByRole('option',{name:'USD',exact:true}).click();
+ await t.locator('[name=legal_name]').click();
+ const additionalEntity=(await post(t)).input.entity;
+ assert.notEqual(additionalEntity,entity);
+ const secondStatus=async(tab,state)=>{
+  await tab.locator('[data-profile-status="'+state+'"]').filter({hasText:'Example Second Centre'}).waitFor();
+  const records=await rows();
+  assert.equal(records.length,2);
+  assert.equal(records.find(x=>x.reporting_entity_id===entity).status,'ACTIVE');
+  assert.equal(records.find(x=>x.reporting_entity_id===additionalEntity).status,state);
+  console.log('Additional profile',state,'original ACTIVE');
+ };
+ await secondStatus(t,'DRAFT');await t.fill('[name=reference]','EX-SECOND');await post(t);await secondStatus(t,'IN_REVIEW');
+ await r.goto(base+'/finance/revenue?entity='+additionalEntity);
+ await r.getByRole('button',{name:'Revenue configuration',exact:true}).click();
+ await secondStatus(r,'IN_REVIEW');await r.fill('[name=reference]','EX-INDEPENDENT');await post(r);await secondStatus(r,'ACTIVE');
+ await shot(r,'income-multiple');
+ const two=(await request(r,endpoint)).json.profiles;assert.equal(two.length,2);
+ assert.equal(two.find(x=>x.reporting_entity_id===additionalEntity).controls.mode,'THREE_PERSON');
+ assert.deepEqual((await request(p,endpoint)).json.profiles,[]);
+ assert.deepEqual(await facts(),posted);
  assert.deepEqual(errors,[]);
  writeFileSync(path.join(out,'report.json'),JSON.stringify({
   runAt,runId:process.env.QA_RUN_ID,phase:process.env.QA_RUN_PHASE,browser:'ms-playwright/chromium-1260',
